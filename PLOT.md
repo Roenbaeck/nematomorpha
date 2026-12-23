@@ -1,0 +1,298 @@
+# Nematomorpha
+
+*Something in us wants to return to the water.*
+
+An iOS horror game set over six weeks in a small Swedish lake town. In late August a man drowns in water shallow enough to stand in. Your younger sister Elin helps pull him out. She says she saw something like hair trailing from his body underwater.
+
+By the time you understand why the people who helped him are dying, Elin has started to hear your voice coming from the lake.
+
+## Chapter 1 · The Drowning
+
+**First-person play · About 25–35 minutes · A Friday evening, the following morning and a short coda eight days after the drowning**
+
+You play Elin's older sibling. You're both adults, back for the last weekend of summer at the family cottage. You grew up swimming at Talluddsbadet, the public beach a short walk away. You know which boards give underfoot and where to leave your shoes so they won't fill with sand.
+
+Elin has a question she can barely bring herself to ask. **Did he go into the water because of me?**
+
+By the end of the chapter the player can give her a good answer. Getting there requires watching something they filmed for a completely different reason.
+
+### Playing on a phone
+
+Swipe to look around. Tap a destination to walk there, or tap something within reach to use it. Raise the character's phone with the thumb tab. In a video, drag the filmstrip to move through time and tap the picture to look closer. Put it away by swiping down.
+
+The phone holds ordinary things the siblings have a reason to keep. A family photo, a video, a message thread. There is no case file yet. Calls, photos and messages all belong to the game.
+
+### 1 · Both feet off the ground
+
+*Friday, 18:40 · Talluddsbadet · 3–4 minutes*
+
+The first thing on screen is a photograph Mum has sent. Two children in enormous swimming goggles on the end of a wooden pier. Elin is in mid-jump. You can just see the back of your own head at the bottom of the picture.
+
+> **Mum**\
+> Same again this year please.\
+> And get her feet in.
+
+Lower the phone. Adult Elin is standing in almost exactly the same spot, wearing the same ridiculous goggles. You've only just arrived. This will be her first dip of the day.
+
+> **Elin** — They're prescription now.
+
+**Find the angle.** Walk out to the bend of the L-shaped pier. Move to the tip of the short arm and look diagonally back at Elin on the deep end of the long arm. Tap the old photo to lay it over the view. Line up the crooked ladder and the roof of the ice cream kiosk. Once you're close, the camera settles into place.
+
+The layout matters. Elin fills the right half of the shot. Over her left shoulder, across the shallows, is the kiosk's big yellow serving hatch. A painted sun covers the wooden panel when it's down. The sand slopes gently into the lake beside the shore end of the pier.
+
+**Record the jump.** Tap once. Elin insists on a proper run-up, fiddles with a twisted goggle strap and jumps. The whole take lasts fourteen seconds. Somewhere behind her there's a scrape and a double knock. She surfaces laughing.
+
+**Choose a still for Mum.** Scrub back to catch Elin in the air. Keep whichever frame you like, even if it's terrible. Elin wants to approve it before you send it. The game retains the entire take.
+
+This teaches the player how to look back through a few seconds of their life. Let the joke have its time. No ominous score, underwater cutaway or emphasis on the sound.
+
+### 2 · The man in the shirt
+
+*A little later · The pier · 3–4 minutes*
+
+As you lower the phone, a man in a pale checked shirt is walking into the shallows. He's wearing trousers and shoes. Someone on a towel calls out, “Lost something?”
+
+He stops in water just above his belt. For most of a minute he stands with his head tipped a little to one side. You can watch him, turn to Elin climbing the ladder or show her the photograph. If you look away, she draws your attention back.
+
+> **Elin** — What's he looking at?
+
+He bends forward, reaches under the boards with both hands and disappears. The water clouds brown around his knees.
+
+Elin calls to him. A woman already in the shallows turns round. A few seconds later she shouts for help.
+
+**Keep sight of the spot.** The emergency call starts immediately in the game. While your character speaks to 112, point out where he went under by tapping the pier. The woman is looking on the wrong side. If you kept him in view, you can call her straight to the white repair board. Otherwise Elin points it out as she reaches her.
+
+**Get someone to the entrance.** Turn and head for shore. The operator asks where you are. Tap the sign at the foot of the pier to read out the name and access road, then ask the person by the bicycles to meet the ambulance at the gate. If you hesitate, a local supplies the details. Help is already being dispatched.
+
+The woman reaches down beside the white board. Her hands come up empty. Elin looks under the pier from the other side. A man wades out from the sand to join them. From above, the whole patch of water is opaque with silt.
+
+Cut ahead. Several minutes have elapsed on the call timer. Someone shouts, “We've got him.” As the three of them bring him in, Elin falls a pace behind. For a moment she holds one hand out in front of her, fingers apart.
+
+You stay on the boards. From here the surface reflects the sky. You cannot see what she sees.
+
+People on shore begin resuscitation. The operator stays on the line. Cut forward in time to the emergency crews at work. The player can help people find one another quickly. The man's fate is fixed. There is no score, rescue minigame or suggestion that a faster tap would have saved him.
+
+### 3 · Who else was in the water?
+
+*Friday evening · The beach · 3–5 minutes*
+
+Music is still playing from the little speaker on your blanket. Half a dozen people have moved their towels well up the beach. Nobody has thought to turn it off.
+
+**Find Elin's dry things.** Follow the sound back to your blanket. Turn off your speaker, take her sweatshirt and find her sitting on the low wall by the kiosk. On the way you can stop at two conversations.
+
+- **The woman from the shallows** is shaking too hard to fasten her watch. Help her and she'll ask if you can sit with Elin. “She keeps asking me if I've still got it. I don't know what she means.”
+- **Maj, who runs the kiosk,** is telling a police officer something about a girl. She's visibly upset. If you stay, you hear her repeat the man's exact words. If you go straight to Elin, Maj comes over once she's finished speaking.
+
+> **Maj** — He asked me, “How long has she been under?”\
+> **You** — Who?\
+> **Maj** — I was hoping one of you could tell me.
+
+The responders are already checking the possibility of a second person in the water. Give your own account. The player can distinguish what they saw from what Elin called out. Your character mentions the video and offers the original. It ends before the drowning.
+
+**Sit with Elin.** Give her the sweatshirt. She doesn't put it on until you've turned the sleeves the right way out. The three people who went in exchange first names and numbers so they can check on each other tomorrow. Elin starts a group chat with Sara and Johan. You leave together. Maj calls after you that she'll keep your folded beach chairs in the kiosk overnight.
+
+On the walk home Elin asks how long she stayed under after the jump.
+
+### 4 · What stayed in her hand
+
+*Friday, 22:15 · Cottage kitchen · 5–6 minutes*
+
+A short local news update says the man has died. There is no report of anyone else missing. The cause of the incident is still unclear.
+
+**Watch the jump with Elin.** Put the phone on the kitchen table between you. Play the take at normal speed. She asks you to stop when her head goes under and again when she comes up. It's about two seconds.
+
+> **Elin** — From the kiosk you can't see over the edge of the pier. He could've seen me jump and missed me coming up.\
+> **You** — Did you see him before you jumped?\
+> **Elin** — I was looking at you.
+
+She wants to know if the man had already spoken to Maj by then. There's no intelligible conversation on the recording. You can listen again, enlarge the shore or set the phone down. The player can notice the yellow hatch moving here, but has no reason yet to know what it means.
+
+Elin is rolling something between her thumb and index finger. When you look down at her hand, it's empty.
+
+> **Elin** — I thought I had hold of his hair.\
+> **You** — When you were bringing him in?\
+> **Elin** — I had my face in the water. I could see it coming out from under the back of his collar. Like when you undo a plait.
+>
+> **Elin** — Then they got him up onto the sand.\
+> **Elin** — I was still holding it.
+
+Let the player sit with her or ask what she did with it. If asked, she says she opened her hand. Either way, after a few seconds she adds one thing.
+
+> **Elin** — It was moving.
+
+Hold on the lit kitchen. The refrigerator switches off. For the first time you notice how quiet it is outside.
+
+**NEMATOMORPHA**
+
+Before bed, Elin sends Maj a message asking if they can talk when you collect the chairs. She also wants to add what she remembers about the collar to her account. She was afraid of how it would sound.
+
+**Decide how to spend the morning.** Elin offers to come back with you or stay behind and ring the other two swimmers. You can ask her to walk with you or take her up on the calls. Both choices give her something useful to do.
+
+### 5 · The painted sun
+
+*Saturday, 09:10 · Talluddsbadet · 6–8 minutes*
+
+In daylight the distance from the kiosk to the water seems absurdly short. Someone has left flowers against the bathing place sign. There are already people swimming out past the buoys.
+
+You can visit the pier and the kiosk in either order. The conversation with Maj is essential. The walk out onto the boards is optional.
+
+#### On the pier
+
+Return to the white repair board. In its shadow, long brown strands are twisting beneath the surface. The quickest way to see where they come from is to change where you're standing. Walk around to the lower landing and look back underneath. One end is still attached to a fraying length of rope.
+
+It's a good explanation for what you're looking at this morning. It might even explain last night.
+
+- **If Elin came along,** she shows you where she was when she first felt the hair. Stand where she points. The rope would have been within reach. Ask if it feels like an answer. “I'd like it to be.”
+- **If she stayed home,** she calls as you reach the landing, or as you leave the beach if you skip the pier. Sara remembers Elin trying to shake something off her hand. She couldn't see what it was. She's sent a voice message describing it. Johan has offered to talk again if they need him.
+
+One route gives you a place. The other gives you a second witness to a gesture. In Chapter 2, Elin can use whichever lead she followed. The identity of the strands stays open.
+
+#### At the kiosk
+
+Maj is inside, packing up the bread delivery to send back. She isn't opening today. The chairs are behind the counter. She asks you to catch the serving hatch while she gets them out.
+
+**Lift the yellow panel.** Drag it upwards. It sticks near the top. Push it the last little way and two metal catches drop into place, one just after the other.
+
+*Scrape. Knock-knock.*
+
+The same sound as the jump video. Let the player recognize it. Keep the phone in their pocket until they choose to take it out.
+
+**Ask Maj to walk you through last night.** You can start with the man, the question or the hatch. Her answers establish one small sequence she remembers particularly well.
+
+> **Maj** — I was pulling this down. A hand comes under it, just here. I was cross, actually. I'd already washed the scoop.\
+> **Maj** — Then he asked me how long she'd been under.\
+> **You** — Could you see who he meant?\
+> **Maj** — I had to shove it all the way back up to look. By then he'd gone down the beach.
+
+Ask if she raised it again that evening. She's sure she left it up until the crews had gone. She remembers the open hatch because she came back to a counter full of abandoned cups.
+
+Maj knew him as Tomas. He came by most mornings with his dog. He was due back on Saturday to help her get the freezer onto a trailer. She still has to find somebody to do it.
+
+You can open the video right here. If you noticed the hatch in the kitchen, you can show it to Maj as soon as she describes the sequence. She can confirm which way the panel is moving. The comparison belongs to the player.
+
+### 6 · Before the splash
+
+*Saturday morning · On the beach or back at the kitchen table · 4–5 minutes*
+
+**Show Elin when he asked.** If she's with you, sit on the wall and turn the phone towards her. If she stayed home, take the chairs back and join her at the table. The filmstrip opens on the frame you picked for Mum.
+
+The player needs to find **one moment with two things visible at once**. Use the same drag and tap as before. Stop the film and tap the two details you want Elin to see, in either order. The picture stays whole so their relationship is clear.
+
+| Time in the original take | What the player can see or hear |
+| --- | --- |
+| 0–3 seconds | Elin adjusts her goggles. In the background the painted sun swings down and stops partway. |
+| 4–6 seconds | The panel swings **back up**. The catches knock twice. Elin has both feet on the boards. |
+| 7–9 seconds | The hatch stays open. Elin steps back, then runs. |
+| 10–12 seconds | Elin jumps, hits the water and briefly disappears. |
+| 13–14 seconds | Her head breaks the surface. The video ends. |
+
+Tap the **rising hatch** and **Elin on the pier**. Accept the whole upward movement and the settled view just afterwards, right up to takeoff. Play back from just before the hatch moves through to the splash, with no markings.
+
+If the player picks the downward movement, Elin says, “He stopped her closing it. When did she open it again?” If they pick the splash, she asks to go back to the noise. After two uncertain attempts, offer **Play slowly** with the two relevant areas enlarged side by side. Someone who already found the moment can go straight to showing it.
+
+> **Elin** — Hang on. Play it again.
+>
+> **Elin** — That's her putting it back up?\
+> **You** — She said he'd already asked her by then.\
+> **Elin** — I'm still standing there.
+
+She takes the phone out of your hand and plays it through once more herself.
+
+> **Elin** — So who was he trying to get to?
+
+If Maj remembers the sequence correctly, the jump couldn't have prompted his question. The clip says nothing about whether anyone else was actually under the water. Give the player the satisfaction of having helped Elin with the part they *can* answer.
+
+On the way out of the scene, Elin asks to see the picture you picked for Mum. If you caught her in the air she asks you to send it. If you picked an awkward frame she laughs in spite of herself. “Absolutely no chance.” She picks another one. Only the family still goes into the family chat.
+
+### 7 · The depth
+
+*The following Saturday · Eight days after the drowning · 1–2 minutes*
+
+An ordinary message from Elin. A link to the local paper.
+
+**Open the article.** A woman has died after being pulled from an indoor pool in the next town. The facility has closed for the afternoon. The photograph shows an empty tiled entrance and a handwritten notice. No name, no witness account, no suggestion of a connection.
+
+Swipe back to the conversation. Elin is typing.
+
+> **Elin** — I looked up the pool.\
+> **You** — What for?\
+> **Elin** — I wanted to know if she could stand.
+
+End the chapter in the message thread. Leave the last line there until the player puts the phone away.
+
+## What carries forward
+
+The chapter ends with three different kinds of evidence. Keep those distinctions intact even if the player guesses the premise from the title.
+
+| What the siblings have | What it can support | What remains uncertain |
+| --- | --- | --- |
+| The untouched fourteen-second video | The hatch went up before Elin jumped. | What Tomas said, heard or believed. |
+| Maj's recollection | He asked about someone underwater before she raised the hatch. | Who he meant and whether that person existed. |
+| Elin's account | Something that looked like hair appeared to trail from his collar underwater. She felt movement in her hand. | Whether it came from his body, his clothes or the lake. |
+
+Save the original take, the family still, the comparison the player showed Elin, whether the siblings returned together, whether they found the rope and which conversations they heard. If Elin came to the beach, she checks in with Sara and Johan by text that afternoon. No optional conversation is required to solve a later chapter.
+
+### First playable build
+
+- **Places.** One beach with two lighting and crowd states, one cottage kitchen and the in-game phone. Reuse the same pier geometry for the live view and the recording. The sound and the painted panel must agree on every replay.
+- **Readability.** Test the hatch on the smallest supported screen. It needs a visible change of shape as it moves. Provide captions for the scrape and knocks, a visual playback track, descriptive playback cues and tap controls for every drag. The comparison must work with sound off and without precise timing.
+- **Pacing.** Save at scene changes and when the player puts the phone away after comparing frames. A player returning after a break can reread Elin's question and replay Maj's words. Never require them to repeat the rescue.
+- **Playtest.** After the comparison, ask “What changed Elin's mind?” and “What do you think she was holding?” A good first test produces agreement on the first answer and an argument about the second.
+
+## The rest of the story
+
+*Writer's outline. Chapters 2–7 contain spoilers.*
+
+### 2 · Still Water
+
+In the second week a man drowns in a forest lake. People blame the water at Talluddsbadet. A precautionary closure there does little to explain a death in an indoor pool. Elin follows up with the swimmers. Neither is answering now.
+
+If Elin made the calls, listen to Sara's account together. If you saw the rope together, Elin takes you back to ask Maj when it was fitted. If you both skipped the pier, the question comes from Johan's last text. “Did either of you see fishing line under there?”
+
+All three paths bring you back to the swimmers' chat. Johan's last few messages mention how little he's been sleeping. In one he asks if anyone heard someone calling out under the pier.
+
+### 3 · The Witnesses
+
+With the families' help, the siblings put names to the two deaths. Sara died at the pool. Johan was the man at the forest lake. Let the player make the connection by matching the names to Elin's conversations. Other families begin to recognize the same pattern.
+
+The last person in that little group chat still able to reply is Elin. She asks you to stay at the cottage another week.
+
+### 4 · Beneath the Surface
+
+A survivor describes trying to reach someone he could hear below him. Even when he knew he needed air, he was certain that if he came up, the other person would die. His account gives the player a new way to read Tomas's question at the kiosk.
+
+One evening Elin calls from the lakeshore. She asks you twice where you are. You're in the kitchen. She can hear you screaming out in the lake.
+
+### 5 · Horsehair
+
+A freshwater biologist shown material from a later incident recognizes something resembling a horsehair worm. This is the first time anyone in the story says *Nematomorpha*. Finding one in lake water would be unremarkable. Evidence of one emerging from a living person is the extraordinary claim the team has to investigate.
+
+Several independent observations, including an emergence witnessed during a rescue, gradually support it. The team's working theory is that a previously unknown parasite drives its human host to seek water when it's ready to leave. The sound of someone drowning is how some people experience the compulsion. The first survivor suggests a possibility that changes the siblings' plans. A person might live through its departure.
+
+### 6 · The Host
+
+Parents keep children away from the lake. The rescue service is stretched thin. Elin finds a route to the old municipal baths in her recent searches. She doesn't remember looking it up.
+
+The siblings seek medical help. The team can keep Elin under observation while they investigate, but nobody can promise what will happen next. Her episodes alternate with lucid stretches in which she makes decisions about her own care. She asks you to promise you will stay out of the water whatever she says.
+
+By now you have barely slept. While replaying a message you hear someone calling from far away. Pause it. The call continues. The playback counter stays still. You can walk to the window to investigate. The question of whether the sound was in the room, outside or in your head stays with you.
+
+### 7 · Emergence
+
+At a disused municipal swimming facility, Elin, the player and a small team try to keep her alive through an emergence. The first rescue comes back in fragments. The hand held out. The bright reflection. Losing sight of someone beneath the surface.
+
+This time Elin needs you to stay where she can see you. She hears you below her, begging for help. The player has to keep her attention on the real conversation while the team works. Bring back the family photograph and the silly exchange about the goggles. It's something the two of you can finish together.
+
+Only here do we get a clear, sustained underwater view. In dark green water, fine amber strands loosen around her and catch the light. Use the cover artwork as the colour reference. Let the room go quiet.
+
+In the hopeful ending, Elin survives. At the kitchen table you make a list of the people who went into the water at each incident. Summer is over. Most of the visitors have gone home.
+
+> **Elin** — Give me half the list.
+
+She pulls up a chair. The two of you start making calls.
+
+## Realism and the limits of the fiction
+
+- **Biology.** [University of Minnesota Extension's overview of horsehair worms](https://extension.umn.edu/garden-and-home/home-maintenance/household-insects/gordian-worms) describes parasites of invertebrates that are harmless to people. Human hosts, the effects on perception and the apparent link between rescues and later illness are inventions for this game. The pattern alone cannot establish how anyone became ill.
+- **Emergency response.** The beach scene draws on [SOS Alarm's description of a Swedish 112 call](https://www.sosalarm.se/en/112-and-other-important-numbers/important-phone-numbers/112--swedens-emergency-number-for-urgent-assistance/) and [1177's guidance on drowning emergencies](https://www.1177.se/olyckor--skador/akuta-rad---forsta-hjalpen/drunkningsolyckor/). The call begins as soon as the danger is recognized. Keep professional care in the hands of responders. The later emergence scene is fictional.
+- **Psychological horror.** The player can trust the contents of saved recordings. Fear changes what people notice and how they interpret it. A sound that continues after playback stops belongs to the character's present experience. The game never secretly adds a voice or a strand of hair to an earlier take.
