@@ -1,0 +1,96 @@
+"""Summarize on-device KitchenBenchmark reports using actual presentation times."""
+import json
+from pathlib import Path
+import math
+from collections import Counter
+
+
+def pct(values, p):
+    if not values:
+        return None
+    data = sorted(values)
+    rank = (len(data)-1) * p / 100
+    i = int(rank)
+    return data[i] + (data[math.ceil(rank)]-data[i])*(rank-i)
+
+
+def read(path):
+    report = json.loads(Path(path).read_text())
+    if report['status'] != 'complete':
+        raise ValueError(f"{path}: {report['status']}")
+    return report
+
+
+def group(frame):
+    t = frame['scene']
+    if frame['choice']:
+        return 'choice'
+    if frame['focus'] > .02:
+        return 'hand'
+    if 41.5 <= t < 45:
+        return 'close'
+    if t >= 45:
+        return 'fade'
+    if t < 12:
+        return 'phone'
+    if t < 22.7:
+        return 'conversation'
+    if t < 35:
+        return 'return'
+    return 'reply'
+
+
+def frames(report):
+    previous = None
+    for f in report['frames']:
+        start, end = f.get('gpuStart', 0), f.get('gpuEnd', 0)
+        valid = not f['gpuFailed'] and end > start > 0
+        stamp = f.get('presented', 0)
+        interval = (stamp-previous)*1000 if stamp > 0 and previous else None
+        if stamp > 0:
+            previous = stamp
+        yield dict(scene=f['scene'], part=group(f), focus=f['focus'], thermal=f['thermal'],
+                   interval=interval, gpu=(end-start)*1000 if valid else None,
+                   wait=(f['acquired']-f['draw'])*1000,
+                   cpu=(f['commit']-f['acquired'])*1000,
+                   ready=(end-f['draw'])*1000 if valid else None,
+                   latency=(stamp-f['draw'])*1000 if stamp > 0 else None)
+
+
+def stats(rows, fps):
+    budget = 1000/fps
+    result = {'frames': len(rows)}
+    for k in ('gpu','cpu','wait','ready','interval','latency'):
+        vals = [r[k] for r in rows if r[k] is not None]
+        if not vals:
+            continue
+        result[k] = [round(pct(vals,p),3) for p in (50,95,99,100)]
+        if k == 'interval':
+            result['fps'] = round(1000*len(vals)/sum(vals),3)
+            result['long'] = sum(v >= 1.5*budget-.1 for v in vals)
+            result['short'] = sum(v <= .75*budget+.1 for v in vals)
+        if k in ('gpu','ready'):
+            result[k+'Over'] = sum(v > budget for v in vals)
+    return result
+
+
+def describe(report):
+    raw = report['frames']
+    print({k:v for k,v in report.items() if k != 'frames'})
+    print('dimensions',Counter((f['width'],f['height'])for f in raw),
+          'thermal', Counter(f['thermal'] for f in raw),
+          'failed',sum(f['gpuFailed'] for f in raw),
+          'no presentation',sum(not f.get('presented') for f in raw),
+          'no GPU',sum(not f.get('gpuEnd') for f in raw))
+    rows = list(frames(report))
+    print('p50/p95/p99/max',stats(rows,report['targetFPS']))
+    for part in dict.fromkeys(r['part'] for r in rows):
+        s = stats([r for r in rows if r['part']==part],report['targetFPS'])
+        print(part,s['frames'],s.get('fps'),s.get('gpu'),s.get('ready'),s.get('long'))
+    print('display intervals (ms)',Counter(round(r['interval'],1) for r in rows if r['interval']).most_common(10))
+
+
+if __name__ == '__main__':
+    import sys
+    for arg in sys.argv[1:]:
+        describe(read(arg))

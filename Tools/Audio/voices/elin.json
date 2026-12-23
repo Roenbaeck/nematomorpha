@@ -1,0 +1,33 @@
+{
+  "id": "elin",
+  "speaker": "elin",
+  "text": "I don't know how to explain it. I thought I had hold of his hair. But when I looked down, my hand was empty.",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 62315,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "A woman of twenty eight speaking quiet contemporary British English, light northern European inflection. Intimate, low and slightly airy, a tiny catch in the voice. She is in shock, trying to explain something to her brother at the kitchen table, hesitant, tired and distracted. Natural restrained film acting, slow, with small gaps. Dry, clean recording, no background.",
+  "signature": "c3fe03a2c9a0968a6d9d23f6bd98e0b647776c7dc440b6a939d5a0fb40f4c6f6",
+  "generation_seconds": 15.770310791995144,
+  "audio": {
+    "seconds": 8.4,
+    "sample_rate": 24000,
+    "peak": 0.4768312871456146,
+    "rms": 0.10055571049451828,
+    "sha256": "8ba17328945d2c22e961d1f5a4a5a8b351eed60a721052bd3a7f8c5231749b28"
+  },
+  "peak_memory_gb": 6.971705465
+}

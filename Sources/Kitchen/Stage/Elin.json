@@ -1,0 +1,51 @@
+{
+  "vertices": 126072,
+  "stride": 192,
+  "parts": [
+    {
+      "first": 0,
+      "count": 189528,
+      "texture": "skin_albedo.jpg"
+    },
+    {
+      "first": 189528,
+      "count": 9528,
+      "texture": "cloth_hoodie_albedo.jpg"
+    },
+    {
+      "first": 199056,
+      "count": 3180,
+      "texture": "eye.jpg"
+    },
+    {
+      "first": 202236,
+      "count": 21360,
+      "texture": "teeth.jpg"
+    },
+    {
+      "first": 223596,
+      "count": 1344,
+      "texture": "tongue.jpg"
+    },
+    {
+      "first": 224940,
+      "count": 1104,
+      "texture": "eyelash.png"
+    },
+    {
+      "first": 226044,
+      "count": 16056,
+      "texture": "hair_ponytail01.png"
+    },
+    {
+      "first": 242100,
+      "count": 298620,
+      "texture": "hair_ponytail01.png"
+    },
+    {
+      "first": 540720,
+      "count": 1512,
+      "texture": "eyelash.png"
+    }
+  ]
+}

@@ -1,0 +1,224 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 60;
+    objects = {
+        040000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { BuildIndependentTargetsInParallel = 1; };
+            buildConfigurationList = 040000000000000000000010;
+            compatibilityVersion = "Xcode 15.0";
+            developmentRegion = en;
+            knownRegions = (en, Base);
+            mainGroup = 040000000000000000000002;
+            productRefGroup = 040000000000000000000003;
+            packageReferences = (040000000000000000000020);
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (040000000000000000000004, 040000000000000000000031);
+        };
+        040000000000000000000002 = {
+            isa = PBXGroup;
+            children = (040000000000000000000005, 040000000000000000000032, 040000000000000000000003);
+            sourceTree = "<group>";
+        };
+        040000000000000000000003 = {
+            isa = PBXGroup;
+            children = (040000000000000000000006, 040000000000000000000033);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        040000000000000000000004 = {
+            isa = PBXNativeTarget;
+            name = Nematomorpha;
+            buildConfigurationList = 040000000000000000000011;
+            buildPhases = (040000000000000000000007, 040000000000000000000008);
+            buildRules = ();
+            dependencies = ();
+            packageProductDependencies = (040000000000000000000021);
+            productName = Nematomorpha;
+            productReference = 040000000000000000000006;
+            productType = "com.apple.product-type.application";
+        };
+        040000000000000000000005 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = NematomorphaApp.swift;
+            sourceTree = "<group>";
+        };
+        040000000000000000000006 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.application;
+            includeInIndex = 0;
+            path = Nematomorpha.app;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        040000000000000000000007 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (040000000000000000000009);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        040000000000000000000008 = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = (04000000000000000000000A);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        040000000000000000000009 = {
+            isa = PBXBuildFile;
+            fileRef = 040000000000000000000005;
+        };
+        04000000000000000000000A = {
+            isa = PBXBuildFile;
+            productRef = 040000000000000000000021;
+        };
+        040000000000000000000010 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (040000000000000000000012, 040000000000000000000013);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        040000000000000000000011 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (040000000000000000000014, 040000000000000000000015);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        040000000000000000000012 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+                ALWAYS_SEARCH_USER_PATHS = NO;
+                SDKROOT = iphoneos;
+                SWIFT_VERSION = 6.0;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                ENABLE_TESTABILITY = YES;
+                ONLY_ACTIVE_ARCH = YES;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+            };
+            name = Debug;
+        };
+        040000000000000000000013 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+                ALWAYS_SEARCH_USER_PATHS = NO;
+                SDKROOT = iphoneos;
+                SWIFT_VERSION = 6.0;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_OPTIMIZATION_LEVEL = "-O";
+            };
+            name = Release;
+        };
+        040000000000000000000014 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+                MARKETING_VERSION = 0.1;
+                PRODUCT_BUNDLE_IDENTIFIER = com.subside.nematomorpha;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        040000000000000000000015 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+                MARKETING_VERSION = 0.1;
+                PRODUCT_BUNDLE_IDENTIFIER = com.subside.nematomorpha;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Release;
+        };
+        040000000000000000000020 = {
+            isa = XCLocalSwiftPackageReference;
+            relativePath = ..;
+        };
+        040000000000000000000021 = {
+            isa = XCSwiftPackageProductDependency;
+            package = 040000000000000000000020;
+            productName = Kitchen;
+        };
+        040000000000000000000031 = {
+            isa = PBXNativeTarget;
+            name = KitchenScreenTests;
+            buildConfigurationList = 040000000000000000000034;
+            buildPhases = (040000000000000000000035);
+            buildRules = ();
+            dependencies = (040000000000000000000039);
+            productName = KitchenScreenTests;
+            productReference = 040000000000000000000033;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        040000000000000000000032 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = ScreenTests.swift;
+            sourceTree = "<group>";
+        };
+        040000000000000000000033 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.cfbundle;
+            includeInIndex = 0;
+            path = KitchenScreenTests.xctest;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        040000000000000000000034 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (040000000000000000000036, 040000000000000000000037);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        040000000000000000000035 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (040000000000000000000038);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        040000000000000000000036 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = com.subside.nematomorpha.screentests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TARGETED_DEVICE_FAMILY = 1;
+                TEST_TARGET_NAME = Nematomorpha;
+            };
+            name = Debug;
+        };
+        040000000000000000000037 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = com.subside.nematomorpha.screentests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TARGETED_DEVICE_FAMILY = 1;
+                TEST_TARGET_NAME = Nematomorpha;
+            };
+            name = Release;
+        };
+        040000000000000000000038 = {
+            isa = PBXBuildFile;
+            fileRef = 040000000000000000000032;
+        };
+        040000000000000000000039 = {
+            isa = PBXTargetDependency;
+            target = 040000000000000000000004;
+        };
+    };
+    rootObject = 040000000000000000000001;
+}
