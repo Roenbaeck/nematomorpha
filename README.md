@@ -1,6 +1,18 @@
 # nematomorpha
 A horror game for iOS.
 
+## Chapter One · Both feet off the ground
+
+Friday, 18:40 at Talluddsbadet. A normal launch starts with [Mum’s photo](PLOT.md#1--both-feet-off-the-ground). Elin is about to take her first swim of the weekend.
+
+* Tap the print or swipe down. Swipe across the lake to look around, then walk to the bend and out along the short arm.
+* Tap the thumbnail. Drag the view until the ladder and kiosk roof line up. **Line up** also settles the camera.
+* Tap the red button. The take lasts fourteen seconds. You can pause and resume.
+* Drag the filmstrip, step a frame at a time or play it again. Tap the picture to look closer. Tap **Keep for Mum** on any frame. **Choose another** lets you change your mind. Nothing leaves the app.
+* The **…** menu reopens the most recent **Saved take** at your chosen frame, including after relaunch. You can also jump to **Kitchen scene** or start over.
+
+This build ends with Elin asking to see the picture. The events between the pier and kitchen are still in the script. See the [opening production notes](Tools/Opening/README.md) for assets, tests and capture commands.
+
 ## The kitchen
 
 Friday, 22:15. Elin has come home from the lake. Across the kitchen table, she tries to tell you what she was still holding when they got him onto the sand.
@@ -17,7 +29,7 @@ On a Mac with Metal and macOS 14 or later, run from the repo root with the Swift
 swift run -c release KitchenPreview
 ```
 
-* Tap **Listen**. Use the controls at the top right to pause or switch English captions on and off.
+* From the opening, select **…** and **Kitchen scene**, or launch with `--kitchen`. Tap **Listen**. Use the controls at the top right to pause or switch English captions on and off.
 * When Elin raises her fingers, **Her hand** lets you lean in. **Look up** returns to her face.
 * Ask **What did you do with it?** or **Sit with her**. Take your time. The refrigerator will keep running.
 * At the title, choose **Play again** to try the other reply.
@@ -33,7 +45,7 @@ mkdir -p work
 .build/release/KitchenPreview --still work/Elin.png 32.4
 ```
 
-The package tests cover both replies, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. In Xcode, **Product → Test** runs an additional muted iPhone UI test. The test attachments include the hand and choice screens.
+The package tests cover both replies, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. In Xcode, **Product → Test** runs muted iPhone UI tests for the pier and kitchen. The test attachments include the hand and choice screens.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** uses Python 3 and FFmpeg to export a 1080p movie of the asking path with optional English subtitles. The export moves in on her fingers automatically and omits the game controls.
 

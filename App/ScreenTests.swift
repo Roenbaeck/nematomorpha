@@ -39,4 +39,65 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 4))
         app.terminate()
     }
+
+    @MainActor
+    func testOpening() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--opening-test"]
+        app.launch()
+        func tap(_ name:String, timeout:Double = 12) {
+            let item = app.buttons[name].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout:timeout),name)
+            item.tap()
+        }
+        func shot(_ title:String) {
+            let image = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+            image.name = title
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        XCTAssertTrue(app.buttons["Lower phone"].waitForExistence(timeout:30))
+        shot("Mum")
+        tap("Lower phone")
+        XCTAssertTrue(app.staticTexts["They’re prescription now."].waitForExistence(timeout:5))
+        shot("Elin")
+        tap("Walk to the bend")
+        tap("Walk to the end")
+        tap("Show old photo")
+        shot("Line up")
+        tap("Line up")
+        tap("Record jump")
+        tap("Pause")
+        tap("Resume")
+        XCTAssertTrue(app.buttons["Keep for Mum"].waitForExistence(timeout:28))
+        shot("Filmstrip")
+        let current = app.coordinate(withNormalizedOffset:CGVector(dx:0.54,dy:0.90))
+        let earlier = app.coordinate(withNormalizedOffset:CGVector(dx:0.39,dy:0.90))
+        current.press(forDuration:0.09,thenDragTo:earlier)
+        XCTAssertFalse(app.staticTexts["00:13.29"].exists)
+        shot("Scrub")
+        tap("Previous frame")
+        tap("Zoom in")
+        tap("Zoom out")
+        let stamp = app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH '00:'")).firstMatch.label
+        tap("Keep for Mum")
+        XCTAssertTrue(app.staticTexts["Kept for Mum"].waitForExistence(timeout:3))
+        shot("Kept")
+        app.terminate()
+        app.launch()
+        tap("Scene options")
+        tap("Saved take")
+        XCTAssertTrue(app.staticTexts[stamp].waitForExistence(timeout:5))
+        tap("Keep for Mum")
+        tap("Choose another")
+        tap("Next frame")
+        XCTAssertFalse(app.staticTexts[stamp].exists)
+        tap("Play")
+        tap("Pause")
+        tap("Scene options")
+        tap("Kitchen scene")
+        XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout:12))
+        app.terminate()
+    }
 }

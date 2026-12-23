@@ -24,10 +24,12 @@ final class FrameTrace: Sendable {
   }
 
   func watch(_ index: Int, drawable: CAMetalDrawable, buffer: MTLCommandBuffer) {
-    drawable.addPresentedHandler { [self] item in
-      let time = item.presentedTime
-      storage.withLock { $0[index].presented = time }
-    }
+    #if !targetEnvironment(simulator)
+      drawable.addPresentedHandler { [self] item in
+        let time = item.presentedTime
+        storage.withLock { $0[index].presented = time }
+      }
+    #endif
     buffer.addCompletedHandler { [self] command in
       let start = command.gpuStartTime
       let end = command.gpuEndTime

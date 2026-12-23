@@ -1,0 +1,313 @@
+import AVFoundation
+import MetalKit
+import SwiftUI
+
+enum PierPhase: Equatable {
+  case message, arrive, walkOut, bend, walkAcross, tip, match, settle, ready
+  case recording, review, chosen
+}
+
+enum PierAction {
+  case lower, walk, photo, assist, record, pause, play, back, forward, keep, chooseAgain
+  case archive, restart
+  case seek(Int)
+  case look(SIMD2<Float>)
+  case zoom(SIMD2<Float>)
+  case center, captions, kitchen
+}
+
+/// A saved film points into an immutable, versioned 30 Hz performance, independent
+/// of frame drops during live play. Frame zero through 419 remain addressable.
+struct PierFilm: Codable, Equatable {
+  static let count = 420
+  static let version = "talluddsbadet-1"
+  let asset: String
+  let selected: Int?
+  init(selected: Int? = nil) {
+    self.asset = Self.version
+    self.selected = selected.map { min(Self.count - 1, max(0, $0)) }
+  }
+  static func frame(at time: Double) -> Int {
+    min(count - 1, max(0, Int((time * 30).rounded())))
+  }
+  static func time(_ frame: Int) -> Double { Double(min(count - 1, max(0, frame))) / 30 }
+  static func load(from store: UserDefaults) -> Self? {
+    guard let data = store.data(forKey: version),
+      let film = try? JSONDecoder().decode(Self.self, from: data),
+      film.asset == version
+    else { return nil }
+    return film
+  }
+  func save(to store: UserDefaults) {
+    store.set(try? JSONEncoder().encode(self), forKey: Self.version)
+  }
+}
+
+struct PierSequence {
+  static let walkDuration = 3.64
+  static let offset = SIMD2<Float>(0.155, -0.063)
+  var phase: PierPhase = .message
+  var saved: PierFilm?
+  var elapsed = 0.0
+  var now = 0.0
+  var angle = SIMD2<Float>.zero
+  var playing = false
+  var position = 0.0
+  var enlarged = false
+  var frame: Int { PierFilm.frame(at: position) }
+  var viewingFilm: Bool { phase == .review || phase == .recording || phase == .chosen }
+  var canLook: Bool { [.arrive, .bend, .tip, .match].contains(phase) }
+  var shot: PierShot {
+    if viewingFilm {
+      return PierShot(take: PierFilm.time(frame), look: angle, zoom: enlarged ? 1.94 : 1)
+    }
+    var walk = 0.0
+    var aim = angle
+    switch phase {
+    case .walkOut: walk = min(1, elapsed / Self.walkDuration)
+    case .bend: walk = 1
+    case .walkAcross:
+      walk = 1 + min(1, elapsed / Self.walkDuration)
+      aim = Self.offset * Float(max(0, (walk - 1.6) / 0.4))
+    case .tip, .match, .settle, .ready:
+      walk = 2
+      if phase == .settle {
+        let k = Float(min(1, elapsed / 0.55))
+        aim *= 1 - k * k * (3 - 2 * k)
+      }
+    default: break
+    }
+    return .init(walk: walk, look: aim, clock: now, speaking: phase == .arrive ? elapsed : -1)
+  }
+
+  var caption: String? {
+    switch phase {
+    case .arrive where elapsed < 2.12: return "They’re prescription now."
+    case .recording, .review:
+      switch position {
+      case 1.87..<5.27: return "Wait, wait. I need a proper run-up!"
+      case 5.38..<6.51: return "[A scrape, two knocks]"
+      case 10.91..<12.47: return "[Splash]"
+      case 12.94...14: return "[Elin laughs]"
+      default: return nil
+      }
+    case .chosen where elapsed < 3.36: return "Hey! Let me see it before you send it."
+    default: return nil
+    }
+  }
+
+  mutating func enter(_ next: PierPhase) {
+    phase = next
+    elapsed = 0
+  }
+  mutating func advance(by dt: Double, audio: Double? = nil) {
+    elapsed += dt
+    now += dt
+    switch phase {
+    case .walkOut where elapsed >= Self.walkDuration: enter(.bend)
+    case .walkAcross where elapsed >= Self.walkDuration:
+      angle = Self.offset
+      enter(.tip)
+    case .settle where elapsed >= 0.55:
+      angle = .zero
+      enter(.ready)
+    case .recording, .review:
+      guard playing else { return }
+      position = audio ?? (position + dt)
+      if position >= 14 {
+        playing = false
+        position = PierFilm.time(419)
+        if phase == .recording {
+          saved = PierFilm()
+          enter(.review)
+        }
+      }
+    default: break
+    }
+  }
+  mutating func act(_ action: PierAction) {
+    switch action {
+    case .lower where phase == .message: enter(.arrive)
+    case .walk where phase == .arrive || phase == .bend:
+      angle = .zero
+      enter(phase == .arrive ? .walkOut : .walkAcross)
+    case .photo where phase == .tip: enter(.match)
+    case .photo where phase == .match: enter(.tip)
+    case .assist where phase == .match: enter(.settle)
+    case .look(let delta) where canLook || enlarged:
+      angle += delta
+      angle.y = min(0.52, max(-0.88, angle.y))
+      if enlarged {
+        angle.x = min(0.43, max(-0.43, angle.x))
+        angle.y = min(0.2, max(-0.2, angle.y))
+      }
+      if phase == .match && simd_length(angle) < 0.033 { enter(.settle) }
+    case .center where canLook:
+      angle = phase == .tip ? Self.offset : .zero
+      if phase == .match { enter(.settle) }
+    case .record where phase == .ready:
+      enter(.recording)
+      position = 0
+      playing = true
+    case .pause where phase == .recording || phase == .review:
+      playing.toggle()
+    case .play where phase == .review:
+      if frame == 419 { position = 0 }
+      playing = true
+    case .seek(let i) where phase == .review:
+      playing = false
+      position = PierFilm.time(i)
+    case .back: act(.seek(frame - 1))
+    case .forward: act(.seek(frame + 1))
+    case .zoom(let point) where phase == .review:
+      enlarged.toggle()
+      angle = enlarged ? point : .zero
+    case .keep where phase == .review:
+      saved = PierFilm(selected: frame)
+      playing = false
+      enlarged = false
+      angle = .zero
+      enter(.chosen)
+    case .chooseAgain where phase == .chosen:
+      enter(.review)
+    case .archive where saved != nil:
+      self = PierSequence(saved: saved)
+      position = PierFilm.time(saved?.selected ?? 419)
+      enter(.review)
+    case .restart:
+      self = PierSequence(saved: saved)
+    default: break
+    }
+  }
+}
+
+@MainActor final class PierPlayer: NSObject, ObservableObject, MTKViewDelegate {
+  @Published var sequence: PierSequence
+  @Published var error: String?
+  @Published var captioned = true
+  private(set) var renderer: PierRenderer?
+  private var tracks = [String: AVAudioPlayer]()
+  private var active = true
+  private var last = CACurrentMediaTime()
+  private var lastShot: PierShot?
+  private let store: UserDefaults
+  private let silent: Bool
+
+  override init() {
+    silent = ProcessInfo.processInfo.arguments.contains("--opening-test")
+    store = silent ? UserDefaults(suiteName: "OpeningUITest")! : .standard
+    sequence = PierSequence(saved: PierFilm.load(from: store))
+    super.init()
+    do {
+      renderer = try PierRenderer()
+      for name in ["Goggles", "Walk", "Take", "Approval", "Ambience"] {
+        let p = try AVAudioPlayer(contentsOf: Resources.url("Pier/\(name).m4a"))
+        if silent { p.volume = 0 }
+        p.prepareToPlay()
+        tracks[name] = p
+      }
+      tracks["Ambience"]?.numberOfLoops = -1
+    } catch { self.error = error.localizedDescription }
+  }
+
+  private func sound(_ id: String, from time: Double = 0) {
+    guard let a = tracks[id] else { return }
+    a.currentTime = time
+    a.play()
+  }
+
+  func perform(_ action: PierAction) {
+    if case .captions = action {
+      captioned.toggle()
+      return
+    }
+    let previous = sequence
+    sequence.act(action)
+    if sequence.saved != previous.saved { sequence.saved?.save(to: store) }
+    if sequence.phase != previous.phase {
+      for (id, mix) in tracks where id != "Ambience" { mix.stop() }
+      switch sequence.phase {
+      case .arrive:
+        #if os(iOS)
+          if !silent {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .moviePlayback)
+            try? session.setActive(true)
+          }
+        #endif
+        sound("Goggles")
+      case .walkOut, .walkAcross: sound("Walk")
+      case .chosen: sound("Approval")
+      default: break
+      }
+    }
+    if sequence.playing && !previous.playing {
+      sound("Take", from: sequence.position)
+    }
+    if previous.playing && !sequence.playing { tracks["Take"]?.pause() }
+    if previous.playing != sequence.playing || previous.phase != sequence.phase { ambience() }
+  }
+
+  private func ambience() {
+    guard let a = tracks["Ambience"] else { return }
+    if !active || sequence.phase == .message || sequence.playing {
+      a.pause()
+    } else if !a.isPlaying {
+      a.play()
+    }
+  }
+
+  func activity(_ enabled: Bool) {
+    last = CACurrentMediaTime()
+    active = enabled
+    if !enabled {
+      if sequence.playing { sequence.act(.pause) }
+      for a in tracks.values { a.pause() }
+    } else {
+      let cue: String?
+      switch sequence.phase {
+      case .chosen: cue = "Approval"
+      case .walkOut, .walkAcross: cue = "Walk"
+      case .arrive: cue = "Goggles"
+      default: cue = nil
+      }
+      if let cue, let a = tracks[cue], sequence.elapsed < a.duration {
+        sound(cue, from: sequence.elapsed)
+      }
+      ambience()
+    }
+  }
+  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { lastShot = nil }
+  func draw(in view: MTKView) {
+    let now = CACurrentMediaTime()
+    let dt = min(now - last, 0.12)
+    last = now
+    guard active, error == nil, let renderer else { return }
+    let wasPlaying = sequence.playing
+    if wasPlaying || (!sequence.viewingFilm && sequence.phase != .message)
+      || (sequence.phase == .chosen && sequence.elapsed <= 3.5)
+    {
+      var cursor: Double?
+      if wasPlaying, let a = tracks["Take"] {
+        if a.isPlaying {
+          cursor = a.currentTime
+        } else if sequence.position >= 13.45 {
+          cursor = 14
+        } else if sequence.elapsed > 0.28 {
+          sequence.act(.pause)
+        }
+      }
+      sequence.advance(by: dt, audio: cursor)
+    }
+    if wasPlaying && !sequence.playing {
+      sequence.saved?.save(to: store)
+      ambience()
+    }
+    let shot = sequence.shot
+    guard shot != lastShot, let drawable = view.currentDrawable else { return }
+    do {
+      try renderer.render(into: drawable.texture, shot: shot, drawable: drawable)
+      lastShot = shot
+    } catch { self.error = error.localizedDescription }
+  }
+}

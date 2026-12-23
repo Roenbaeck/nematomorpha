@@ -154,11 +154,15 @@ public final class KitchenRenderer {
     e.endEncoding()
     if let drawable {
       if let row = traceFrame { row.trace.watch(row.index, drawable: drawable, buffer: cb) }
-      if traceFrame?.paced == true {
-        cb.present(drawable, afterMinimumDuration: 1.0 / 30)
-      } else {
+      #if targetEnvironment(simulator)
         cb.present(drawable)
-      }
+      #else
+        if traceFrame?.paced == true {
+          cb.present(drawable, afterMinimumDuration: 1.0 / 30)
+        } else {
+          cb.present(drawable)
+        }
+      #endif
     }
     cb.commit()
     if let row = traceFrame {

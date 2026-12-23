@@ -1,5 +1,7 @@
 # Behind the kitchen scene
 
+For the new pier scene, see [Both feet off the ground](Tools/Opening/README.md).
+
 ## Staging
 
 The player sits opposite Elin. An offscreen phone lights her chin until she finishes saying “I was looking at you.” After the first long pause, she checks her empty hand. The room goes quiet just after the final line. There is no music under the exchange.
