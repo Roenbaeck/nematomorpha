@@ -1,31 +1,7 @@
 import ImageIO
-import MetalKit
 import SwiftUI
 
-#if os(iOS)
-  private typealias PierPlatform = UIViewRepresentable
-#else
-  private typealias PierPlatform = NSViewRepresentable
-#endif
-private struct PierStage: PierPlatform {
-  let player: PierPlayer
-  private func makeView() -> MTKView {
-    let v = MTKView(frame: .zero, device: player.renderer?.device)
-    v.colorPixelFormat = .bgra8Unorm
-    v.preferredFramesPerSecond = 30
-    v.delegate = player
-    return v
-  }
-  #if os(iOS)
-    func makeUIView(context: Context) -> MTKView { makeView() }
-    func updateUIView(_ uiView: MTKView, context: Context) {}
-  #else
-    func makeNSView(context: Context) -> MTKView { makeView() }
-    func updateNSView(_ nsView: MTKView, context: Context) {}
-  #endif
-}
-
-@MainActor private enum Album {
+@MainActor enum Album {
   static let print = load("Family")
   static let strip = load("Filmstrip")
   static func load(_ file: String) -> Image {
@@ -43,9 +19,7 @@ struct PierOverlay: View {
   let send: (PierAction) -> Void
   @State private var lastDrag = CGSize.zero
   @State private var options = false
-  private let cream = Color(red: 0.984, green: 0.903, blue: 0.734)
-  private let brass = Color(red: 0.96, green: 0.81, blue: 0.56)
-  private let coal = Color(red: 0.047, green: 0.069, blue: 0.071)
+  private let cream = Palette.cream, brass = Palette.brass, coal = Palette.coal
   private var phase: PierPhase { model.phase }
   var body: some View {
     GeometryReader { geo in
@@ -89,14 +63,7 @@ struct PierOverlay: View {
       options = false
       send(action)
     } label: {
-      HStack(spacing: 8) {
-        Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
-        if !icon { Text(title).lineLimit(1).minimumScaleFactor(0.8) }
-      }
-      .foregroundStyle(primary ? coal : .white)
-      .padding(.horizontal, icon ? 0 : 17)
-      .frame(minWidth: 44, minHeight: 44)
-      .background(primary ? brass : coal.opacity(0.73), in: Capsule())
+      PillLabel(title: title, symbol: symbol, primary: primary, icon: icon)
     }.accessibilityLabel(title)
   }
   var optionsButton: some View {
@@ -116,6 +83,9 @@ struct PierOverlay: View {
           control("Saved take", "film", .archive)
         }
         control("Start again", "arrow.counterclockwise", .restart)
+        if ShallowsProgress.load(from: .standard) != nil || model.saved != nil {
+          control("The man in the shirt", "water.waves", .rejoin)
+        }
         control("Kitchen scene", "cup.and.saucer", .kitchen)
         Button("Close") { options = false }.padding(12)
       }
@@ -195,11 +165,7 @@ struct PierOverlay: View {
         }
       }
   }
-  func textBar(_ title: String) -> some View {
-    Text(title).font(.system(size: 15, weight: .medium)).multilineTextAlignment(.center)
-      .padding(.horizontal, 15).padding(.vertical, 9)
-      .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
-  }
+  func textBar(_ title: String) -> some View { TextBar(text: title) }
   @ViewBuilder func controls(_ size: CGSize) -> some View {
     VStack(spacing: 8) {
       HStack {
@@ -286,7 +252,9 @@ struct PierOverlay: View {
         HStack {
           control("Choose another", "film", .chooseAgain)
           Spacer()
-          control("Back to Mum’s photo", "photo", .restart)
+          if model.elapsed > 2.4 {
+            control("Put phone away", "chevron.down", .onward, primary: true)
+          }
         }
       default: EmptyView()
       }
@@ -332,49 +300,82 @@ struct PierOverlay: View {
   }
 }
 
+/// The scenes of the chapter, one after another. They share the beach, which takes a moment to load.
 public struct ChapterOneView: View {
-  @State private var kitchen: Bool
+  private enum Place { case opening, shallows, kitchen }
+  @State private var place: Place
+  @State private var beach: PierRenderer?
+  @State private var restarts = 0
+  @State private var entry = ShallowsOverlay.Entry.resumed
   private let direct: Bool
   public init() {
     let args = ProcessInfo.processInfo.arguments
-    let direct =
+    direct =
       args.contains("--silent-test") || args.contains("--kitchen")
       || args.contains { $0.hasPrefix("--kitchen-benchmark-") }
-    self.direct = direct
-    _kitchen = State(initialValue: direct)
+    let shallows = args.contains { $0.hasPrefix("--shallows") }
+    _place = State(initialValue: direct ? .kitchen : shallows ? .shallows : .opening)
   }
   public var body: some View {
-    if kitchen {
+    switch place {
+    case .kitchen:
       KitchenView()
         .overlay(alignment: .leading) {
           if !direct {
             Button {
-              kitchen = false
+              place = .opening
             } label: {
               Image(systemName: "chevron.left").foregroundStyle(.white)
                 .frame(width: 44, height: 44).background(.black.opacity(0.5), in: Circle())
             }.buttonStyle(.plain).padding(10).accessibilityLabel("Back to the pier")
           }
         }
-    } else {
-      OpeningView { kitchen = true }
+    case .shallows:
+      ShallowsView(beach: beach, entry: entry) { next in
+        switch next {
+        case .again:
+          entry = .again
+          restarts += 1
+        case .opening: place = .opening
+        case .kitchen: cook()
+        }
+      }.id(restarts)
+    case .opening:
+      OpeningView(beach: beach) { action, renderer in
+        if case .kitchen = action { return cook() }
+        beach = renderer
+        if case .rejoin = action { entry = .resumed } else { entry = .fresh }
+        place = .shallows
+      }
     }
+  }
+  /// Off to the kitchen. The beach is too large to keep while nobody is there.
+  private func cook() {
+    beach = nil
+    place = .kitchen
   }
 }
 
 private struct OpeningView: View {
-  @StateObject private var player = PierPlayer()
+  @StateObject private var player: PierPlayer
   @Environment(\.scenePhase) private var phase
-  var kitchen: () -> Void
+  private let leave: (PierAction, PierRenderer?) -> Void
+  init(beach: PierRenderer?, leave: @escaping (PierAction, PierRenderer?) -> Void) {
+    _player = StateObject(wrappedValue: PierPlayer(beach))
+    self.leave = leave
+  }
   var body: some View {
     ZStack {
       Color.black
-      PierStage(player: player).allowsHitTesting(false)
+      SceneStage(device: player.renderer?.device, delegate: player).allowsHitTesting(false)
       if let error = player.error {
         Text(error).padding(28).foregroundStyle(.white)
       } else {
         PierOverlay(model: player.sequence, captions: player.captioned) { action in
-          if case .kitchen = action { kitchen() } else { player.perform(action) }
+          switch action {
+          case .kitchen, .onward, .rejoin: leave(action, player.renderer)
+          default: player.perform(action)
+          }
         }
       }
     }

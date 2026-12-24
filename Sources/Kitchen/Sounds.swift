@@ -40,16 +40,22 @@ final class Sounds: @unchecked Sendable {
   private let queue = DispatchQueue(label: "nematomorpha.sounds", qos: .userInteractive)
   private let players: [String: AVAudioPlayer]
   private let durations: [String: Double]
+  private let looping: Set<String>
+  /// Belongs to the queue.
+  private var level: Float = 1
   private let clocks: OSAllocatedUnfairLock<[String: Clock]>
   private let log = OSAllocatedUnfairLock(initialState: [Start]())
   private let logging: Bool
   /// Called when a phone call, an alarm or Siri lets go of the sound. The players stay silent
   /// until then, and iOS does not start them again by itself.
   @MainActor var onReturn: (() -> Void)?
+  /// Called when one of them takes it.
+  @MainActor var onLoss: (() -> Void)?
   private var observer: (any NSObjectProtocol)?
 
   init(_ files: [String: URL], looping: Set<String> = [], logging: Bool = false) throws {
     self.logging = logging
+    self.looping = looping
     players = try files.mapValues { try AVAudioPlayer(contentsOf: $0) }
     for name in looping { players[name]?.numberOfLoops = -1 }
     durations = players.mapValues { $0.duration }
@@ -59,8 +65,8 @@ final class Sounds: @unchecked Sendable {
         forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
       ) { [weak self] note in
         let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-        guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
-        MainActor.assumeIsolated { self?.onReturn?() }
+        let over = type == AVAudioSession.InterruptionType.ended.rawValue
+        MainActor.assumeIsolated { over ? self?.onReturn?() : self?.onLoss?() }
       }
     #endif
   }
@@ -71,6 +77,7 @@ final class Sounds: @unchecked Sendable {
 
   var starts: [Start] { log.withLock { $0 } }
   func duration(_ name: String) -> Double { durations[name] ?? 0 }
+  func loops(_ name: String) -> Bool { looping.contains(name) }
 
   /// The sound's clock, running on from the last look at the player. Asks for a new look.
   func clock(_ name: String, at now: Double = CACurrentMediaTime()) -> Clock {
@@ -93,7 +100,10 @@ final class Sounds: @unchecked Sendable {
   }
 
   func volume(_ level: Float) {
-    queue.async { [self] in for player in players.values { player.volume = level } }
+    queue.async { [self] in
+      self.level = level
+      for player in players.values { player.volume = level }
+    }
   }
 
   /// Loads the first buffers of every sound ahead of time.
@@ -122,16 +132,24 @@ final class Sounds: @unchecked Sendable {
         time + (joining ? CACurrentMediaTime() - asked : 0)
       }
       // The picture can pass the end of a short sound before it starts.
-      guard picture() < player.duration else {
+      guard looping.contains(name) || picture() < player.duration else {
         settle(name, order)
         return done(.started)
       }
-      player.currentTime = picture()
+      // It may have been on its way out.
+      player.setVolume(level, fadeDuration: 0)
+      if looping.contains(name) {
+        player.currentTime = picture().truncatingRemainder(dividingBy: player.duration)
+      } else {
+        player.currentTime = picture()
+      }
       guard player.play() else {
         return done(settle(name, order) ? .failed : .cancelled)
       }
       // Waking the hardware takes far longer than starting another sound.
-      if joining, picture() - player.currentTime > 0.06, picture() < player.duration {
+      if joining, !looping.contains(name), picture() - player.currentTime > 0.06,
+        picture() < player.duration
+      {
         player.currentTime = picture()
       }
       let seconds = CACurrentMediaTime() - asked
@@ -156,6 +174,7 @@ final class Sounds: @unchecked Sendable {
       guard let player = players[name], isCurrent(name, order) else { return }
       if !player.isPlaying {
         claimSession(activate: true)
+        player.setVolume(level, fadeDuration: 0)
         player.play()
       }
       look(at: name, order: order)
@@ -169,6 +188,24 @@ final class Sounds: @unchecked Sendable {
       $0.state = .idle
     }
     queue.async { [self] in players[name]?.pause() }
+  }
+
+  /// Lets a sound die away instead of cutting it off.
+  func fade(_ name: String, over seconds: Double) {
+    let now = CACurrentMediaTime()
+    let order = change(name) {
+      $0 = $0.at(now)
+      $0.state = .idle
+    }
+    queue.async { [self] in
+      guard let player = players[name], isCurrent(name, order) else { return }
+      player.setVolume(0, fadeDuration: seconds)
+      queue.asyncAfter(deadline: .now() + seconds) { [self] in
+        guard let player = players[name], isCurrent(name, order) else { return }
+        player.pause()
+        player.setVolume(level, fadeDuration: 0)
+      }
+    }
   }
 
   func pauseAll(except kept: String? = nil) {

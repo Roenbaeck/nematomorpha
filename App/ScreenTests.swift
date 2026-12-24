@@ -100,4 +100,65 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout:12))
         app.terminate()
     }
+
+    /// The first half of scene 2, up to the ambulance being shown the way.
+    @MainActor
+    func testShallows() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--shallows-test"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Scene options"].waitForExistence(timeout: 30))
+        shallows(app, "Wading", nil)
+        shallows(app, "Beside Elin", "Go over to Elin")
+        shallows(app, "Picture", "Show her the picture")
+        shallows(app, "Pointing", "The white board", timeout: 60)
+        XCTAssertTrue(app.staticTexts["112"].exists)
+        shallows(app, "Running", "Run ashore", timeout: 30)
+        shallows(app, "Sign", "The sign")
+        shallows(app, "Bicycles", "The person by the bicycles")
+        // Stopping here and coming back must not start the call over again.
+        app.terminate()
+        app.launchArguments = ["--shallows-test", "--keep"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["112"].waitForExistence(timeout: 30))
+        app.terminate()
+    }
+
+    /// The second half, from the moment they find him.
+    @MainActor
+    func testShallowsRescue() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--shallows-test", "--shallows-from=found"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["112"].waitForExistence(timeout: 30))
+        shallows(app, "Found", nil)
+        app.buttons["Scene options"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        shallows(app, "Elin", "Elin", timeout: 75)
+        shallows(app, "Kitchen", "Go on", timeout: 20)
+        XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout: 20))
+        app.terminate()
+    }
+
+    @MainActor
+    private func shallows(
+        _ app: XCUIApplication, _ title: String, _ button: String?, timeout: Double = 20
+    ) {
+        if let button {
+            let item = app.buttons[button].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: timeout), button)
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = "Before " + title
+            image.lifetime = .keepAlways
+            add(image)
+            item.tap()
+        }
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = title
+        image.lifetime = .keepAlways
+        add(image)
+    }
 }

@@ -21,11 +21,17 @@ def read(path):
     return report
 
 
+SHALLOWS = ('wade', 'listen', 'under', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
+
+
 def group(frame, place='kitchen'):
     t = frame['scene']
     if place == 'pier':
         return ('pier' if t < 0 else 'hatch' if t < 6 else 'jump' if t < 10.9
                 else 'splash' if t < 12 else 'surfacing')
+    if place == 'shallows':
+        # The benchmark writes the stretch's number in whole hundreds and the time within it after that.
+        return SHALLOWS[min(int(t//100), len(SHALLOWS)-1)]
     if frame['choice']:
         return 'choice'
     if frame['focus'] > .02:

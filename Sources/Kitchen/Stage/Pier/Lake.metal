@@ -28,14 +28,21 @@ struct Built {
 };
 struct Person {
     float4 clip [[position]];
-    float3 pos, n, rest, soft;
-    float4 uv, a, b;
+    // Taken inside the triangle. At the middle of an edge pixel they could lie far outside it, and
+    // a sliver of skin would flash for one picture.
+    float3 pos [[centroid_perspective]], n [[centroid_perspective]], rest [[centroid_perspective]], soft [[centroid_perspective]];
+    float4 uv [[centroid_perspective]], a [[centroid_perspective]], b [[centroid_perspective]];
     int kind [[flat]];
+    float cut [[clip_distance]];
 };
 struct Covered {float4 color [[color(0)]];uint mask [[sample_mask]];};
 struct Back {float4 clip [[position]];float2 xy;};
 // The simulated splash: corner and width of its patch, time as a slice, and whether it runs.
 struct Splash {float4 patch;float4 centre;float slice,on,count,spare;};
+// People who disturb the lake: place, how much and how wide. Clouds of silt: place, radius and
+// density. A ring from one heavy movement: place, seconds since and strength. The blue lamp on the
+// road: place and brightness. state is whether anybody is in the lake, and how many of the first two.
+struct Stir {float4 waders[8];float4 silt[3];float4 ring,beacon,state;};
 struct Drop {packed_float3 p;float born;packed_float3 v;float radius;float life,sheet,froth,tau;};
 constexpr sampler tex(filter::linear, mip_filter::linear, address::clamp_to_edge);
 // The ground is seen almost edge on, where an ordinary sampler would smear it.
@@ -183,12 +190,17 @@ float3 shade(float3 c,float3 n, float3 view,float occlusion,float cast,float glo
     float3 l=c*c*(key+sky)*occlusion+spec*float3(1.,.808,.495);
     return sqrt(max(l,float3(.001))/(1.+.21*l));
 }
+// The lamp on the ambulance, thrown on whatever stands around it.
+float3 flash(float3 p,float3 n,constant Stir& q) {
+    float3 d=q.beacon.xyz-p;float r=length(d);
+    return float3(.045,.20,1.)*q.beacon.w*(.25+.75*saturate(dot(n,d/r)))*exp(-r*.055)/(1.+r*.16);
+}
 // Trodden sand: broad dimples with smaller ones inside.
 float trodden(float2 p) {return noise(p*3.3)*.034+noise(p*8.1+17.)*.016;}
 fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
                        texture2d<float> env [[texture(0)]],texture2d<float> surfaces [[texture(6)]],
                        depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
-                       texture2d<float> signs [[texture(16)]]) {
+                       texture2d<float> signs [[texture(16)]],constant Stir& q [[buffer(6)]]) {
     float3 p=i.pos;
     int m=int(i.mark.x+.5);
     float3 n=normalize(float3(i.n)),c=float3(i.tint),view=normalize(s.eye.xyz-p);
@@ -198,6 +210,8 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     if(m==12||m==14) {
         // Inside the kiosk the light is already part of the colour.
         if(m==12)c*=signs.sample(tex,st).rgb;
+        // The blue lamps on the ambulance turn. Everything else that glows here is steady.
+        if(m==14&&c.b>1.)c*=.45+.75*min(1.6,q.beacon.w);
         float3 l=c*c*1.35;
         float3 rgb=mix(sqrt(l/(1.+.21*l)),float3(.532,.642,.692),.22*smoothstep(8.,44.,dist));
         return record(rgb,i.clip,s);
@@ -239,7 +253,6 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
                 c=float3(i.tint)*(.50+.15*smoothstep(-.6,.8,sin(rings))+.12*noise(p.xy*140.+p.z*90.)-.24*crack);
                 c*=mix(.45,1.,smoothstep(.0,.07,edge))*mix(.72,1.,smoothstep(.35,.43,p.z));
             }
-            if(m==1&&p.y>2.36&&p.y<2.57)c=mix(c,float3(.952,.935,.865),.5);
             c*=.92+.137*noise(p.xy*1.04);
             n.xy+=float2(.04,-.137)*(fiber-.5);
             n=normalize(n);
@@ -365,6 +378,9 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     }
     float3 rgb=shade(c,n,view,occ,cast,gloss);
     if(m==4)rgb+=c*.18;
+    if(q.beacon.w>0.) {
+        rgb+=c*flash(p,n,q);
+    }
     rgb=mix(rgb,float3(.532,.642,.692),.30*smoothstep(8.,44.,dist));
     return record(rgb,i.clip,s);
 }
@@ -396,7 +412,8 @@ fragment void dapple(Scene i [[stage_in]],texture2d<float> sheet [[texture(12)]]
     if(leafage(q,seed,leaf)<.4)discard_fragment();
 }
 fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],texture2d<float> sheet [[texture(12)]],
-                         depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]) {
+                         depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
+                         constant Stir& w [[buffer(6)]]) {
     float3 p=i.pos;
     float seed=floor(i.mark.y);
     float2 q=float2((i.mark.x-10.)*2.5,(i.mark.y-seed-.5)*2.5);
@@ -424,6 +441,7 @@ fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],tex
     l+=c*float3(1.35,1.38,.34)*through*saturate(.55-.45*nl)*cast*inner;
     float3 h=normalize(view+sun());
     l+=float3(1.,.86,.62)*.055*pow(saturate(dot(n,h)),18.)*cast;
+    if(w.beacon.w>0.)l+=c*3.*flash(p,n,w);
     float3 rgb=develop(l);
     rgb=mix(rgb,float3(.532,.642,.692),.17*smoothstep(8.,44.,dist));
     int count=int(s.dimensions.z+.5);
@@ -433,8 +451,71 @@ fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],tex
     if(mask==0)discard_fragment();
     return {record(rgb,i.clip,s),mask};
 }
+// From above, whatever stands in the lake looks shorter below the surface.
+float3 refracted(float3 p,constant Shot& s,constant Stir& q) {
+    if(q.state.x>.5&&p.z<0.&&s.take.w>1.5&&s.take.w<2.5)p.z*=.76;
+    return p;
+}
+// Brown silt from the bottom, in slow billows.
+float murk(float2 p,float t,constant Stir& q) {
+    float sum=0.;
+    for(int k=0;k<int(q.state.z);k++) {
+        float4 c=q.silt[k];
+        float2 d=(p-c.xy)/c.z;
+        if(dot(d,d)>2.2)continue;
+        float2 drift=float2(noise(p*1.9+t*.07+k*7.),noise(p*1.9+40.-t*.06))-.5;
+        float2 fold=p*3.4+drift*3.2;
+        float billow=.62*noise(fold)+.28*noise(fold*2.7+t*.10)+.10*noise(fold*6.1);
+        sum+=c.w*(1.-smoothstep(.42,1.12,length(d+drift*.55)+.62*(.5-billow)))*(.62+.62*billow);
+    }
+    return saturate(sum);
+}
+// How the people in the lake tilt its surface.
+float2 wake(float2 p,float t,constant Stir& q) {
+    float2 slope=0.;
+    for(int k=0;k<int(q.state.y);k++) {
+        float4 w=q.waders[k];
+        float2 d=p-w.xy;float r=length(d);
+        if(r>4.2)continue;
+        float2 u=d/max(r,.02);
+        // Nobody stands still enough for even rings. The waders change places in the list from
+        // one picture to the next, so nothing here may depend on k.
+        float uneven=noise(u*2.3+float2(t*.55,0.))+.5*noise(u*5.1-float2(0.,t*.8));
+        float out=max(0.,r-w.w);
+        float shape=exp(-out*1.25)*smoothstep(4.2,2.6,r);
+        slope+=u*w.z*shape*(.25+uneven)*(cos(out*25.-t*13.5+uneven*2.2)+.55*cos(out*43.-t*18.+uneven*3.1));
+    }
+    if(q.ring.w>0.) {
+        float2 d=p-q.ring.xy;float r=length(d),age=q.ring.z;
+        float2 u=d/max(r,.02);
+        float wide=.24+.17*age,front=(r-.62*age)/wide;
+        float uneven=noise(u*2.+3.);
+        slope+=u*q.ring.w*exp(-front*front)*cos((r-.95*age)*(19.-min(9.,age*1.4))+uneven*1.6)*(.6+.6*uneven)/(1.+.42*age);
+    }
+    return slope;
+}
+// Somebody standing in the lake: what still shows through the water, and the wet line round them.
+float standing(thread float3& l,float3 p,constant Shot& s,constant Stir& q) {
+    if(s.take.w<1.5)return p.z<0.?0.:1.;
+    float t=s.lens.w;
+    float ripple=.010*(noise(p.xy*17.+t*2.1)-.5)+.004*sin(p.x*31.+t*5.)+.004*sin(p.y*23.-t*4.1);
+    float below=ripple-p.z;
+    if(below<=0.) {
+        float film=smoothstep(.013,.0,-below);
+        l=mix(l,l*.55+float3(.10,.13,.14),film*(.35+.5*noise(p.xy*70.+t*3.)));
+        return 1.;
+    }
+    float3 v=normalize(s.eye.xyz-p);
+    float path=below/max(.10,v.z);
+    float mud=murk(p.xy,t,q);
+    l=l*exp(-path*float3(3.9,2.0,2.7))*mix(1.,.60,smoothstep(0.,.05,path))+mix(float3(.010,.040,.042),float3(.050,.032,.012),mud)*(1.-exp(-path*3.));
+    float cover=.88*exp(-path*(2.5+22.*mud))*(1.-.62*pow(1.-saturate(v.z),4.));
+    cover*=.80+.40*noise(p.xy*24.+t*2.4);
+    return mix(1.,cover,smoothstep(.0,.028,path))*(1.-smoothstep(.55,1.15,path));
+}
 vertex Person perform(uint id [[vertex_id]],device const PersonVertex* data [[buffer(0)]],
-                      constant Shot& s [[buffer(1)]],device const float4x4* poses [[buffer(2)]]) {
+                      constant Shot& s [[buffer(1)]],device const float4x4* poses [[buffer(2)]],
+                      constant Stir& q [[buffer(6)]],constant float2& level [[buffer(7)]]) {
     PersonVertex v=data[id];
     int kind=int(v.p.w+.5);
     float3 rest=v.p.xyz,pt=rest,bend=v.n.xyz,soft=bend;
@@ -505,8 +586,10 @@ vertex Person perform(uint id [[vertex_id]],device const PersonVertex* data [[bu
             along=camera*float3(-v.jaw.x,v.jaw.z,-v.jaw.y);
         }
     }
+    p=refracted(p,s,q);
     Person o;
     o.clip=project(p,s);o.pos=p;o.n=n;o.rest=rest;o.soft=soft;
+    o.cut=p.z*level.x+level.y;
     o.uv=float4(v.uv.xyz,kind==8?v.uv.w:0.);
     o.a=float4(kind==8?along:v.jaw.xyz,v.n.w);
     o.b=v.smile;
@@ -560,7 +643,8 @@ float3 faceSkin(Person i,constant Shot& s,float3 v,float cast,texture2d<float> s
     base*=1.+float3(1.0,1.22,1.4)*(detail.b-.72);
     base*=1.+float3(.30,-.24,-.28)*(mask.r-.19);
     base*=1.-float3(.06,.36,.22)*lip;
-    base*=1.-float3(.36,.44,.48)*mask.b;
+    // The shade under the goggles, or the faint marks they leave.
+    base*=1.-float3(.36,.44,.48)*mask.b*(1.-.80*s.performance.y);
     base*=1.-.16*gauss(q-float2(29,1547),float2(18,9.5));
     // A little pink from sun and cold water across the nose and cheeks.
     float flush=gauss(q-float2(40,1522),float2(22,15))+.8*gauss(q-float2(0,1517),float2(12,10));
@@ -575,6 +659,9 @@ float3 faceSkin(Person i,constant Shot& s,float3 v,float cast,texture2d<float> s
     float rough=.33-.07*nose-.10*lip+.10*(1.-close)-.10*s.expression.w;
     float oil=(.72+.45*nose+.30*brows+.75*lip+.30*flush)*(1.-hair)*(1.-.8*brow)*(1.+1.5*s.expression.w);
     float ao=i.a.w*mix(1.,.72,smoothstep(1.352,1.332,i.rest.z)*smoothstep(-.02,-.07,i.rest.y));
+    // The shade on the vertices was worked out with the goggles on.
+    float freed=s.performance.y*smoothstep(1490.,1512.,q.y)*smoothstep(1626.,1604.,q.y);
+    ao=mix(ao,.80+.12*ao,freed*(1.-hair));
     // The mouth stays dark behind the lips instead of glowing like a surface.
     return skinLight(base,normalize(n+bump*.08*close),N,soft,v,i.pos,cast,ao,rough,oil,env);
 }
@@ -736,11 +823,24 @@ float3 trim(Person i,constant Shot& s,float3 v,float cast,texture2d<float> env) 
     return l;
 }
 
+// Crumpled cloth, as in an armpit, gets normals that point into it once it is stretched. This turns
+// them towards the lens wherever the surface itself faces it, and leaves real outlines alone.
+float3 ironed(float3 n,float3 p,float3 v) {
+    float3 g=cross(dfdx(p),dfdy(p));
+    float facing=abs(dot(g,v))/max(length(g),1e-12);
+    return normalize(n+v*max(0.,.3-dot(n,v))*smoothstep(.15,.5,facing));
+}
+// The winding tells an outside from an inside. The mirror image is wound the other way.
+bool outside(bool clockwise,constant Shot& s) {return clockwise==(s.take.w<1.5);}
 float4 figure(Person i,constant Shot& s,texture2d<float> env,texture2d<float> skin,texture2d<float> complexion,
-              texture2d<float> features,texture2d<float> details,depth2d<float> depth,depth2d<float> portrait) {
+              texture2d<float> features,texture2d<float> details,depth2d<float> depth,depth2d<float> portrait,
+              bool clockwise) {
     float3 v=normalize(s.eye.xyz-i.pos),n=normalize(i.n);
+    float3 flat=ironed(n,i.pos,v);
+    bool woven=i.kind==5||i.kind==9,out=outside(clockwise,s);
+    if(woven&&out)i.n=n=flat;
     // The inside of a sleeve or a trouser leg faces the lens.
-    bool inside=(i.kind==5||i.kind==9)&&dot(n,v)<-.12;
+    bool inside=woven&&!out&&dot(n,v)<-.12;
     if(inside)i.n=-i.n;
     float cast=s.performance.z>.5?.96:shadow(depth,portrait,i.pos,normalize(i.n),i.clip.xy,s);
     float3 l;
@@ -753,10 +853,11 @@ float4 figure(Person i,constant Shot& s,texture2d<float> env,texture2d<float> sk
 #define FIGURE Person i [[stage_in]],constant Shot& s [[buffer(1)]],\
     texture2d<float> env [[texture(0)]],texture2d<float> skin [[texture(1)]],texture2d<float> complexion [[texture(3)]],\
     texture2d<float> features [[texture(7)]],texture2d<float> details [[texture(8)]],\
-    depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]
+    depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],bool clockwise [[front_facing]]
+// Whatever is clear of the water. It never leaves a pixel out, so the GPU only shades what ends up
+// in the picture. The vertex stage cuts the body off at the surface.
 fragment float4 swimmer(FIGURE) {
-    if(i.pos.z<0.)discard_fragment();
-    return record(develop(figure(i,s,env,skin,complexion,features,details,depth,portrait).rgb),i.clip,s);
+    return record(develop(figure(i,s,env,skin,complexion,features,details,depth,portrait,clockwise).rgb),i.clip,s);
 }
 // Height of the lake above its rest level, on the simulated patch and in the rings beyond it.
 float swell(float2 p,constant Splash& w,texture3d<float> lift,texture2d_array<float> rings) {
@@ -777,7 +878,8 @@ float swell(float2 p,constant Splash& w,texture3d<float> lift,texture2d_array<fl
 // Seen through the surface: green-brown lake water swallows her within a metre, and the
 // refracted outline wavers. Returns how much of her still shows.
 float submerge(thread float3& l,float3 p,constant Shot& s,constant Splash& w,texture3d<float> lift,
-               texture2d_array<float> rings,texture3d<float> froth) {
+               texture2d_array<float> rings,texture3d<float> froth,constant Stir& q) {
+    if(q.state.x>.5)return standing(l,p,s,q);
     if(s.take.x<10.8)return p.z<0.?0.:1.;
     float ripple=.007*(noise(p.xy*21.+s.lens.w*2.3)-.5)+.004*sin(p.x*31.+s.lens.w*5.);
     float below=ripple+swell(p.xy,w,lift,rings)-p.z;
@@ -787,8 +889,8 @@ float submerge(thread float3& l,float3 p,constant Shot& s,constant Splash& w,tex
     if(p.z<.34) {
         float climb=max(.12,v.z),stretch=min(1.7,(.36-p.z)/climb),step=stretch/9.;
         for(int k=0;k<9;k++) {
-            float3 q=p+v*step*(k+.5);
-            path+=step*smoothstep(-.012,.012,ripple+swell(q.xy,w,lift,rings)-q.z);
+            float3 at=p+v*step*(k+.5);
+            path+=step*smoothstep(-.012,.012,ripple+swell(at.xy,w,lift,rings)-at.z);
         }
     }
     if(below<=0.) {
@@ -807,9 +909,10 @@ float submerge(thread float3& l,float3 p,constant Shot& s,constant Splash& w,tex
     return cover*(1.-smoothstep(.45,.95,path));
 }
 fragment Covered waterline(FIGURE,constant Splash& w [[buffer(3)]],texture3d<float> lift [[texture(13)]],
-                          texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]]) {
-    float3 l=figure(i,s,env,skin,complexion,features,details,depth,portrait).rgb;
-    float cover=submerge(l,i.pos,s,w,lift,rings,froth);
+                          texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]],
+                          constant Stir& q [[buffer(6)]]) {
+    float3 l=figure(i,s,env,skin,complexion,features,details,depth,portrait,clockwise).rgb;
+    float cover=submerge(l,i.pos,s,w,lift,rings,froth,q);
     int count=int(s.dimensions.z+.5);
     float threshold=dither(i.clip.xy);
     uint mask=0;
@@ -824,8 +927,9 @@ fragment Covered strands(Person i [[stage_in]],constant Shot& s [[buffer(1)]],
                          texture2d<float> iris [[texture(9)]],texture2d<float> lashes [[texture(10)]],
                          depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
                          constant Splash& w [[buffer(3)]],texture3d<float> lift [[texture(13)]],
-                         texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]]) {
-    if(i.pos.z<(s.take.x<10.8?0.:-.9))discard_fragment();
+                         texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]],
+                         constant Stir& q [[buffer(6)]]) {
+    if(i.pos.z<(s.take.x<10.8&&(q.state.x<.5||s.take.w<1.5)?0.:-.9))discard_fragment();
     float3 v=normalize(s.eye.xyz-i.pos);
     float cast=s.performance.z>.5?.96:shadow(depth,portrait,i.pos,normalize(i.n)*2.2,i.clip.xy,s);
     float cover=1.;
@@ -853,7 +957,7 @@ fragment Covered strands(Person i [[stage_in]],constant Shot& s [[buffer(1)]],
         l=base*(surround(n,i.pos)*.9+SUNLIGHT*.42*cast*saturate(dot(n,sun())+.25))*inside;
         if(i.kind==3)l+=.05*inside*pow(saturate(dot(n,normalize(v+float3(0,0,.4)))),60.);
     }
-    cover*=submerge(l,i.pos,s,w,lift,rings,froth);
+    cover*=submerge(l,i.pos,s,w,lift,rings,froth,q);
     int count=int(s.dimensions.z+.5);
     float threshold=dither(i.clip.xy+float2(i.kind*5,i.kind*11));
     uint mask=0;
@@ -897,11 +1001,11 @@ float waves(float2 p,float t) {
 #define WATER texture2d<float> env [[texture(0)]],depth2d<float> depth [[texture(4)]],\
     depth2d<float> portrait [[texture(11)]],texture2d<float> mirror [[texture(5)]],\
     constant Splash& w [[buffer(3)]],texture3d<float> lift [[texture(13)]],\
-    texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]]
+    texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]],constant Stir& q [[buffer(6)]]
 // The lake at one point, wherever the splash has lifted it. `near` is 1 on the simulated patch.
 float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,constant Shot& s,constant Splash& w,
              texture2d<float> env,depth2d<float> depth,depth2d<float> portrait,texture2d<float> mirror,
-             texture3d<float> lift,texture3d<float> froth,texture2d_array<float> rings) {
+             texture3d<float> lift,texture3d<float> froth,texture2d_array<float> rings,constant Stir& people) {
     float3x3 camera=basis(s);
     float t=s.lens.w;
     float2 p=at.xy;
@@ -922,6 +1026,11 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
         c+=.6*(float2(noise(p*83.-t*3.1),noise(p*83.+57.+t*3.4))-.5);
         // Water on the move wrinkles too, most where it stands steepest.
         slope+=c*(stir.b*.62+min(.22,steep*.40));
+    }
+    float mud=0.;
+    if(people.state.x>.5&&dist<40.) {
+        slope-=wake(p,t,people);
+        mud=murk(p,t,people);
     }
     slope/=max(1.,length(slope)/1.6);
     float3 n=normalize(float3(slope,1.));
@@ -953,6 +1062,9 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
     base*=.5+.58*cast;
     // Raised water is thin enough for the evening sun to shine through.
     base+=float3(.034,.076,.062)*smoothstep(.02,.22,at.z)*(.35+.9*cast);
+    // Silt stands in the water like milk in tea and hides everything below it.
+    base=mix(base,float3(.335,.262,.155)*(.44+.62*cast)*(.86+.28*noise(p*5.3+t*.2)),mud*.93);
+    fres*=1.-.30*mud;
     // Fine air below the surface scatters light back, green-white and soft.
     float milk=stir.g*(.72+.56*noise(p*6.3+t*.31))*(.80+.4*noise(p*19.-t*.5));
     base=mix(base,float3(.43,.56,.55)*(.40+.58*cast),saturate(milk*.86));
@@ -996,7 +1108,7 @@ fragment float4 lake(Back i [[stage_in]],constant Shot& s [[buffer(1)]],WATER) {
     if(dist>173.)rgb=landscape(env,ray,.35);
     if(dist>=1000.)return float4(grade(rgb,uv,s),1000.);
     float3 at=float3(s.eye.xy+ray.xy*dist,0);
-    float3 l=water(at,ray,dist,uv,i.clip,0.,s,w,env,depth,portrait,mirror,lift,froth,rings);
+    float3 l=water(at,ray,dist,uv,i.clip,0.,s,w,env,depth,portrait,mirror,lift,froth,rings,q);
     rgb=mix(l,rgb,smoothstep(173.,561.,dist));
     return float4(grade(rgb,uv,s),dist*dot(ray,basis(s)[2]));
 }
@@ -1019,7 +1131,7 @@ vertex Swell heave(uint id [[vertex_id]],constant Shot& s [[buffer(1)]],constant
 fragment float4 heaving(Swell i [[stage_in]],constant Shot& s [[buffer(1)]],WATER) {
     float3 ray=i.pos-s.eye.xyz;float dist=length(ray);ray/=dist;
     float2 uv=i.clip.xy/s.dimensions.xy;
-    float3 l=water(i.pos,ray,dist,uv,i.clip,1.,s,w,env,depth,portrait,mirror,lift,froth,rings);
+    float3 l=water(i.pos,ray,dist,uv,i.clip,1.,s,w,env,depth,portrait,mirror,lift,froth,rings,q);
     return float4(grade(l,uv,s),1./i.clip.w);
 }
 
@@ -1132,10 +1244,15 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     if(s.dimensions.w>.5 && here>.0045) {
         // Inverse distance is linear on screen across any flat surface.
         float reach=.17*here/(.043*s.lens.y*2.);
-        float2 px=1./size;
-        float r=FAR(uv+float2(px.x,0))-here,l=here-FAR(uv-float2(px.x,0));
-        float b=FAR(uv+float2(0,px.y))-here,t=here-FAR(uv-float2(0,px.y));
-        float2 slope=float2(abs(r)<abs(l)?r:l,abs(b)<abs(t)?b:t);
+        float2 slope=0.;
+        for(float step:{1.,max(1.,floor(reach*size.y*.14))}) {
+            float2 px=step/size;
+            float r=FAR(uv+float2(px.x,0))-here,l=here-FAR(uv-float2(px.x,0));
+            float b=FAR(uv+float2(0,px.y))-here,t=here-FAR(uv-float2(0,px.y));
+            float2 found=float2(abs(r)<abs(l)?r:l,abs(b)<abs(t)?b:t)/step;
+            // Two centimetres away the facets of a mesh even out. An edge keeps the nearest pixels.
+            slope=step>1.?mix(found,slope,smoothstep(.09,.16,abs(found-slope)*reach*size.y*.043/(here*here))):found;
+        }
         float turn=dither(i.clip.xy)+.13*grain(i.clip.xy),stretch=.86+.28*grain(i.clip.xy+37.);
         for(int k=0;k<20;k++) {
             float2 o=spiral(k,20.,turn)*reach*stretch;o.x/=s.lens.z;

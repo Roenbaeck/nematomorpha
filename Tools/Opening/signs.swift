@@ -464,6 +464,137 @@ tile(1792, 1792, 256, 256) { w, h in
   for _ in 0..<26 { oval(any(0, 256), any(0, 256), any(10, 44), ink(0x5B564D, any(0.02, 0.07))) }
 }
 
+// What came with the second scene, in the gaps between the older tiles. It has dice of its own, so
+// that everything above stays exactly as it was.
+dice = Dice(state: 112)
+let lemon = 0xEDCC1A, livery = 0x12408A
+func star(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
+  for (grow, c) in [(CGFloat(1), 0xF6F6F2), (0.88, livery)] {
+    for k in 0..<3 {
+      sheet.saveGState()
+      sheet.translateBy(x: x, y: y)
+      sheet.rotate(by: CGFloat(k) * .pi / 3)
+      let w = r * (0.42 - (1 - grow) * 0.9), h = r * (1 - (1 - grow) * 0.5)
+      fill(CGRect(x: -w / 2, y: -h, width: w, height: 2 * h), ink(c))
+      sheet.restoreGState()
+    }
+  }
+  stroke([(x, y - r * 0.72), (x, y + r * 0.74)], r * 0.09, ink(0xF6F6F2))
+  stroke((0...40).map { i in
+    let t = CGFloat(i) / 40
+    return (x + r * 0.19 * sin(t * 13) * (1 - 0.4 * t), y - r * 0.52 + t * r * 1.12)
+  }, r * 0.07, ink(0xF6F6F2))
+}
+/// Dark glass: the woods and a strip of sky reflected over whatever is inside.
+func glass(_ w: CGFloat, _ h: CGFloat, sky: CGFloat) {
+  for k in 0..<Int(h) {
+    let t = CGFloat(k) / h
+    fill(CGRect(x: 0, y: CGFloat(k), width: w, height: 1), t < sky ? ink(0x7F97A3) : ink(0x1C2628))
+  }
+  for _ in 0..<Int(w / 3) {
+    let x = any(-6, Double(w) + 6), r = any(4, 15), top = sky * h * any(0.1, 1.05)
+    shape([(x - r, h), (x - r * 0.7, top + r), (x, top - r * 0.6), (x + r * 0.7, top + r), (x + r, h)],
+      ink([0x26342B, 0x2E3D2E, 0x1E2A28][Int.random(in: 0..<3, using: &dice)], 0.92))
+  }
+  for k in 0..<Int(h) {
+    let t = CGFloat(k) / h
+    fill(CGRect(x: 0, y: CGFloat(k), width: w, height: 1), ink(0x0B1012, 0.10 + 0.62 * t))
+  }
+}
+tile(1280, 994, 256, 44) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(lemon))
+  text("AMBULANS", w / 2, h / 2, 39, ink(livery), font: "Arial-Black", spread: 0.8)
+}
+// The windscreen, with the driver's side to the right.
+tile(1280, 1042, 256, 170) { w, h in
+  glass(w, h, sky: 0.42)
+  for (x, s) in [(CGFloat(66), CGFloat(1)), (190, 1)] {
+    round(CGRect(x: x - 15 * s, y: 58, width: 30 * s, height: 26), 9, ink(0x0A0D0F, 0.75))
+    round(CGRect(x: x - 32 * s, y: 80, width: 64 * s, height: 90), 18, ink(0x0A0D0F, 0.68))
+  }
+  shape([(0, h), (0, h - 26), (60, h - 35), (200, h - 35), (w, h - 26), (w, h)], ink(0x14181A))
+  let wheel = NSBezierPath(ovalIn: CGRect(x: 160, y: h - 56, width: 62, height: 50))
+  wheel.lineWidth = 5
+  ink(0x07090A).setStroke()
+  wheel.stroke()
+  round(CGRect(x: w / 2 - 18, y: 8, width: 36, height: 13), 5, ink(0x0A0C0D))
+  fill(CGRect(x: 0, y: 0, width: w, height: 5), ink(0x0A0C0D))
+  fill(CGRect(x: 30, y: h - 41, width: 30, height: 8), ink(0xD7DAD4, 0.65))
+  shape([(24, 0), (62, 0), (2, 120), (0, 60)], ink(0xC9DCE4, 0.13))
+  shape([(78, 0), (92, 0), (18, 150), (8, 150)], ink(0xC9DCE4, 0.10))
+}
+tile(1536, 1888, 98, 98) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(lemon))
+  star(w / 2, h / 2, 45)
+}
+tile(1634, 1888, 158, 98) { w, h in
+  glass(w, h, sky: 0.46)
+  round(CGRect(x: 58, y: 34, width: 24, height: 22), 7, ink(0x0A0D0F, 0.7))
+  round(CGRect(x: 48, y: 52, width: 44, height: 60), 14, ink(0x0A0D0F, 0.62))
+  shape([(100, 0), (124, 0), (70, h), (40, h)], ink(0xC9DCE4, 0.10))
+}
+tile(768, 704, 128, 32) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0x1A1C1E))
+  round(CGRect(x: 1.5, y: 1.5, width: w - 3, height: h - 3), 3, ink(0xF2F3EF))
+  fill(CGRect(x: 3, y: 3, width: 11, height: h - 6), ink(0x1F4FA0))
+  text("TLB 41K", w / 2 + 6, h / 2, 25, ink(0x15181A), font: "DINAlternate-Bold", spread: 1.5)
+}
+tile(897, 704, 126, 32) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(lemon))
+  text("41-7120", w / 2, h / 2, 27, ink(livery), font: "Arial-BoldMT", spread: 1)
+}
+// The treatment room has frosted panes with a clear strip along the top.
+tile(1670, 1990, 62, 58) { w, h in
+  glass(w, h, sky: 0.5)
+  fill(CGRect(x: 0, y: 15, width: w, height: h - 15), ink(0xB9C6C8, 0.86))
+  for k in 0..<3 { fill(CGRect(x: 0, y: 17 + CGFloat(k) * 5, width: w, height: 2), ink(livery, 0.55)) }
+  shape([(38, 0), (50, 0), (30, h), (14, h)], ink(0xFFFFFF, 0.12))
+}
+// The face of the defibrillator, then the mark on the bag.
+tile(1536, 1988, 132, 60) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0x2C3234))
+  round(CGRect(x: 7, y: 7, width: 72, height: 48), 4, ink(0x06100E))
+  stroke([(11, 24), (24, 24), (28, 20), (32, 27), (36, 24), (50, 24), (54, 21), (58, 26), (62, 24), (75, 24)], 1.6, ink(0x7CF09A))
+  stroke((0...20).map { i in
+    let t = CGFloat(i)
+    return (11 + t * 3.2, 41 + 3 * sin(t * 0.9))
+  }, 1.5, ink(0xF2D24A))
+  oval(96, 20, 9, ink(0xE8792A))
+  oval(96, 42, 7, ink(0x58B368))
+  for k in 0..<3 { round(CGRect(x: 109, y: 12 + CGFloat(k) * 14, width: 10, height: 9), 2, ink(0x9AA3A4)) }
+}
+tile(1734, 1990, 58, 58) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xF4F4EE))
+  fill(CGRect(x: 22, y: 7, width: 14, height: 44), ink(0x1E8A4C))
+  fill(CGRect(x: 7, y: 22, width: 44, height: 14), ink(0x1E8A4C))
+}
+// The new board on the pier: planed spruce, almost white, with faint growth rings and two knots.
+tile(1792, 1728, 256, 63) { w, h in
+  func ripple(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+    0.5 * sin(x * 0.041 + 1.3 * sin(y * 0.09)) + 0.3 * sin(x * 0.103 + y * 0.05 + 2)
+  }
+  let knots: [(CGFloat, CGFloat, CGFloat)] = [(61, 19, 3.4), (187, 44, 2.6)]
+  for j in 0..<63 {
+    for i in 0..<256 {
+      let x = CGFloat(i), y = CGFloat(j)
+      // Rings run along the board and open round the heart of the tree and round each knot.
+      var across = hypot(y - 33 - 3 * ripple(x, 0), (x - 118) * 0.10) + 1.1 * ripple(x, y)
+      var knot: CGFloat = 0
+      for (a, b, r) in knots {
+        let d = hypot((x - a) * 2.1, y - b)
+        across += 5 * exp(-hypot((x - a) * 0.6, y - b) * hypot((x - a) * 0.6, y - b) / 60)
+        knot = max(knot, min(1, max(0, r + 0.8 - d)))
+      }
+      let ring = pow(0.5 + 0.5 * cos(across * 1.42), 3)
+      let tone = 1 - 0.15 * ring - 0.03 * (1 + ripple(x * 2.3, y * 3.1)) - 0.30 * knot
+      let c = NSColor(
+        srgbRed: 0.945 * tone, green: (0.918 - 0.03 * ring - 0.16 * knot) * tone,
+        blue: (0.842 - 0.09 * ring - 0.34 * knot) * tone, alpha: 1)
+      fill(CGRect(x: x, y: y, width: 1, height: 1), c)
+    }
+  }
+}
+
 let out = URL(fileURLWithPath: CommandLine.arguments[1])
 let target = CGImageDestinationCreateWithURL(out as CFURL, "public.jpeg" as CFString, 1, nil)!
 CGImageDestinationAddImage(

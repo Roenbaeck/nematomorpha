@@ -57,11 +57,15 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     private var benchmarkScheduled = false
     private weak var benchmarkView: MTKView?
   #endif
-  @Published private(set) var phase: Phase = .ready
+  @Published private(set) var phase: Phase = .ready {
+    didSet { keepAwake(phase == .playing) }
+  }
   @Published private(set) var caption: String?
   @Published private(set) var canLook = false
   @Published var looking = false
-  @Published var error: String?
+  @Published var error: String? {
+    didSet { if error != nil { keepAwake(false) } }
+  }
   var score: Performance? { renderer?.performance }
 
   override init() {
@@ -130,6 +134,7 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     if !on {
       pause()
       sounds?.pauseAll()
+      keepAwake(false)
       #if os(iOS)
         if benchmarkScheduled { finishBenchmark("interrupted") }
       #endif

@@ -12,7 +12,8 @@ esac
 case "$place" in
   kitchen) seconds=55 ;;
   pier) seconds=38 ;;
-  *) echo "Use kitchen or pier" >&2; exit 2 ;;
+  shallows) seconds=185 ;;
+  *) echo "Use kitchen, pier or shallows" >&2; exit 2 ;;
 esac
 bundle=com.subside.nematomorpha
 mkdir -p work/perf

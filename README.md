@@ -11,7 +11,18 @@ Friday, 18:40 at Talluddsbadet. A normal launch starts with [Mum’s photo](PLOT
 * Drag the filmstrip, step a frame at a time or play it again. Tap the picture to look closer. Tap **Keep for Mum** on any frame. **Choose another** lets you change your mind. Nothing leaves the app.
 * The **…** menu reopens the most recent **Saved take** at your chosen frame, including after relaunch. You can also jump to **Kitchen scene** or start over.
 
-This build ends with Elin asking to see the picture. The events between the pier and kitchen are still in the script. See the [opening production notes](Tools/Opening/README.md) for assets, tests and capture commands.
+Elin asks to see the picture, and you lower the phone. See the [opening production notes](Tools/Opening/README.md) for assets, tests and capture commands.
+
+## The man in the shirt
+
+Friday, 18:52. A man in a shirt and trousers walks into the shallows and stands there, listening. This is [Chapter One, scene 2](PLOT.md#2--the-man-in-the-shirt). It lasts two and a half to four minutes and goes on from where the opening ends.
+
+* Swipe to look around. Go over to Elin. Beside her you can show her the picture.
+* When the operator asks, tap the place on the pier where he went under. Run ashore, tap the sign to read out the address, then tap the person by the bicycles.
+* If you hesitate, somebody else on the beach steps in. The scene cannot be failed, and nothing you do changes what happens to him.
+* Your place is saved as the scene moves on. After a break, open **…** and choose **The man in the shirt** to go on from there.
+
+The scene leads to the kitchen. What happens on the road home, scene 3, is still in the script. See the [shooting script and production notes](Tools/Shallows/README.md), and [Making the next scene](Tools/README.md) for the order of work.
 
 ## The kitchen
 
@@ -45,13 +56,13 @@ mkdir -p work
 .build/release/KitchenPreview --still work/Elin.png 32.4
 ```
 
-The package tests cover both replies, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. One more test needs iOS. It takes the sound away as a phone call does, and checks that the lake returns. Run them all in a simulator with:
+The package tests play the beach through with and without the player’s help. They also cover both replies in the kitchen, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. One more test needs iOS. It takes the sound away as a phone call does, and checks that the lake returns. Run them all in a simulator with:
 
 ```sh
 xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
 ```
 
-In Xcode, **Product → Test** runs muted iPhone UI tests for the pier and kitchen. The test attachments include the hand and choice screens.
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the man in the shirt and the kitchen. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** uses Python 3 and FFmpeg to export a 1080p movie of the asking path with optional English subtitles. The export moves in on her fingers automatically and omits the game controls.
 

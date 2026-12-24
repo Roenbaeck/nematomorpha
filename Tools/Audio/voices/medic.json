@@ -1,0 +1,33 @@
+{
+  "id": "medic",
+  "speaker": "medic",
+  "text": "All right, we'll take over here. You've done really well. Can you tell me how long he was under the water?",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 44038,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "A Scandinavian man of about thirty eight, an ambulance paramedic, speaking natural contemporary British English with a light Swedish inflection. A steady, clear, low mid-range male voice. Calm, focused, brief and kind, working with his hands while he talks. Natural film acting, no broadcast tone, ordinary speaking volume. Dry clean recording, no background.",
+  "signature": "a3c1e7d33c6081473e9f6fa1ede06adc60c38cdaa2ea7c2a6cca046bf082594f",
+  "generation_seconds": 3.478640625020489,
+  "audio": {
+    "seconds": 5.6,
+    "sample_rate": 24000,
+    "peak": 0.6130867004394531,
+    "rms": 0.08764499425888062,
+    "sha256": "c57a9c7ca0e3b3043898d29a8f43f1ef88497e4fa79aae244023ba4cbd3500e0"
+  },
+  "peak_memory_gb": 6.845705029
+}

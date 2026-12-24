@@ -6,8 +6,9 @@ import mesh
 from mesh import *
 from shore import ground, place
 STEEL=(.10,.12,.12);ZINC=(.62,.65,.65);PINE=(1.22,1.14,1.0);OILED=(1.05,.86,.66)
-# Triangles that belong to this day only, and the weave shared by bags and sweatshirt.
-TODAY=[];WEAVE=(1792,1792,256,256)
+# Triangles that belong to this day only, those that come with the ambulance, those that are gone by
+# then, and the weave shared by bags and sweatshirt.
+GATE=(2.55,-19.6,.38);TODAY=[];LATER=[];EARLIER=[];WEAVE=(1792,1792,256,256)
 def on(x,y,a=0.,z=0.):
     """Stand on the ground at x, y. The front of a thing looks along its own y axis."""
     transform(x,y,float(ground(x,y))+z,a)
@@ -204,6 +205,9 @@ def barrier(rng,x,y,a):
     on(x,y,a)
     for s in (-1.9,1.9):
         h=float(ground(*V((s,0,0))[:2]))-mesh.P[2];box((s,0,h+.48),(.12,.12,1.1),(.30,.33,.33));rod((s,0,h-.05),(s,0,h+.05),.18,(.5,.49,.46),GRANITE,14)
+    first=len(tri);bar();EARLIER.append((first,len(tri)))
+def bar():
+    """Closed until somebody runs up to meet the ambulance. ambulance.py builds it once more, raised."""
     for k in range(9):rod((-1.9+k*.4222,0,.95),(-1.9+(k+1)*.4222,0,.95),.045,(.90,.74,.12) if k%2 else (.12,.12,.12),PLAIN,12)
     box((-2.32,0,.95),(.42,.22,.30),(.30,.33,.33));rod((-1.95,0,.95),(-2.2,0,.95),.045,(.12,.12,.12),PLAIN,10)
     rod((.2,.052,.95),(.2,.060,.95),.17,(.93,.92,.88),PLAIN,22);rod((.2,.060,.95),(.2,.064,.95),.125,(.78,.12,.10),PLAIN,22);box((.2,.066,.95),(.19,.006,.045),(.93,.92,.88))
@@ -245,9 +249,9 @@ def build(rng):
     on(1.35,-3.0);bin(rng)
     # Towels where bathers left them a moment ago.
     first=len(tri);leftovers(rng,-8.1,-9.1,.30)
-    cloth(rng,-4.75,-.35,.34,1.55,.78,(0,1792,512,256),.012,(.9,.72));bag(rng,-3.72,-.55,1.0,(.80,.62,.30));sandal(-5.55,-.62,.7,(.72,.24,.18),1);sandal(-5.42,-.72,.5,(.72,.24,.18),-1)
+    cloth(rng,-4.75,-.35,.34,1.55,.78,(0,1792,512,256),.012,(.9,.72));bag(rng,-4.80,-.10,1.0,(.80,.62,.30));sandal(-5.55,-.62,.7,(.72,.24,.18),1);sandal(-5.42,-.72,.5,(.72,.24,.18),-1)
     cloth(rng,-2.75,-.55,1.22,1.5,.75,(512,1792,512,256),.012,(2.2,.70))
     hang(rng)
     camp(rng)
     TODAY.append((first,len(tri)))
-    barrier(rng,2.55,-19.6,.38);hut(rng,9.2,-8.2,-.12)
+    barrier(rng,*GATE);hut(rng,9.2,-8.2,-.12)

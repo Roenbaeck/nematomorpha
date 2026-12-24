@@ -5,11 +5,12 @@ The iOS build has an opt-in measurement path. A normal launch retains the intera
 ```sh
 bash Tools/Performance/capture.sh "$DEVICE" native
 bash Tools/Performance/capture.sh "$DEVICE" paced pier
+bash Tools/Performance/capture.sh "$DEVICE" paced shallows
 ```
 
-The first line measures the kitchen, the second the pier. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
+The first line measures the kitchen, the second the pier, the third the man in the shirt. That run plays the whole scene by itself in about three minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
 
-Either one relaunches Nematomorpha on the specified device. The kitchen test plays the normal audio track at zero app volume, inspects the hand from 22.7 to 27 s, waits about a second at the choice, then takes the spoken question. Keep the scene in the foreground. Timing starts with playback and excludes the initial menu and shader compilation. The app writes a JSON report after the last display callbacks arrive. The script copies that report to `work/perf/` and prints a summary. Verify that its run, resolution, status and build match the intended test. A background interruption invalidates the run.
+Each of them relaunches Nematomorpha on the specified device. The kitchen test plays the normal audio track at zero app volume, inspects the hand from 22.7 to 27 s, waits about a second at the choice, then takes the spoken question. Keep the scene in the foreground. Timing starts with playback and excludes the initial menu and shader compilation. The app writes a JSON report after the last display callbacks arrive. The script copies that report to `work/perf/` and prints a summary. Verify that its run, resolution, status and build match the intended test. A background interruption invalidates the run.
 
 | Argument | Target FPS | Linear scale | Purpose |
 | --- | ---: | ---: | --- |
@@ -40,6 +41,7 @@ Measured on 24 December 2026 at 2622 × 1206 with 4× MSAA. The splash is 10.9�
 | Paced, sounds on their own queue | 14 | 14.0 ms | 32 ms | 41.5 ms | 0 of 933 |
 | Paced, rebuilt beach | 22 | 14.3 ms | 32.2 ms | 43.3 ms | 1 of 933 |
 | Paced, all-round shore and sky | 24 | 14.2 ms | 32.2 ms | 41.3 ms | 1 of 933 |
+| Paced, with the people of the next scene | 28 | 14.2 ms | 32.2 ms | 43.9 ms | 0 of 933 |
 
 Without pacing the picture alternated between 16.7 and 50 ms while the player walked. The pier therefore always holds a frame for at least 1/30 s, except in the native run.
 
@@ -60,6 +62,36 @@ The rebuilt beach has more than four times as many triangles. In `60` runs made 
 The one late frame in builds 22 and 24 was the third picture after the start. Builds 21 and 23, the same scenes a few corrections earlier, had none.
 
 A sound joins the picture where the picture has got to. The report lists how long each one took to start. It also shows how long after its sound each moment of the take reached the screen: 1 ms at the median in both runs of build 14. That delay follows the phone's display queue, which held a frame for 34 to 68 ms in different runs, so expect up to about 20 ms either way.
+
+## The man in the shirt on iPhone 16 Pro
+
+Measured on 24 and 25 December 2026 at 2622 × 1206 with 4× MSAA. `Tools/Shallows/README.md` describes the stretches.
+
+| Paced run | Build | Frames a second | GPU median | GPU P95 | Late frames (≥ 50 ms) | Hottest state |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| First version | 26 | 29.995 | 31.6 ms | 32.3 ms | 0 of 4705 | fair |
+| Cheaper people | 28 | 29.995 | 31.6 ms | 32.4 ms | 1 of 4704 | nominal |
+
+As on the pier, the phone lowers its GPU speed until each frame just fits, so these times say little about the cost. The `60` runs made straight after them show it better:
+
+| Stretch | Build 26, FPS | GPU median | Build 28, FPS | GPU median |
+| --- | ---: | ---: | ---: | ---: |
+| `wade` | 53.7 | 20.1 ms | 56.6 | 20.0 ms |
+| `listen` | 33.3 | 57.4 ms | 42.0 | 37.5 ms |
+| `under` | 30.6 | 61.5 ms | 37.1 | 48.5 ms |
+| `alarm` | 31.7 | 58.6 ms | 37.7 | 47.3 ms |
+| `point` | 31.0 | 59.6 ms | 36.9 | 48.7 ms |
+| `cross` | 29.8 | 62.4 ms | 35.5 | 51.3 ms |
+| `search` | 42.0 | 40.2 ms | 46.6 | 35.7 ms |
+| `found` | 30.5 | 59.8 ms | 35.4 | 50.2 ms |
+| `sand` | 36.5 | 49.7 ms | 40.7 | 42.9 ms |
+| `crews` | 29.1 | 64.5 ms | 33.6 | 54.7 ms |
+
+Two frames are in the works at once here, so a GPU time can be longer than the interval between pictures. Build 26 started its run a little warmer and turned serious during `listen`, build 28 only during `crews`. Part of the difference is therefore heat, which is itself a result of the cost.
+
+In build 28 everybody clear of the water is drawn without leaving out any pixel, and whoever stands in the lake is cut in two at the surface. The GPU can then skip the layers nobody sees. On the Mac this saves between 11 and 21 percent of the GPU time from the end of `wade` on. Do not cull back faces to save more. The skin is open under the clothes and the mirror image is cut open at the surface, so the far side of a body does show in places.
+
+In Low Power Mode the scene does not keep up. Build 27, whose people were drawn much as in build 28, delivered 23.6 frames a second there. The report states the mode as `lowPowerAtStart` and `lowPowerAtEnd`.
 
 ## The kitchen on iPhone 16 Pro
 

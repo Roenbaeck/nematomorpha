@@ -86,10 +86,11 @@ class Track:
     Torso rotations and the pelvis are in the world. Arms are directions in the frame of
     the chest, so a gesture survives being laid over another body. Feet keep the recorded
     path of the ankle and whether they carry weight. `rate` corrects recordings that play
-    too fast, and `base` is the height of a ledge she starts from.
+    too fast, and `base` is the height of a ledge she starts from. `stood` names seconds when
+    the performer stood, for recordings that start or end on the floor.
     """
     TORSO='pelvis spine chest neck head'.split()
-    def __init__(self,clip,times,joints,mirror=False,rate=1.,lift=.05,speed=.42,base=0.):
+    def __init__(self,clip,times,joints,mirror=False,rate=1.,lift=.05,speed=.42,base=0.,stood=None):
         c=Clip(clip);times=np.asarray(times,float)
         f=np.clip(times*c.rate,0,len(c.p)-1.001);i=f.astype(int);k=(f-i)[:,None]
         flip=np.diag([-1.,1,1]) if mirror else np.eye(3)
@@ -125,6 +126,7 @@ class Track:
             q=max(1,int(c.rate*.05))
             pace=lambda x:np.linalg.norm(np.gradient(x,axis=0),axis=1)*c.rate*rate
             slow=pace(T)+pace(A)+8*np.abs(A[:,2]-np.percentile(A[:,2],20))+4*np.abs(T[:,2]-ground)
+            if stood:slow[:int(stood[0]*c.rate)]=slow[int(stood[1]*c.rate)+1:]=99
             calm=np.argsort(slow)[:max(8,len(slow)//25)]
             flat=even(np.mean(c.r[calm,c.index[name+'Foot']],0)[None])[0];flat=flip@flat@flip
             way=(np.mean(T[calm]-A[calm],0))@flip

@@ -12,7 +12,7 @@ enum PierAction {
   case seek(Int)
   case look(SIMD2<Float>)
   case zoom(SIMD2<Float>)
-  case center, captions, kitchen
+  case center, captions, kitchen, onward, rejoin
 }
 
 /// A saved film points into an immutable, versioned 30 Hz performance, independent
@@ -243,7 +243,8 @@ struct PierSequence {
     ]
   #endif
 
-  override init() {
+  /// Takes over the beach from a scene that has already loaded it.
+  init(_ beach: PierRenderer? = nil) {
     // Tests and measurements make no sound and keep their own saved film.
     silent = ProcessInfo.processInfo.arguments.contains {
       $0 == "--opening-test" || $0.hasPrefix("--pier-benchmark-")
@@ -252,7 +253,7 @@ struct PierSequence {
     sequence = PierSequence(saved: PierFilm.load(from: store))
     super.init()
     do {
-      renderer = try PierRenderer()
+      renderer = try beach ?? PierRenderer()
       let names = ["Goggles", "Walk", "Take", "Approval", "Ambience"]
       let sounds = try Sounds(
         Dictionary(

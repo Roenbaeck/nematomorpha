@@ -35,23 +35,68 @@
     }
 
     public func overlay(_ bytes: inout Data, width: Int, height: Int) {
-      let scale = CGFloat(height) / 485
       let hud = PierOverlay(model: model, captions: true) { _ in }
-        .frame(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
-      let renderer = ImageRenderer(content: hud)
-      renderer.scale = scale
-      bytes.withUnsafeMutableBytes { base in
-        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
-        guard
-          let bitmap = CGContext(
-            data: base.baseAddress, width: width, height: height,
-            bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: info)
-        else { return }
-        bitmap.scaleBy(x: scale, y: scale)
-        renderer.render(rasterizationScale: scale) { _, draw in draw(bitmap) }
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+  }
+
+  /// Scene 2 as somebody plays it who knows the way. Moves on in the same steps as the phone.
+  @MainActor public struct ShallowsPreview {
+    private var model: ShallowsSequence
+    private let photo: CGImage?
+    private let explores: Bool
+    public var shot: PierShot { model.shot }
+    /// The stretch the scene is in, and the seconds since it began.
+    public var place: (String, Double) { (model.stretch.rawValue, model.elapsed) }
+    /// With `patient` the player does nothing, so the others have to help.
+    public init(_ renderer: PierRenderer, from start: String?, patient: Bool = false) throws {
+      model = ShallowsSequence(
+        script: try Line.load("Shallows/Lines.json"),
+        from: start.flatMap(Stretch.init(rawValue:)) ?? .wade)
+      photo = try? renderer.still(PierShot(take: 10.5), width: 960, height: 442)
+      explores = !patient
+    }
+    public mutating func advance(to time: Double) {
+      while model.now < time - 1e-6 {
+        if explores, let choice = model.suggestion { model.act(choice) }
+        model.advance(by: min(1 / 30.0, time - model.now))
       }
+    }
+    /// Looks at one place, to inspect it from where the player stands.
+    public func shot(at aim: SIMD3<Float>, reach: Float) -> PierShot {
+      var shot = model.shot
+      if var view = shot.view {
+        let d = aim - view.eye
+        view.yaw = atan2(d.x, d.y)
+        view.pitch = atan2(d.z, (d.x * d.x + d.y * d.y).squareRoot())
+        view.reach = reach
+        view.breadth = 0
+        shot.view = view
+      }
+      return shot
+    }
+    public func overlay(_ bytes: inout Data, width: Int, height: Int) {
+      let hud = ShallowsOverlay(model: model, captions: true, photo: photo, send: { _ in })
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+  }
+
+  @MainActor private func lay(_ hud: some View, over bytes: inout Data, width: Int, height: Int) {
+    let scale = CGFloat(height) / 485
+    let renderer = ImageRenderer(
+      content: hud.frame(width: CGFloat(width) / scale, height: CGFloat(height) / scale))
+    renderer.scale = scale
+    bytes.withUnsafeMutableBytes { base in
+      let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
+      guard
+        let bitmap = CGContext(
+          data: base.baseAddress, width: width, height: height,
+          bitsPerComponent: 8, bytesPerRow: width * 4,
+          space: CGColorSpace(name: CGColorSpace.sRGB)!,
+          bitmapInfo: info)
+      else { return }
+      bitmap.scaleBy(x: scale, y: scale)
+      renderer.render(rasterizationScale: scale) { _, draw in draw(bitmap) }
     }
   }
 #endif

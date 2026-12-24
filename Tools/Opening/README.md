@@ -1,6 +1,6 @@
 # Both feet off the ground
 
-The opening covers Chapter One, scene 1 at Talluddsbadet. The scene ends with the request to see the chosen picture. The filmstrip is available again from the scene menu. The later drowning and the Saturday investigation remain in PLOT.md.
+The opening covers Chapter One, scene 1 at Talluddsbadet. The scene ends with the request to see the chosen picture. The filmstrip is available again from the scene menu. [The man in the shirt](../Shallows/README.md) goes on from there on the same beach. The Saturday investigation remains in PLOT.md.
 
 ## Play and capture
 
@@ -13,7 +13,7 @@ swift build -c release
 .build/release/KitchenPreview --kitchen
 ```
 
-Open `App/Nematomorpha.xcodeproj` and run the Nematomorpha scheme for the landscape iPhone app. The simulator tests cover the opening and the kitchen. Use a physical phone for performance measurements. The target is 30 fps.
+Open `App/Nematomorpha.xcodeproj` and run the Nematomorpha scheme for the landscape iPhone app. The simulator tests cover the opening, the man in the shirt and the kitchen. Use a physical phone for performance measurements. The target is 30 fps.
 
 Use FFmpeg for the two 1920 × 1080 captures. The 40-second walkthrough follows scripted taps on the same timeline as the interactive build. The 14-second recording has a separate English caption track.
 
@@ -60,6 +60,7 @@ Blender exports the pier and the beach in metres, and a full-body performance. T
 | `shore.py` | The cove, the ground and what covers it, road, stones, reeds, grass and trees |
 | `kiosk.py` | The kiosk from plinth to roof tiles, its hatch, the shop inside, the paving and the sitting wall |
 | `furniture.py` | Sign, benches, tables, bins, bicycles, towels, the siblings’ blanket, changing hut and road barrier |
+| `../Shallows/ambulance.py` | The ambulance and what its crew brings |
 | `signs.swift` | Everything painted or printed, on one sheet: `Signs.jpg` |
 
 The kiosk stands where the path from the road ends. It looks at the place where road, path and pier meet, which everybody passes. It does not face the camera. `KIOSK` and `FACING` at the top of `shore.py` move and turn it together with its yard, paving, wall and lights.
@@ -70,11 +71,12 @@ The picture and the story depend on a few distances:
 * The camera sees the hatch 37° off its front. Beyond 40° it is hard to tell whether it is open.
 * The ground at the kiosk is 0.62 m above the lake. Above 0.8 m one would see the water by the pier from there, and the plot says one cannot.
 * The shoreline stays at least 8 m from where Elin lands, at (2.10, 9.47).
+* The white board across the pier lies at y = 5.83. The next scene needs a metre of water beside it. The film and the filmstrip show it, so run `album.sh` after moving it.
 * A tree south-east of the kiosk throws its shade on the painted sun. Check the hatch after moving one.
 
 `shore()` and the light directions exist both in the scripts and in `Lake.metal`. `PierRenderer.swift` repeats the reach of the sun map. Change them together.
 
-The triangles are sorted into blocks, listed in `Pier.json` with the box each one fills. The game draws only the blocks that a pass can see. Small things cast no shadow and have no reflection. Blocks marked `today` hold what people have brought along, such as towels, bags and the siblings’ blanket. The childhood picture leaves them out. The test `pierMetalReplay` compares the result with a picture where nothing is left out.
+The triangles are sorted into blocks, listed in `Pier.json` with the box each one fills. The game draws only the blocks that a pass can see. Small things cast no shadow and have no reflection. Blocks marked `today` hold what people have brought along, such as towels, bags and the siblings’ blanket. The childhood picture leaves them out. Blocks marked `later` belong to the last part of the scene after this one: the ambulance, the bag, the defibrillator and the stretcher, which `ambulance.py` in `Tools/Shallows` builds. Blocks marked `earlier` are there until then, such as the closed bar across the road. The test `pierMetalReplay` compares the result with a picture where nothing is left out.
 
 Elin uses the same base mesh, face, jaw shape and hair as the kitchen. `swimmer.py` relaxes her fingers, cuts the shirt and shorts from her body on exact planes, and drapes them with Blender’s cloth solver. The drape is cached in `work/opening/`. It then models the goggles, bakes ambient occlusion and binds everything to 27 joints. Childhood proportions, the foreground sibling and the colour of the old print are rendered by the game. The childhood picture is the top of the same jump. It could use a separate childhood performance in a later pass.
 

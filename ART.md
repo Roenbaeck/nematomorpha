@@ -1,6 +1,6 @@
 # Behind the kitchen scene
 
-For the new pier scene, see [Both feet off the ground](Tools/Opening/README.md).
+For the scenes on the beach, see [Both feet off the ground](Tools/Opening/README.md) and [The man in the shirt](Tools/Shallows/README.md).
 
 ## Staging
 
@@ -43,7 +43,7 @@ Both inputs must match the 1,452-frame kitchen cut at 1920 × 1080 and 30 fps. T
 
 ## Rebuilding the art
 
-Runtime assets live in `Sources/Kitchen/Stage/`. Run the following from the repository root to regenerate them. The Blender scripts were authored with Blender 5.3. The first step downloads sixteen pinned data files and verifies their checksums. Existing verified files are reused.
+Runtime assets live in `Sources/Kitchen/Stage/`. Run the following from the repository root to regenerate them. The Blender scripts were authored with Blender 5.3. The first step downloads twenty-seven pinned data files and verifies their checksums. Existing verified files are reused.
 
 ```sh
 python3 Tools/Blender/fetch.py

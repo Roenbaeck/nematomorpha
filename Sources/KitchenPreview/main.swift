@@ -5,9 +5,23 @@ import Kitchen
 import MetalKit
 import SwiftUI
 
+func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
+  let image = CGImage(
+    width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+    bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+    bitmapInfo: [
+      .byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue),
+    ], provider: CGDataProvider(data: pixels as CFData)!, decode: nil,
+    shouldInterpolate: true, intent: .defaultIntent)!
+  let dst = CGImageDestinationCreateWithURL(
+    URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil)!
+  CGImageDestinationAddImage(dst, image, nil)
+  guard CGImageDestinationFinalize(dst) else { throw CocoaError(.fileWriteUnknown) }
+}
 @MainActor func capture(_ args: [String]) throws {
   let tour = args.contains("--tour")
-  let opening = args.contains("--pier") || tour
+  let shallows = args.contains("--shallows")
+  let opening = args.contains("--pier") || tour || shallows
   let pier = opening ? try PierRenderer() : nil
   let r = opening ? nil : try KitchenRenderer()
   let device = pier?.device ?? r!.device
@@ -20,6 +34,45 @@ import SwiftUI
   d.usage = .renderTarget
   let texture = device.makeTexture(descriptor: d)!
   let fps = 30.0
+  func option(_ name: String) -> String? {
+    args.firstIndex(of: name).map { args[$0 + 1] }
+  }
+  // Scene 2: --shallows [--from stretch] [--patient] [--aim x,y,z --reach r] --still a.png seconds
+  // Several stills at once: --still a%d.png 1,2.5,7. A film: --frames [--start s] [--length s].
+  if shallows, let pier {
+    var scene = try ShallowsPreview(
+      pier, from: option("--from"), patient: args.contains("--patient"))
+    let start = Double(option("--start") ?? "0")!
+    let times =
+      movie
+      ? (0..<Int(Double(option("--length") ?? "150")! * fps)).map { start + Double($0) / fps }
+      : args.last!.split(separator: ",").map { Double($0)! }
+    var picture = Data(count: width * height * 4)
+    for (i, time) in times.enumerated() {
+      try autoreleasepool {
+        scene.advance(to: time)
+        var shot = scene.shot
+        if let aim = option("--aim")?.split(separator: ",").compactMap({ Float($0) }), aim.count == 3 {
+          shot = scene.shot(at: SIMD3(aim[0], aim[1], aim[2]), reach: Float(option("--reach") ?? "0.33")!)
+        }
+        try pier.render(into: texture, shot: shot)
+        picture.withUnsafeMutableBytes {
+          texture.getBytes(
+            $0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height),
+            mipmapLevel: 0)
+        }
+        if !args.contains("--bare") { scene.overlay(&picture, width: width, height: height) }
+        if movie {
+          FileHandle.standardOutput.write(picture)
+        } else {
+          let name = option("--still")!.replacingOccurrences(of: "%d", with: String(i))
+          try save(picture, width: width, height: height, to: name)
+          print(name, time, scene.place.0, String(format: "%.1f", scene.place.1))
+        }
+      }
+    }
+    return
+  }
   var buffer = Data(count: width * height * 4)
   for i in 0..<(movie ? Int(ceil((r?.performance.duration ?? (tour ? 40 : 14)) * fps)) : 1) {
     try autoreleasepool {
@@ -55,18 +108,7 @@ import SwiftUI
       if movie {
         FileHandle.standardOutput.write(buffer)
       } else {
-        let image = CGImage(
-          width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-          bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-          bitmapInfo: [
-            .byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue),
-          ], provider: CGDataProvider(data: buffer as CFData)!, decode: nil,
-          shouldInterpolate: true, intent: .defaultIntent)!
-        let output = URL(fileURLWithPath: args[args.firstIndex(of: "--still")! + 1])
-        let dst = CGImageDestinationCreateWithURL(
-          output as CFURL, "public.png" as CFString, 1, nil)!
-        CGImageDestinationAddImage(dst, image, nil)
-        guard CGImageDestinationFinalize(dst) else { throw CocoaError(.fileWriteUnknown) }
+        try save(buffer, width: width, height: height, to: option("--still")!)
       }
     }
   }

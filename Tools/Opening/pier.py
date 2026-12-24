@@ -4,9 +4,9 @@ import math, os, random, json, struct, sys, time, zlib, bpy
 from math import sin, cos, pi
 import numpy as np
 root=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(Path(__file__).parent))
+sys.path[:0]=[str(Path(__file__).parent),str(root/'Tools/Shallows')]
 sys.dont_write_bytecode=True
-import mesh, shore, kiosk, furniture
+import mesh, shore, kiosk, furniture, ambulance
 from mesh import *
 out=root/'Sources/Kitchen/Stage/Pier'
 out.mkdir(parents=True,exist_ok=True)
@@ -16,6 +16,21 @@ U=rnd.uniform
 start=time.time()
 pine=(.68,.56,.426); tar=(.23,.172,.12); rail=(.70,.73,.708); white=(.94,.907,.797)
 fa=(.58,.155,.091); steel=(.08,.105,.104); yellow=(1.,.681,.06);orange=(.93,.243,.058)
+def repair(y,z,l,w,h):
+    """The one new board: planed spruce, square at the ends, its edges eased, on bright screws."""
+    e=.003;u,v,du,dv=np.array((1794,1730,252,59))/2048
+    # Round the board, across it and down, with the direction each strip faces.
+    turn=[(-w/2+e,h/2),(w/2-e,h/2),(w/2,h/2-e),(w/2,-h/2),(-w/2,-h/2),(-w/2,h/2-e)]
+    for a,b in zip(turn,turn[1:]+turn[:1]):
+        n=np.array([0,a[1]-b[1],b[0]-a[0]])/math.hypot(b[0]-a[0],b[1]-a[1]);first=len(vtx)
+        for s,q in ((0,a),(1,a),(1,b),(0,b)):push((l*(s-.5),y+q[0],z+q[1]),n,(.95,.95,.96) if n[2]>.1 else (.5,.48,.45),uv(SIGN,u+du*s),v+dv*(.5+q[0]/w if abs(n[1])<.9 else .35+q[1]))
+        tri.extend([[first,first+1,first+2],[first,first+2,first+3]])
+    for s in (-1,1):
+        first=len(vtx)
+        for q in turn:push((s*l/2,y+q[0],z+q[1]),(s,0,0),(.90,.82,.68),uv(SIGN,u+du*(.45+2.2*q[0])),v+dv*(.62+3*q[1]))
+        tri.extend([[first,first+k,first+k+1] for k in range(1,5)])
+        for dy in (-.052,.052):
+            for r,lift,c,m in ((.0116,.0003,(.45,.38,.29),PLAIN),(.0098,.0022,(1.2,1.22,1.22),METAL),(.0030,.0026,(.10,.10,.10),PLAIN)):rod((s*.842,y+dy,z+h/2-.001),(s*.842,y+dy,z+h/2+lift),r,c,m,14,r*.92)
 # Weathered L pier. A board texture is evaluated at world scale in Metal.
 for seg in range(2):
     if seg:transform(.986,11.67,0,-pi/2)
@@ -24,8 +39,10 @@ for seg in range(2):
     for j in range(count):
         y=(j+.5)*.198
         color=shade(pine,U(.87,1.12))
-        if not seg and j==17:color=white
-        box((0,y,.395+U(-.002,.002)),(1.97+U(-.012,.012),.191,.09),color,1+seg,U(0,20))
+        at,size,grain=(0,y,.395+U(-.002,.002)),(1.97+U(-.012,.012),.191,.09),U(0,20)
+        # Out here the lake is a metre deep. The chance numbers are drawn all the same, so no other board changes.
+        if not seg and j==34:repair(y,.3985,1.982,.187,.09);continue
+        box(at,size,color,1+seg,grain)
         for x in [-.842,.842]:
             for dy in [-.051,.051]:
                 rod((x,y+dy,.435),(x,y+dy,.443),.0062,steel,4,6)
@@ -104,9 +121,9 @@ first=len(vtx)
 kiosk.build(random.Random(77))
 furniture.build(random.Random(4051))
 last=len(vtx)
-terrain=len(vtx)
+terrain,soil=len(vtx),len(tri)
 shore.terrain()
-terrain=(terrain,len(vtx))
+terrain,soil=(terrain,len(vtx)),(soil,len(tri))
 tree=solid()
 print('built',len(vtx),round(time.time()-start,1))
 kiosk.light(first,last,tree)
@@ -117,6 +134,8 @@ shore.stones(random.Random(31));shore.reeds(random.Random(8))
 print('stones and reeds',len(vtx),round(time.time()-start,1))
 shore.woods(random.Random(2206))
 mesh.settle(*terrain,solid(((0,a),(b,None))),solid(((a,b),)),10 if os.environ.get('QUICK') else 24)
+# The ambulance arrives when everything else has its shade, and so leaves none behind.
+ambulance.build(random.Random(112),soil,bool(os.environ.get('QUICK')))
 # Everything after this is cut from the sheet of leaves, or grass that casts no shadow.
 ground=len(tri)
 shore.leaves()
@@ -179,6 +198,10 @@ def blocks(data,indices,bounds):
     hatch_=(data[indices][:,:,11]>.5).any(1);cell[hatch_]=2000;role[hatch_]=0
     # What people have brought today is not there in the childhood picture.
     for a,b in furniture.TODAY:cell[a:b]=3000
+    # What comes with the ambulance is there in the last stretch only, each thing by itself.
+    for k,(a,b) in enumerate(furniture.LATER):cell[a:b]=4000+k
+    # By then the bar across the road has been opened.
+    for a,b in furniture.EARLIER:cell[a:b]=3500
     order=[];parts=[];at=0
     for name,(a,b) in bounds.items():
         t=np.arange(a,b);keys=[cell[t],role[t]]
@@ -190,6 +213,8 @@ def blocks(data,indices,bounds):
             q=data[indices[t[i:j]]][:,:,:3].reshape(-1,3);low,high=q.min(0)-.1,q.max(0)+.1
             if mark[i]%10000==2000:low,high=np.array(hinge)-1.95,np.array(hinge)+1.95
             found.append(dict(first=int(at+i)*3,count=int(j-i)*3,low=low.round(3).tolist(),high=high.round(3).tolist(),role=int(role[t[i]]),today=bool(mark[i]%10000==3000)))
+            if mark[i]%10000>=4000:found[-1]['later']=True
+            if mark[i]%10000==3500:found[-1]['earlier']=True
         parts.append(dict(name=name,first=int(at)*3,count=len(t)*3,blocks=found));order.append(t);at+=len(t)
     indices=indices[np.concatenate(order)]
     # Vertices follow in the order they are used.

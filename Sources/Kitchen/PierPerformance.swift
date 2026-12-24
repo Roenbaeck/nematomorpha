@@ -63,23 +63,17 @@ struct PierCue: Sendable, Equatable {
 /// The recorded poses, and everything between them. Each pose is 27 skinning matrices and
 /// a last one that carries the swing of her hair.
 struct PierPerformance {
-  typealias Pose = [simd_float4x4]
+  typealias Pose = Skeleton.Pose
   private struct Index: Decodable {
     let rate: Double
     let sections: [String: [Int]]
     let rest: [SIMD3<Float>]
   }
-  static let joints = 27
-  private static let parents: [Int] = {
-    let side = [2, 5, 6, 6, 7, 9, 10, 0, 12, 13, 14]
-    return [-1, 0, 1, 2, 3] + side + side.map { $0 >= 5 ? $0 + 11 : $0 }
-  }()
-  /// Knees, ankles and toes. Their place on the boards matters more than their reach.
-  private static let planted: Set<Int> = [13, 14, 15, 24, 25, 26]
-  private static let legs = planted.union([12, 23])
+  static let joints = Skeleton.joints
   private static let home = SIMD3<Float>(0.14, 9.65, 0)
   private let index: Index
   private let poses: Pose
+  private let skeleton: Skeleton
   /// Where every joint sits before any pose is applied.
   var rest: [SIMD3<Float>] { index.rest }
 
@@ -90,50 +84,12 @@ struct PierPerformance {
     guard self.index.rest.count == Self.joints, data.count == count * stride,
       self.index.sections["take"]?[1] == PierFilm.count + 1
     else { throw CocoaError(.fileReadCorruptFile) }
+    skeleton = Skeleton(rest: self.index.rest)
     poses = data.withUnsafeBytes { Array($0.bindMemory(to: simd_float4x4.self)) }
   }
 
   private func frame(_ i: Int) -> ArraySlice<simd_float4x4> {
     poses[(i * (Self.joints + 1))..<((i + 1) * (Self.joints + 1))]
-  }
-
-  /// Turns every joint against its parent and rebuilds the body from the pelvis up, so limbs
-  /// keep their length and arms take a path that shoulders allow. Legs answer to the boards.
-  func blend(_ a: Pose, _ b: Pose, _ share: Float) -> Pose {
-    if share <= 0 { return a }
-    if share >= 1 { return b }
-    var out = a
-    var place = [SIMD3<Float>](repeating: .zero, count: Self.joints)
-    var turn = [simd_float3x3](repeating: matrix_identity_float3x3, count: Self.joints)
-    func point(_ m: simd_float4x4, _ p: SIMD3<Float>) -> SIMD3<Float> {
-      let q = m * SIMD4(p, 1)
-      return SIMD3(q.x, q.y, q.z)
-    }
-    for j in 0..<Self.joints {
-      let rest = index.rest[j]
-      let parent = Self.parents[j]
-      var from = simd_quatf(a[j])
-      var to = simd_quatf(b[j])
-      if parent >= 0 && !Self.legs.contains(j) {
-        from = simd_quatf(a[parent]).inverse * from
-        to = simd_quatf(b[parent]).inverse * to
-        turn[j] = turn[parent] * simd_float3x3(simd_slerp(from, to, share))
-      } else {
-        turn[j] = simd_float3x3(simd_slerp(from, to, share))
-      }
-      if parent < 0 || Self.planted.contains(j) {
-        place[j] = simd_mix(point(a[j], rest), point(b[j], rest), SIMD3(repeating: share))
-      } else {
-        place[j] = place[parent] + turn[parent] * (rest - index.rest[parent])
-      }
-      let r = turn[j]
-      out[j] = simd_float4x4(
-        SIMD4(r.columns.0, 0), SIMD4(r.columns.1, 0), SIMD4(r.columns.2, 0),
-        SIMD4(place[j] - r * rest, 1))
-    }
-    let hair = Self.joints
-    out[hair].columns.0 = simd_mix(a[hair].columns.0, b[hair].columns.0, SIMD4(repeating: share))
-    return out
   }
 
   func pose(_ cue: PierCue) -> Pose {
@@ -151,7 +107,7 @@ struct PierPerformance {
     let next = loops ? (i + 1) % section[1] : min(i + 1, section[1] - 1)
     let here = Array(frame(section[0] + i))
     let part = Float(at - Double(i))
-    var pose = part < 0.001 ? here : blend(here, Array(frame(section[0] + next)), part)
+    var pose = part < 0.001 ? here : skeleton.blend(here, Array(frame(section[0] + next)), part)
     if cue.scene == .idle || cue.scene == .greet {
       let c = cos(cue.heading)
       let s = sin(cue.heading)
@@ -167,7 +123,7 @@ struct PierPerformance {
     let first = cues.lastIndex { $0.share >= 1 } ?? cues.startIndex
     var result = pose(cues[first])
     for cue in cues[(first + 1)...] where cue.share > 0 {
-      result = blend(result, pose(cue), cue.share)
+      result = skeleton.blend(result, pose(cue), cue.share)
     }
     return result
   }

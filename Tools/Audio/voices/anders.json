@@ -1,0 +1,33 @@
+{
+  "id": "anders",
+  "speaker": "anders",
+  "text": "I said something to him when he walked past me. He didn't turn his head. I thought he had dropped his keys or something.",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 43062,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "An older Scandinavian man of sixty two speaking natural contemporary British English with a light Swedish inflection. A heavy man with a warm, gravelly, slightly nasal bass voice, unhurried and friendly, a little hoarse from the sun. Everyday talk on a beach, natural film acting, ordinary speaking volume. Dry clean recording, no background.",
+  "signature": "cf23af554e192bd5d01a3070d0a5433f6adfbeaf9fa83d952740c1e4a0a045dc",
+  "generation_seconds": 7.252896958991187,
+  "audio": {
+    "seconds": 7.36,
+    "sample_rate": 24000,
+    "peak": 0.6083970069885254,
+    "rms": 0.09358149766921997,
+    "sha256": "bec1767ccd295bd5c9bcf09ac9be741518a7a1f4b235650708fc543fb72c85eb"
+  },
+  "peak_memory_gb": 6.845705029
+}
