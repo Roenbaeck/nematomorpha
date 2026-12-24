@@ -225,7 +225,7 @@ struct PierSequence {
   @Published var error: String?
   @Published var captioned = true
   private(set) var renderer: PierRenderer?
-  private var sounds: Sounds?
+  private(set) var sounds: Sounds?
   private var active = true
   private var last = CACurrentMediaTime()
   private var lastShot: PierShot?
@@ -260,6 +260,9 @@ struct PierSequence {
         looping: ["Ambience"], logging: silent)
       if silent { sounds.volume(0) }
       sounds.prepare()
+      sounds.onReturn = { [weak self] in
+        if let self, active { activity(true) }
+      }
       self.sounds = sounds
     } catch { self.error = error.localizedDescription }
   }

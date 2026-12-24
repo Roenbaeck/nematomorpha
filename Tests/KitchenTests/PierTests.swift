@@ -241,3 +241,47 @@ import simd
   let held = sounds.clock("Take", at: now + 5)
   #expect(held.state == .idle && abs(held.time - clock.time) < 0.1)
 }
+
+#if os(iOS)
+  /// The lake and her line are heard again once a declined call or an alarm lets go of the
+  /// sound, without the player having to do anything.
+  @Test(.timeLimit(.minutes(1))) @MainActor func lakeReturnsAfterInterruption() async throws {
+    guard MTLCreateSystemDefaultDevice() != nil else { return }
+    let player = PierPlayer()
+    let sounds = try #require(player.sounds)
+    sounds.volume(0)
+    func settles(_ state: Sounds.State, _ name: String = "Ambience") async throws -> Bool {
+      for _ in 0..<40 {
+        // The first reading may be from before; it asks for a new one.
+        _ = sounds.clock(name)
+        try await Task.sleep(for: .milliseconds(50))
+        if sounds.clock(name).state == state { return true }
+      }
+      return false
+    }
+    let session = AVAudioSession.sharedInstance()
+    func tell(_ type: AVAudioSession.InterruptionType) {
+      NotificationCenter.default.post(
+        name: AVAudioSession.interruptionNotification, object: session,
+        userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+    }
+    player.perform(.lower)
+    // A Mac with its lid closed has nothing to play through.
+    guard try await settles(.playing) else { return }
+
+    // Taking the session away stops the players, as a call does.
+    try? session.setActive(false)
+    tell(.began)
+    #expect(try await settles(.idle))
+    #expect(try await settles(.idle, "Goggles"))
+    tell(.ended)
+    #expect(try await settles(.playing))
+    #expect(try await settles(.playing, "Goggles"))
+
+    // It stays quiet while the player is in another app.
+    player.activity(false)
+    tell(.ended)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(try await settles(.idle))
+  }
+#endif

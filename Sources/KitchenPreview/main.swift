@@ -1,3 +1,5 @@
+// The preview is a Mac tool. The guard lets the package's tests build for iOS.
+#if os(macOS)
 import ImageIO
 import Kitchen
 import MetalKit
@@ -90,3 +92,4 @@ struct KitchenHost: App {
     .defaultSize(width: 1152, height: 648)
   }
 }
+#endif

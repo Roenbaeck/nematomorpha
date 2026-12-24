@@ -43,6 +43,10 @@ final class Sounds: @unchecked Sendable {
   private let clocks: OSAllocatedUnfairLock<[String: Clock]>
   private let log = OSAllocatedUnfairLock(initialState: [Start]())
   private let logging: Bool
+  /// Called when a phone call, an alarm or Siri lets go of the sound. The players stay silent
+  /// until then, and iOS does not start them again by itself.
+  @MainActor var onReturn: (() -> Void)?
+  private var observer: (any NSObjectProtocol)?
 
   init(_ files: [String: URL], looping: Set<String> = [], logging: Bool = false) throws {
     self.logging = logging
@@ -50,6 +54,19 @@ final class Sounds: @unchecked Sendable {
     for name in looping { players[name]?.numberOfLoops = -1 }
     durations = players.mapValues { $0.duration }
     clocks = OSAllocatedUnfairLock(initialState: files.mapValues { _ in Clock() })
+    #if os(iOS)
+      observer = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+      ) { [weak self] note in
+        let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
+        MainActor.assumeIsolated { self?.onReturn?() }
+      }
+    #endif
+  }
+
+  deinit {
+    if let observer { NotificationCenter.default.removeObserver(observer) }
   }
 
   var starts: [Start] { log.withLock { $0 } }

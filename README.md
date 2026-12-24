@@ -45,7 +45,13 @@ mkdir -p work
 .build/release/KitchenPreview --still work/Elin.png 32.4
 ```
 
-The package tests cover both replies, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. In Xcode, **Product → Test** runs muted iPhone UI tests for the pier and kitchen. The test attachments include the hand and choice screens.
+The package tests cover both replies, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. One more test needs iOS. It takes the sound away as a phone call does, and checks that the lake returns. Run them all in a simulator with:
+
+```sh
+xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+```
+
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier and kitchen. The test attachments include the hand and choice screens.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** uses Python 3 and FFmpeg to export a 1080p movie of the asking path with optional English subtitles. The export moves in on her fingers automatically and omits the game controls.
 

@@ -77,6 +77,7 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
       #if DEBUG
       if ProcessInfo.processInfo.arguments.contains("--silent-test") { sounds?.volume(0) }
       #endif
+      sounds?.onReturn = { [weak self] in self?.roomTone() }
     } catch { self.error = error.localizedDescription }
   }
 
@@ -132,10 +133,14 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
       #if os(iOS)
         if benchmarkScheduled { finishBenchmark("interrupted") }
       #endif
-    } else if timeline.phase == .choice {
-      sounds?.resume("Room")
     }
+    roomTone()
     redraw = true
+  }
+
+  /// The room is heard while she waits for an answer.
+  private func roomTone() {
+    if active && timeline.phase == .choice { sounds?.resume("Room") }
   }
 
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { redraw = true }
