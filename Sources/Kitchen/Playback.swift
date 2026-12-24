@@ -54,7 +54,7 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
   private var redraw = true
   #if os(iOS)
     private var starting = false
-    private var benchmark = KitchenBenchmark()
+    private var benchmark = SceneBenchmark(.kitchen)
     private var benchmarkScheduled = false
     private weak var benchmarkView: MTKView?
   #endif
@@ -118,11 +118,6 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     guard let master else { return }
     do {
       room?.stop()
-      #if os(iOS)
-        // Optional pacing experiment. Pay the loop's setup cost before
-        // starting the scene instead of in the first dialogue-choice frame.
-        if benchmark?.paced == true && !timeline.answered { room?.prepareToPlay() }
-      #endif
       master.currentTime = timeline.time
       guard master.play() else { throw KitchenRenderer.Failure("Unable to start sound.") }
       phase = timeline.phase
@@ -173,7 +168,8 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
         self.master?.volume = 0
         self.room?.volume = 0
         do {
-          try benchmark.save("running", renderer: renderer)
+          try benchmark.save(
+            "running", gpu: renderer.device.name, samples: renderer.sampleCount)
           self.play()
         } catch {
           self.error = error.localizedDescription
@@ -191,7 +187,8 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
       Task {
         // Include presentations that trail the last audio tick.
         try? await Task.sleep(for: .milliseconds(700))
-        do { try benchmark.save(status, renderer: renderer) }
+        do { try benchmark.save(
+            status, gpu: renderer.device.name, samples: renderer.sampleCount) }
         catch { self.error = error.localizedDescription }
       }
     }

@@ -61,9 +61,19 @@ The performance has five stretches at 30 frames a second, listed in `Motion.json
 
 `motion.py` prints the fastest joint in every stretch, how far a planted foot drifts, and any shoulder or forearm twisted by more than 80 degrees. Keep the twist below about 100 degrees, or the sleeves collapse. Her jaw follows the speech envelope, and her smile, blinks and gaze are functions of time in `PierRenderer.swift`.
 
-The Metal renderer draws a sun shadow map, a sharper shadow map that follows Elin, a reflected scene, the world and lake at 4× MSAA, then the lens pass with contact shading and depth of field. The lens pass skips contact shading in the simulator. Skin, eyes and hair share their textures with the kitchen. The splash is a crown of stretched water, fine drops and surface foam. It starts at 10.92 s, when her feet reach the surface, and matches the loudest part of the recorded splash. Below the surface she fades into the colour of the lake.
+The Metal renderer draws a sun shadow map, a sharper shadow map that follows Elin, a reflected scene, the world and lake at 4× MSAA, then the lens pass with contact shading and depth of field. The lens pass skips contact shading in the simulator. Skin, eyes and hair share their textures with the kitchen. Below the surface she fades into the colour of the lake.
 
-At 1920 × 1080 on an M1 Pro the pier takes about 4.9 ms of GPU time a frame, against 2.1 ms for the kitchen. It has not been measured on a phone. If it needs to be cheaper, start with the contact shading and the leaves.
+The splash is water simulated around her. `splash.py` lets Blender’s liquid solver push a 3.6-metre tank of water aside with shapes that follow the finished performance. `ripples.py` turns the result into `Splash.bin`:
+
+* the height of the lake around her at 30 frames a second, with maps of foam, air below the surface and chop
+* the rings that travel on across the lake
+* about 33,000 drops, each with a starting time, place and speed
+
+The solver’s cells are 3 cm wide, too coarse for spray. `ripples.py` therefore throws the drops itself wherever her body cuts the surface, at the speed it cuts it. Neighbouring drops leave at nearly the same speed, which keeps them together as sheets that tear into ropes and beads. A second burst rises when the hole closes above her head. Everything in the file is a function of time, so the filmstrip can stop anywhere in the splash. `PierSplash.swift` loads it. The game draws the raised water as a surface, collects the drops in a buffer of their own, and bends, mirrors and whitens the picture behind them.
+
+Her feet reach the water at 10.92 s. The crown peaks near 11.3 s and the jet near 11.5 s, close to the loudest moment of the recorded splash at 11.4 s.
+
+On an iPhone 16 Pro at its full 2622 × 1206 the pier takes about 12 ms of GPU time a frame and holds 30 frames a second. The heaviest splash frame takes 18 ms of the 33 available. See the [frame measurements](../Performance/README.md). If it needs to be cheaper, start with the contact shading and the leaves.
 
 To inspect the model, add `--zoom` and `--look` to a still:
 
@@ -83,6 +93,8 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 "$BLENDER" -b -t 6 --factory-startup --python-exit-code 1 -P Tools/Opening/pier.py
 "$BLENDER" -b -t 6 --factory-startup --python-exit-code 1 -P Tools/Opening/swimmer.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/motion.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/splash.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/ripples.py
 PY=../GitHub/unmakemyday/.build/voice-audition/venv/bin/python
 "$PY" Tools/Opening/voices.py prescription runup approval
 "$PY" Tools/Opening/sound.py
@@ -91,7 +103,7 @@ bash Tools/Opening/album.sh
 swift build -c release
 ```
 
-`motion.py` needs the joint positions that `swimmer.py` leaves in `work/opening/Rig.json` and ten recordings in `work/mocap/cmu`. It takes a few seconds, so timing and poses can change without rebuilding the model. The recordings are not in the repository. Fetch them once:
+`motion.py` needs the joint positions that `swimmer.py` leaves in `work/opening/Rig.json` and ten recordings in `work/mocap/cmu`. It takes a few seconds, so timing and poses can change without rebuilding the model. If the jump changes, run `splash.py` and `ripples.py` again. `splash.py` takes about 20 minutes on an M1 Pro and leaves 7 GB in `work/opening/splash`. Once `ripples.py` has run, only `surface.npz` and `tank.json` are needed there. For a rough look in 80 seconds, give both scripts `-- 60`. `ripples.py` alone takes under a minute, and it holds everything about the spray and foam. The recordings are not in the repository. Fetch them once:
 
 ```sh
 mkdir -p work/mocap/cmu

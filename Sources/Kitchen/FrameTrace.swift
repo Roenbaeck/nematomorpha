@@ -53,15 +53,17 @@ final class FrameTrace: Sendable {
 import UIKit
 
 @MainActor
-final class KitchenBenchmark {
+final class SceneBenchmark {
+  enum Scene: String { case kitchen, pier }
   struct Report: Encodable {
-    let run, status, gpu, os, build: String
+    let place, run, status, gpu, os, build: String
     let targetFPS, scalePercent, msaa, maxFPS: Int
     let lowPowerAtStart, lowPowerAtEnd: Bool
     let frames: [FrameTrace.Sample]
   }
 
   let trace = FrameTrace()
+  private let scene: Scene
   private let run: String
   private let fps, scale: Int
   var paced: Bool { run == "paced" }
@@ -69,11 +71,12 @@ final class KitchenBenchmark {
   private let initialIdle = UIApplication.shared.isIdleTimerDisabled
   private var maxFPS = 0
 
-  init?() {
+  init?(_ scene: Scene) {
     let options = ["native", "60", "150", "200", "warm", "paced"]
     guard let option = options.first(where: {
-      ProcessInfo.processInfo.arguments.contains("--kitchen-benchmark-" + $0)
+      ProcessInfo.processInfo.arguments.contains("--\(scene.rawValue)-benchmark-" + $0)
     }) else { return nil }
+    self.scene = scene
     run = option
     fps = option == "60" ? 60 : 30
     scale = option == "150" ? 150 : (option == "200" ? 200 : 100)
@@ -92,15 +95,16 @@ final class KitchenBenchmark {
     }
   }
 
-  func save(_ status: String, renderer: KitchenRenderer) throws {
+  func save(_ status: String, gpu: String, samples: Int) throws {
     let report = Report(
-      run: run, status: status, gpu: renderer.device.name,
+      place: scene.rawValue, run: run, status: status, gpu: gpu,
       os: UIDevice.current.systemVersion,
       build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
-      targetFPS: fps, scalePercent: scale, msaa: renderer.sampleCount, maxFPS: maxFPS,
+      targetFPS: fps, scalePercent: scale, msaa: samples, maxFPS: maxFPS,
       lowPowerAtStart: initialPower, lowPowerAtEnd: ProcessInfo.processInfo.isLowPowerModeEnabled,
       frames: trace.samples)
-    let url = URL.documentsDirectory.appending(path: "Kitchen-" + run + ".json")
+    let url = URL.documentsDirectory.appending(
+      path: "\(scene.rawValue.capitalized)-\(run).json")
     try JSONEncoder().encode(report).write(to: url, options: .atomic)
   }
 

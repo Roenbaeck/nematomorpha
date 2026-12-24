@@ -1,4 +1,4 @@
-"""Summarize on-device KitchenBenchmark reports using actual presentation times."""
+"""Summarize on-device SceneBenchmark reports using actual presentation times."""
 import json
 from pathlib import Path
 import math
@@ -21,8 +21,11 @@ def read(path):
     return report
 
 
-def group(frame):
+def group(frame, place='kitchen'):
     t = frame['scene']
+    if place == 'pier':
+        return ('pier' if t < 0 else 'hatch' if t < 6 else 'jump' if t < 10.9
+                else 'splash' if t < 12 else 'surfacing')
     if frame['choice']:
         return 'choice'
     if frame['focus'] > .02:
@@ -49,7 +52,7 @@ def frames(report):
         interval = (stamp-previous)*1000 if stamp > 0 and previous else None
         if stamp > 0:
             previous = stamp
-        yield dict(scene=f['scene'], part=group(f), focus=f['focus'], thermal=f['thermal'],
+        yield dict(scene=f['scene'], part=group(f, report.get('place', 'kitchen')), focus=f['focus'], thermal=f['thermal'],
                    interval=interval, gpu=(end-start)*1000 if valid else None,
                    wait=(f['acquired']-f['draw'])*1000,
                    cpu=(f['commit']-f['acquired'])*1000,

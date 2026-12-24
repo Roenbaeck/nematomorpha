@@ -157,10 +157,12 @@ public final class KitchenRenderer {
       #if targetEnvironment(simulator)
         cb.present(drawable)
       #else
-        if traceFrame?.paced == true {
-          cb.present(drawable, afterMinimumDuration: 1.0 / 30)
-        } else {
+        // Hold every frame for its full thirtieth of a second, as on the pier. Only the
+        // benchmark runs that measure the renderer unpaced present as soon as they can.
+        if traceFrame?.paced == false {
           cb.present(drawable)
+        } else {
+          cb.present(drawable, afterMinimumDuration: 1.0 / 30)
         }
       #endif
     }

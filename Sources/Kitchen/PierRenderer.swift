@@ -169,15 +169,21 @@ public final class PierRenderer {
     let pier, foliage, actor, strands, glass, submerged: MTLRenderPipelineState
   }
   private let mirrored, viewed: Look
-  private let waterState, sprayState: MTLRenderPipelineState
+  private let waterState, swellState, beadState, drenchState: MTLRenderPipelineState
+  private let splash: PierSplash
   private let pierShadow, actorShadow: MTLRenderPipelineState
   private let depth, readOnly: MTLDepthStencilState
   private let images: [MTLTexture]
   private let sunMap, portraitMap: MTLTexture
   private let lens: MTLRenderPipelineState
   private let samples: Int
+  var sampleCount: Int { samples }
+  /// Set for one frame by the opt-in benchmark.
+  var traceFrame: (trace: FrameTrace, index: Int, paced: Bool)?
   private let hinge: SIMD3<Float>
   private var sensor, multisample, mirror, mirrorDepth, sceneDepth, resolvedDepth: MTLTexture?
+  /// Water in the air is gathered in one buffer and laid over the picture in the other.
+  private var film, drenched: MTLTexture?
   /// Contact shading reads the resolved depth, which some simulators cannot provide.
   private let resolvesDepth: Bool
 
@@ -193,6 +199,9 @@ public final class PierRenderer {
     performance = try PierPerformance(
       Data(contentsOf: Resources.url("Pier/Motion.bin")),
       index: Data(contentsOf: Resources.url("Pier/Motion.json")))
+    splash = try PierSplash(
+      dev, Data(contentsOf: Resources.url("Pier/Splash.bin")),
+      layout: Data(contentsOf: Resources.url("Pier/Splash.json")))
     guard let h = pier.layout.hinge, h.count == 3, actor.layout.parts != nil, pier.layout.parts?.count == 2,
       actor.layout.joints == PierPerformance.joints
     else { throw CocoaError(.fileReadCorruptFile) }
@@ -208,7 +217,7 @@ public final class PierRenderer {
     #else
       resolvesDepth = dev.supportsFamily(.apple3) || dev.supportsFamily(.mac2)
     #endif
-    enum Blend { case opaque, over, glass }
+    enum Blend { case opaque, over, glass, sum }
     func pipeline(
       _ vertex: String, _ fragment: String? = nil, blend: Blend = .opaque,
       format: MTLPixelFormat = .rgba16Float, samples: Int = 1, depth: Bool = true
@@ -228,6 +237,11 @@ public final class PierRenderer {
           // Alpha carries the distance to the lens for focus and contact shading.
           c.sourceAlphaBlendFactor = .zero
           c.destinationAlphaBlendFactor = .one
+          if blend == .sum {
+            c.sourceRGBBlendFactor = .one
+            c.destinationRGBBlendFactor = .one
+            c.sourceAlphaBlendFactor = .one
+          }
         }
       }
       return try dev.makeRenderPipelineState(descriptor: p)
@@ -244,7 +258,9 @@ public final class PierRenderer {
     mirrored = try look(.bgra8Unorm, 1)
     viewed = try look(.rgba16Float, count)
     waterState = try pipeline("sky", "lake", samples: count)
-    sprayState = try pipeline("droplets", "spray", blend: .over, samples: count)
+    swellState = try pipeline("heave", "heaving", samples: count)
+    beadState = try pipeline("spatter", "bead", blend: .sum, depth: false)
+    drenchState = try pipeline("sky", "drench", depth: false)
     lens = try pipeline("sky", "finishLens", format: .bgra8Unorm, depth: false)
     pierShadow = try pipeline("beach")
     actorShadow = try pipeline("perform")
@@ -306,6 +322,8 @@ public final class PierRenderer {
       resolvedDepth =
         samples > 1 && resolvesDepth
         ? try Self.target(device, w, h, format: .depth32Float) : nil
+      film = try Self.target(device, w, h, format: .rgba16Float)
+      drenched = try Self.target(device, w, h, format: .rgba16Float)
       mirror = try Self.target(device, max(1, w / 2), max(1, h / 2), format: .bgra8Unorm)
       mirrorDepth = try Self.target(device, max(1, w / 2), max(1, h / 2), format: .depth32Float)
     }
@@ -318,6 +336,7 @@ public final class PierRenderer {
     u.dimensions = .init(Float(w), Float(h), 1, 0)
     let pose = performance.pose(shot.cues)
     u.focus = body(pose, shot)
+    var wave = splash.uniforms(at: shot.childhood ? -1 : shot.take)
     enum Pass: Int, CaseIterable { case sun, mirror, view, portrait }
     for pass in [Pass.sun, .portrait, .mirror, .view] {
       let shadow = pass == .sun || pass == .portrait
@@ -364,6 +383,10 @@ public final class PierRenderer {
         }
         enc.setFragmentTexture(sunMap, index: 4)
         enc.setFragmentTexture(portraitMap, index: 11)
+        enc.setFragmentTexture(splash.height, index: 13)
+        enc.setFragmentTexture(splash.froth, index: 14)
+        enc.setFragmentTexture(splash.rings, index: 15)
+        enc.setFragmentBytes(&wave, length: MemoryLayout<PierSplash.Uniforms>.stride, index: 3)
       }
       enc.setDepthStencilState(depth)
       let look = world ? viewed : mirrored
@@ -379,8 +402,16 @@ public final class PierRenderer {
           pier.draw(enc, part: land[1])
         }
         guard world else { return }
-        enc.setDepthStencilState(readOnly)
         enc.setFragmentTexture(mirror, index: 5)
+        if wave.on > 0 {
+          // The lake she has set moving, in front of the flat one.
+          enc.setRenderPipelineState(swellState)
+          enc.setVertexBytes(&wave, length: MemoryLayout<PierSplash.Uniforms>.stride, index: 3)
+          enc.setVertexTexture(splash.height, index: 13)
+          enc.setVertexTexture(splash.rings, index: 15)
+          enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 180 * 180 * 6)
+        }
+        enc.setDepthStencilState(readOnly)
         enc.setRenderPipelineState(waterState)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.setDepthStencilState(depth)
@@ -423,12 +454,41 @@ public final class PierRenderer {
       } else {
         backdrop()
       }
-      if world && shot.take > 10.9 {
-        enc.setDepthStencilState(readOnly)
-        enc.setRenderPipelineState(sprayState)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: 3000)
-      }
       enc.endEncoding()
+    }
+    u.take.w = Float(Pass.view.rawValue)
+    var picture = sensor
+    let spray = wave.on > 0 ? splash.airborne(at: shot.take) : 0..<0
+    if !spray.isEmpty {
+      func layer(_ target: MTLTexture?, clear: Bool) throws -> MTLRenderCommandEncoder {
+        let desc = MTLRenderPassDescriptor()
+        desc.colorAttachments[0].texture = target
+        desc.colorAttachments[0].loadAction = clear ? .clear : .dontCare
+        desc.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        desc.colorAttachments[0].storeAction = .store
+        guard let enc = command.makeRenderCommandEncoder(descriptor: desc) else {
+          throw CocoaError(.fileReadUnknown)
+        }
+        enc.setVertexBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
+        enc.setFragmentBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
+        enc.setFragmentTexture(sensor, index: 0)
+        return enc
+      }
+      let gather = try layer(film, clear: true)
+      gather.setRenderPipelineState(beadState)
+      gather.setVertexBuffer(splash.drops, offset: 0, index: 4)
+      gather.setVertexTexture(sunMap, index: 4)
+      gather.drawPrimitives(
+        type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: spray.count,
+        baseInstance: spray.lowerBound)
+      gather.endEncoding()
+      let pour = try layer(drenched, clear: false)
+      pour.setRenderPipelineState(drenchState)
+      pour.setFragmentTexture(film, index: 1)
+      pour.setFragmentTexture(images[0], index: 2)
+      pour.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+      pour.endEncoding()
+      picture = drenched
     }
     let output = MTLRenderPassDescriptor()
     output.colorAttachments[0].texture = texture
@@ -441,13 +501,30 @@ public final class PierRenderer {
     u.dimensions.w = near == nil ? 0 : 1
     finish.setRenderPipelineState(lens)
     finish.setFragmentBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
-    finish.setFragmentTexture(sensor, index: 0)
+    finish.setFragmentTexture(picture, index: 0)
     // The slot must be filled even when the shader skips it.
     finish.setFragmentTexture(near ?? sunMap, index: 1)
     finish.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     finish.endEncoding()
-    if let drawable { command.present(drawable) }
+    if let drawable {
+      if let row = traceFrame { row.trace.watch(row.index, drawable: drawable, buffer: command) }
+      #if targetEnvironment(simulator)
+        command.present(drawable)
+      #else
+        // Hold every frame for its full thirtieth of a second. Without this, about one frame
+        // in five came late on iPhone 16 Pro while the player walked.
+        if traceFrame?.paced == false {
+          command.present(drawable)
+        } else {
+          command.present(drawable, afterMinimumDuration: 1.0 / 30)
+        }
+      #endif
+    }
     command.commit()
+    if let row = traceFrame {
+      row.trace.committed(row.index, at: CACurrentMediaTime())
+      traceFrame = nil
+    }
     if drawable == nil {
       command.waitUntilCompleted()
       if let error = command.error { throw error }

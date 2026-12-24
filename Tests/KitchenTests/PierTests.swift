@@ -146,6 +146,37 @@ import simd
   #expect(story.position > 13.8)
 }
 
+/// Any instant of the splash can be drawn alone, so each one has to find all of its drops.
+@Test func splashFindsItsDrops() throws {
+  let device = try #require(MTLCreateSystemDefaultDevice())
+  let splash = try PierSplash(
+    device, Data(contentsOf: Resources.url("Pier/Splash.bin")),
+    layout: Data(contentsOf: Resources.url("Pier/Splash.json")))
+  let count = splash.drops.length / PierSplash.stride
+  let lanes = splash.drops.contents().bindMemory(
+    to: Float.self, capacity: splash.drops.length / 4)
+  let flights = (0..<count).map { i in
+    (born: lanes[i * 12 + 3], life: lanes[i * 12 + 8])
+  }
+  #expect(count > 5000)
+  #expect(zip(flights, flights.dropFirst()).allSatisfy { $0.born <= $1.born })
+  // Her soles meet the lake at 10.92 s. Nothing leaves it before that.
+  #expect(flights[0].born > 10.86)
+  #expect(splash.airborne(at: 10.8).isEmpty)
+  for frame in 324..<420 {
+    let time = Double(frame) / 30
+    let found = splash.airborne(at: time)
+    for (i, drop) in flights.enumerated()
+    where drop.born < Float(time) && Float(time) < drop.born + drop.life {
+      #expect(found.contains(i))
+    }
+  }
+  #expect(splash.uniforms(at: 10.7).on == 0)
+  #expect(splash.uniforms(at: -1).on == 0)
+  #expect(splash.uniforms(at: 14).on == 1)
+  #expect(splash.uniforms(at: 14).slice <= splash.uniforms(at: 14).count - 1)
+}
+
 @MainActor @Test func pierMetalReplay() throws {
   guard MTLCreateSystemDefaultDevice() != nil else { return }
   let renderer = try PierRenderer()

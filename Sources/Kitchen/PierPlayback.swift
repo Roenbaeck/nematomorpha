@@ -232,9 +232,20 @@ struct PierSequence {
   private var lastShot: PierShot?
   private let store: UserDefaults
   private let silent: Bool
+  #if os(iOS)
+    private var benchmark = SceneBenchmark(.pier)
+    private var benchmarkStart: Double?
+    /// The way through the scene for a measurement, as seconds and choices.
+    private var route: [(Double, PierAction)] = [
+      (1.5, .lower), (4.5, .walk), (9, .walk), (13.5, .photo), (15, .assist), (17, .record),
+    ]
+  #endif
 
   override init() {
-    silent = ProcessInfo.processInfo.arguments.contains("--opening-test")
+    // Tests and measurements make no sound and keep their own saved film.
+    silent = ProcessInfo.processInfo.arguments.contains {
+      $0 == "--opening-test" || $0.hasPrefix("--pier-benchmark-")
+    }
     store = silent ? UserDefaults(suiteName: "OpeningUITest")! : .standard
     sequence = PierSequence(saved: PierFilm.load(from: store))
     super.init()
@@ -318,8 +329,44 @@ struct PierSequence {
     }
   }
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { lastShot = nil }
+  #if os(iOS)
+    private func finishBenchmark(_ status: String, view: MTKView?) {
+      guard let run = benchmark, let renderer else { return }
+      benchmark = nil
+      run.restore(view)
+      Task {
+        // Include frames that reach the screen after the last one was drawn.
+        try? await Task.sleep(for: .milliseconds(700))
+        do {
+          try run.save(status, gpu: renderer.device.name, samples: renderer.sampleCount)
+        } catch { self.error = error.localizedDescription }
+      }
+    }
+
+    private func followRoute(_ view: MTKView, at now: Double) {
+      guard let benchmark else { return }
+      guard let start = benchmarkStart else {
+        benchmarkStart = now
+        sequence = PierSequence()
+        benchmark.configure(view)
+        return
+      }
+      if let (time, action) = route.first, now - start >= time {
+        route.removeFirst()
+        perform(action)
+      } else if route.isEmpty && sequence.phase == .review {
+        finishBenchmark("complete", view: view)
+      } else if now - start > 45 {
+        finishBenchmark("stopped in \(sequence.phase)", view: view)
+      }
+    }
+  #endif
+
   func draw(in view: MTKView) {
     let now = CACurrentMediaTime()
+    #if os(iOS)
+      if active { followRoute(view, at: now) }
+    #endif
     let dt = min(now - last, 0.12)
     last = now
     guard active, error == nil, let renderer else { return }
@@ -347,7 +394,21 @@ struct PierSequence {
       ambience()
     }
     let shot = sequence.shot
+    #if os(iOS)
+      if benchmarkStart != nil && benchmark != nil { lastShot = nil }
+    #endif
     guard shot != lastShot, let drawable = view.currentDrawable else { return }
+    #if os(iOS)
+      if benchmarkStart != nil, let benchmark {
+        let id = benchmark.trace.begin(
+          .init(
+            scene: sequence.playing ? shot.take : -1, draw: now, acquired: CACurrentMediaTime(),
+            focus: 0, choice: false, width: drawable.texture.width,
+            height: drawable.texture.height,
+            thermal: ProcessInfo.processInfo.thermalState.rawValue))
+        renderer.traceFrame = (benchmark.trace, id, benchmark.paced)
+      }
+    #endif
     do {
       try renderer.render(into: drawable.texture, shot: shot, drawable: drawable)
       lastShot = shot

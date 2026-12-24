@@ -23,9 +23,13 @@ struct Person {
 };
 struct Covered {float4 color [[color(0)]];uint mask [[sample_mask]];};
 struct Back {float4 clip [[position]];float2 xy;};
+// The simulated splash: corner and width of its patch, time as a slice, and whether it runs.
+struct Splash {float4 patch;float4 centre;float slice,on,count,spare;};
+struct Drop {packed_float3 p;float born;packed_float3 v;float radius;float life,sheet,froth,tau;};
 constexpr sampler tex(filter::linear, mip_filter::linear, address::clamp_to_edge);
 constexpr sampler horizon(filter::linear,mip_filter::linear,s_address::mirrored_repeat,t_address::clamp_to_edge);
 constexpr sampler wrap(filter::linear,mip_filter::linear,address::repeat);
+constexpr sampler volume(filter::linear,address::clamp_to_edge);
 constexpr sampler nearest(filter::nearest,address::clamp_to_edge);
 constexpr sampler pcf(filter::linear, compare_func::less_equal, address::clamp_to_edge);
 
@@ -208,6 +212,15 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
         if(r.z<0)metal*=float3(.42,.52,.57);
         c=mix(c,metal,.68)+.17*pow(1.-saturate(dot(n,view)),2.);
         gloss=1.6;
+    } else if(m==5&&c.b>c.r*.71) {
+        // Stones share the ground's mesh and are told apart by their grey. Pale granite,
+        // speckled, with lichen on top and a damp foot.
+        c*=1.52*(.74+.30*noise(p.xy*4.3+p.z*7.)+.22*noise((p.xy+p.z*float2(.7,1.3))*29.));
+        float lichen=smoothstep(.50,.74,noise(p.xy*2.7+p.z*4.+9.))*smoothstep(.1,.7,n.z);
+        c=mix(c,float3(.55,.55,.40)*(.75+.5*noise(p.xy*33.)),.5*lichen);
+        c*=mix(float3(.50,.52,.53),float3(1.),smoothstep(.01,.13,p.z));
+        occ*=.55+.45*smoothstep(-.5,.35,n.z);
+        gloss=.02;
     } else if(m==5) {
         float2 sandTile=1.-abs(fract(p.xy*.193)*2.-1.);
         float3 sand=surfaces.sample(tex,float2(.025,.485)+sandTile*float2(.456,.493)).rgb;
@@ -626,27 +639,58 @@ fragment float4 swimmer(FIGURE) {
     if(i.pos.z<0.)discard_fragment();
     return record(develop(figure(i,s,env,skin,complexion,features,details,depth,portrait).rgb),i.clip,s);
 }
+// Height of the lake above its rest level, on the simulated patch and in the rings beyond it.
+float swell(float2 p,constant Splash& w,texture3d<float> lift,texture2d_array<float> rings) {
+    if(w.on<.5)return 0.;
+    float2 uv=(p-w.patch.xy)/w.patch.z;
+    float2 o=p-w.centre.xy;float r=length(o);
+    float inside=1.-smoothstep(1.05,1.45,r);
+    float h=0.;
+    if(inside>0.)h=lift.sample(volume,float3(uv,(w.slice+.5)/w.count)).r*inside;
+    if(inside<1.) {
+        float2 at=float2((r/.02+.5)/400.,(w.slice+.5)/w.count);
+        float4 a=rings.sample(volume,at,0);float b=rings.sample(volume,at,1).r;
+        float2 d=o/max(r,.001);float c2=d.x*d.x-d.y*d.y,s2=2.*d.x*d.y;
+        h+=(a.x+a.y*d.x+a.z*d.y+a.w*c2+b*s2)*(1.-inside)*(1.-smoothstep(6.,7.8,r));
+    }
+    return h;
+}
 // Seen through the surface: green-brown lake water swallows her within a metre, and the
 // refracted outline wavers. Returns how much of her still shows.
-float submerge(thread float3& l,float3 p,constant Shot& s) {
+float submerge(thread float3& l,float3 p,constant Shot& s,constant Splash& w,texture3d<float> lift,
+               texture2d_array<float> rings,texture3d<float> froth) {
     if(s.take.x<10.8)return p.z<0.?0.:1.;
     float ripple=.007*(noise(p.xy*21.+s.lens.w*2.3)-.5)+.004*sin(p.x*31.+s.lens.w*5.);
-    float below=ripple-p.z;
+    float below=ripple+swell(p.xy,w,lift,rings)-p.z;
+    float3 v=normalize(s.eye.xyz-p);
+    // Water between her and the lens: the near wall of the hole she makes, or the lake above her.
+    float path=0.;
+    if(p.z<.34) {
+        float climb=max(.12,v.z),stretch=min(1.7,(.36-p.z)/climb),step=stretch/9.;
+        for(int k=0;k<9;k++) {
+            float3 q=p+v*step*(k+.5);
+            path+=step*smoothstep(-.012,.012,ripple+swell(q.xy,w,lift,rings)-q.z);
+        }
+    }
     if(below<=0.) {
         // A bright meniscus where wet cloth meets the lake.
-        float film=smoothstep(.017,.0,-below);
-        l=mix(l,float3(.42,.52,.55),film*(.30+.5*noise(p.xy*70.+s.lens.w*3.)));
-        return 1.;
+        // It belongs to the plunge. Coming up, the water simply slides off her.
+        float film=smoothstep(.007,.0,-below)*(1.-smoothstep(11.4,12.,s.take.x));
+        l=mix(l,float3(.34,.43,.46),film*(.12+.36*noise(p.xy*70.+s.lens.w*3.)));
     }
-    float3 v=normalize(s.eye.xyz-p);
-    float path=below*(1.+.75/max(.25,v.z));
-    l=l*exp(-path*float3(5.2,2.3,2.9))*.62+float3(.010,.040,.042)*(1.-exp(-path*3.));
-    float cover=.92*exp(-path*3.1)*(1.-.45*pow(1.-saturate(v.z),3.));
-    return cover*(.78+.44*noise(p.xy*24.+s.lens.w*2.7))*(1.-smoothstep(.45,.95,path));
+    if(path<.004)return 1.;
+    // Air dragged down with her makes the water milky for a while.
+    float2 uv=(p.xy+v.xy*path*.5-w.patch.xy)/w.patch.z;
+    float milk=w.on>.5?froth.sample(volume,float3(uv,(w.slice+.5)/w.count)).g:0.;
+    l=l*exp(-path*float3(5.2,2.3,2.9))*mix(1.,.62,smoothstep(0.,.05,path))+float3(.010,.040,.042)*(1.-exp(-path*3.));
+    float cover=.92*exp(-path*(3.1+7.*milk))*(1.-.45*pow(1.-saturate(v.z),3.));
+    cover=mix(1.,cover*(.78+.44*noise(p.xy*24.+s.lens.w*2.7)),smoothstep(.0,.03,path));
+    return cover*(1.-smoothstep(.45,.95,path));
 }
-fragment Covered waterline(FIGURE) {
+fragment Covered waterline(FIGURE,constant Splash& w [[buffer(3)]],texture3d<float> lift [[texture(13)]],
+                          texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]]) {
     float3 l=figure(i,s,env,skin,complexion,features,details,depth,portrait).rgb;
-    float cover=submerge(l,i.pos,s);
+    float cover=submerge(l,i.pos,s,w,lift,rings,froth);
     int count=int(s.dimensions.z+.5);
     float threshold=dither(i.clip.xy);
     uint mask=0;
@@ -659,8 +703,10 @@ fragment Covered waterline(FIGURE) {
 fragment Covered strands(Person i [[stage_in]],constant Shot& s [[buffer(1)]],
                          texture2d<float> env [[texture(0)]],texture2d<float> cards [[texture(2)]],
                          texture2d<float> iris [[texture(9)]],texture2d<float> lashes [[texture(10)]],
-                         depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]) {
-    if(i.pos.z<(s.take.x<10.8?0.:-.6))discard_fragment();
+                         depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
+                         constant Splash& w [[buffer(3)]],texture3d<float> lift [[texture(13)]],
+                         texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]]) {
+    if(i.pos.z<(s.take.x<10.8?0.:-.9))discard_fragment();
     float3 v=normalize(s.eye.xyz-i.pos);
     float cast=s.performance.z>.5?.96:shadow(depth,portrait,i.pos,normalize(i.n)*2.2,i.clip.xy,s);
     float cover=1.;
@@ -688,7 +734,7 @@ fragment Covered strands(Person i [[stage_in]],constant Shot& s [[buffer(1)]],
         l=base*(surround(n,i.pos)*.9+SUNLIGHT*.42*cast*saturate(dot(n,sun())+.25))*inside;
         if(i.kind==3)l+=.05*inside*pow(saturate(dot(n,normalize(v+float3(0,0,.4)))),60.);
     }
-    cover*=submerge(l,i.pos,s);
+    cover*=submerge(l,i.pos,s,w,lift,rings,froth);
     int count=int(s.dimensions.z+.5);
     float threshold=dither(i.clip.xy+float2(i.kind*5,i.kind*11));
     uint mask=0;
@@ -729,108 +775,224 @@ float waves(float2 p,float t) {
            .115*noise(q*float2(15.51,20.72)+float2(1.97*t,-t*1.73))+
            .035*noise(p*float2(44.3,36.)-t*3.);
 }
-fragment float4 lake(Back i [[stage_in]],constant Shot& s [[buffer(1)]],texture2d<float> env [[texture(0)]],
-                     depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
-                     texture2d<float> mirror [[texture(5)]]) {
+#define WATER texture2d<float> env [[texture(0)]],depth2d<float> depth [[texture(4)]],\
+    depth2d<float> portrait [[texture(11)]],texture2d<float> mirror [[texture(5)]],\
+    constant Splash& w [[buffer(3)]],texture3d<float> lift [[texture(13)]],\
+    texture3d<float> froth [[texture(14)]],texture2d_array<float> rings [[texture(15)]]
+// The lake at one point, wherever the splash has lifted it. `near` is 1 on the simulated patch.
+float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,constant Shot& s,constant Splash& w,
+             texture2d<float> env,depth2d<float> depth,depth2d<float> portrait,texture2d<float> mirror,
+             texture3d<float> lift,texture3d<float> froth,texture2d_array<float> rings) {
     float3x3 camera=basis(s);
-    float3 ray=normalize(camera*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.));
+    float t=s.lens.w;
+    float2 p=at.xy;
+    float g=waves(p,t);
+    float e=clamp(dist*.0029,.019,.14);
+    float2 slope=(float2(waves(p+float2(e,0),t),waves(p+float2(0,e),t))-g)*(.0132/e);
+    float3 stir=0.;float steep=0.;
+    if(w.on>.5&&length(p-w.centre.xy)<8.) {
+        float k=mix(.022,.034,smoothstep(1.,3.,length(p-w.centre.xy)));
+        float2 d=float2(swell(p+float2(k,0),w,lift,rings)-swell(p-float2(k,0),w,lift,rings),
+                        swell(p+float2(0,k),w,lift,rings)-swell(p-float2(0,k),w,lift,rings))/(2.*k);
+        slope-=d*mix(1.7,1.,near);
+        steep=length(d)*near;
+        float2 q=(p-w.patch.xy)/w.patch.z;
+        if(all(q>.01)&&all(q<.99))stir=froth.sample(volume,float3(q,(w.slice+.5)/w.count)).rgb;
+        // Falling drops leave the surface too rough for the grid to follow.
+        float2 c=float2(noise(p*37.+t*float2(2.1,-1.7)),noise(p*37.+91.-t*float2(1.6,2.3)))-.5;
+        c+=.6*(float2(noise(p*83.-t*3.1),noise(p*83.+57.+t*3.4))-.5);
+        // Water on the move wrinkles too, most where it stands steepest.
+        slope+=c*(stir.b*.62+min(.22,steep*.40));
+    }
+    slope/=max(1.,length(slope)/1.6);
+    float3 n=normalize(float3(slope,1.));
+    float3 ref=reflect(ray,n);
+    ref.z=abs(ref.z);
+    float churn=saturate(steep*3.2+.7*stir.b);
+    float3 reflection=landscape(env,ref,2.36+.84*g+2.6*churn);
+    if(churn>.02) {
+        // A wrinkled face mirrors a tall piece of shore and sky at once, which melts the treeline.
+        float reach=.26*churn;
+        float3 low=landscape(env,normalize(float3(ref.xy,abs(ref.z-reach))),4.6);
+        float3 mid=landscape(env,normalize(float3(ref.xy,ref.z+reach*.55)),4.6);
+        float3 high=landscape(env,normalize(float3(ref.xy,ref.z+reach*1.25)),4.6);
+        reflection=mix(reflection,reflection*.22+low*.18+mid*.30+high*.30,smoothstep(.02,.35,churn));
+    }
+    float2 warp=(float3(slope,0)*camera).xy;
+    warp/=max(1.,length(warp)/.55);
+    warp*=1.-.7*saturate(steep*3.2+.7*stir.b);
+    float4 local=mirror.sample(tex,uv+float2(.14*warp.x,.43*warp.y));
+    reflection=local.rgb+reflection*(1.-local.a);
+    float fres=.174+.76*pow(1.-saturate(dot(-ray,n)),3.82);
+    float cast=shadow(depth,portrait,float3(p,max(0.,at.z)),float3(0,0,1),clip.xy,s);
+    float3 base=mix(float3(.55,.469,.262),float3(.067,.204,.223),smoothstep(1.,5.3,p.y+.57*g));
+    base*=.5+.58*cast;
+    // Raised water is thin enough for the evening sun to shine through.
+    base+=float3(.034,.076,.062)*smoothstep(.02,.22,at.z)*(.35+.9*cast);
+    // Fine air below the surface scatters light back, green-white and soft.
+    float milk=stir.g*(.72+.56*noise(p*6.3+t*.31))*(.80+.4*noise(p*19.-t*.5));
+    base=mix(base,float3(.43,.56,.55)*(.40+.58*cast),saturate(milk*.86));
+    float3 l=sqrt(mix(base*base,reflection*reflection,fres*(1.-.45*saturate(milk))));
+    l=mix(l,float3(.422,.596,.652),.35*smoothstep(13.,88.,dist));
+    // The sun breaks into sparks: many small faces, each of which catches it for a moment.
+    float aim=saturate(dot(ref,sun()));
+    float glint=pow(aim,184.)*1.22;
+    float fine=1.-smoothstep(6.,24.,dist);
+    if(aim>.78&&fine>0.) {
+        float2 m=float2(noise(p*31.+t*float2(1.3,-.9)),noise(p*31.+37.-t*float2(1.1,1.2)))-.5;
+        m+=.55*(float2(noise(p*67.-t*float2(1.5,1.1)),noise(p*67.+71.+t*float2(1.3,-1.4)))-.5);
+        // They gather on the wave faces that lean towards the sun.
+        float3 facet=normalize(float3(slope*1.5+m*.25,1.));
+        float hit=saturate(dot(reflect(ray,facet),sun()));
+        float sparks=pow(hit,1100.)*1.7+pow(hit,190.)*.24+pow(aim,48.)*.13;
+        glint=mix(glint,sparks,fine);
+    }
+    l+=cast*float3(.995,.87,.645)*glint;
+    if(stir.r>.004) {
+        // Foam opens into lace as it thins, and each bubble film shades itself.
+        float2 q=p+.05*float2(noise(p*7.+t*.4),noise(p*7.+31.-t*.4));
+        float cells=noise(q*31.)*.50+noise(q*67.+7.)*.32+noise(q*141.)*.18;
+        float veins=1.-abs(2.*noise(q*14.+3.)-1.);
+        float pattern=.58*cells+.42*veins;
+        float d=stir.r;
+        float cover=smoothstep(1.-d*1.12,1.-d*1.12+.26,pattern)*smoothstep(.0,.10,d);
+        float fine=noise(q*230.);
+        // Bubbles thin from the middle of each patch, so its edge lets the lake show through.
+        float3 white=float3(.74,.79,.78)*(float3(.30,.38,.44)+float3(.58,.50,.38)*cast*saturate(.45+.7*dot(n,sun())))*(.72+.42*fine+.25*(cells-.5));
+        l=mix(l,white,cover*(.45+.40*d));
+    }
+    return l;
+}
+fragment float4 lake(Back i [[stage_in]],constant Shot& s [[buffer(1)]],WATER) {
+    float3 ray=normalize(basis(s)*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.));
     float2 uv=i.xy*float2(.5,-.5)+.5;
     float3 rgb=landscape(env,ray,.35);
     float away=1000.;
     if(ray.z<-.003) {
-        float t=s.lens.w;
         float dist=-s.eye.z/ray.z;
-        float2 p=s.eye.xy+ray.xy*dist;
-        float w=waves(p,t);
-        float e=clamp(dist*.0029,.019,.14);
-        float2 slope=(float2(waves(p+float2(e,0),t),waves(p+float2(0,e),t))-w)*(.0132/e);
-        float elapsed=max(0.,s.take.x-10.915);
-        float2 source=p-float2(2.025,9.417);
-        float r=length(source);
-        float wave=r-1.093*elapsed;
-        float ring=step(.01,elapsed)*exp(-2.6*abs(wave))*(1.-smoothstep(1.5,3.8,elapsed));
-        slope+=.154*ring*sin(wave*30.)*source/(r+.01);
-        float3 n=normalize(float3(slope,1.));
-        float3 ref=reflect(ray,n);
-        ref.z=abs(ref.z);
-        float3 reflection=landscape(env,ref,2.36+.84*w);
-        float2 warp=(float3(slope,0)*camera).xy;
-        float4 local=mirror.sample(tex,uv+float2(.14*warp.x,.43*warp.y));
-        reflection=local.rgb+reflection*(1.-local.a);
-        float fres=.174+.76*pow(1.-saturate(dot(-ray,n)),3.82);
-        away=dist*dot(ray,camera[2]);
-        float cast=shadow(depth,portrait,float3(p,0),float3(0,0,1),i.clip.xy,s);
-        float3 base=mix(float3(.55,.469,.262),float3(.067,.204,.223),smoothstep(1.,5.3,p.y+.57*w));
-        base*=.5+.58*cast;
-        float3 lake=sqrt(mix(base*base,reflection*reflection,fres));
-        lake=mix(lake,float3(.422,.596,.652),.35*smoothstep(13.,88.,dist));
-        float glint=pow(saturate(dot(ref,sun())),184.)*1.22;
-        lake+=cast*float3(.995,.87,.645)*glint;
-        float foam=(1.-smoothstep(.15,.43+elapsed*.352,r+.269*w))*(1.-smoothstep(.57,2.52,elapsed))*step(.02,elapsed);
-        float swim=length(p-float2(2.427,9.584));
-        foam+=.67*smoothstep(12.88,13.43,s.take.x)*(1.-smoothstep(.16,.53,swim));
-        float bubbles=noise(p*57.+w*3.);
-        lake=mix(lake,float3(.818,.882,.892),saturate((.33+.84*bubbles)*foam+.177*ring)*smoothstep(.1,.45,w));
-        rgb=mix(lake,rgb,smoothstep(173.,561.,dist));
+        float3 at=float3(s.eye.xy+ray.xy*dist,0);
+        away=dist*dot(ray,basis(s)[2]);
+        float3 l=water(at,ray,dist,uv,i.clip,0.,s,w,env,depth,portrait,mirror,lift,froth,rings);
+        rgb=mix(l,rgb,smoothstep(173.,561.,dist));
     }
     return float4(grade(rgb,uv,s),away);
 }
-struct Drop {float4 clip [[position]];float2 xy;float4 varying;};
-// A crown of torn, stretched water rises first, with low foam at its foot, then a cloud
-// of fine drops drawn out by their speed.
-vertex Drop droplets(uint id [[vertex_id]],uint index [[instance_id]],constant Shot& s [[buffer(1)]]) {
-    float2 corners[6]={float2(-1,-1),float2(1,-1),float2(-1,1),float2(-1,1),float2(1,-1),float2(1,1)};
-    float2 q=corners[id];
-    float a=hash(float2(index,12.))*6.283;
-    float b=hash(float2(index,4.)),j=hash(float2(index,1.)),k=hash(float2(index,3.));
-    bool second=index>=2450,jet=index<520,puff=index<70;
-    float t=s.take.x-(second?12.966:10.922)-(jet?.12:.27)*k;
-    if(t<0.)return {float4(2.,2.,2.,1.),q,float4(0)};
-    // Fingers of the crown: neighbours rise together, so it breaks into tongues.
-    float tongue=.62+.38*sin(a*7.+2.*sin(a*3.));
-    float speed=puff?1.2*b:(second?1.82:jet?3.75*tongue:4.5)*(.34+.66*b);
-    float r=(second?.10:.15)+(jet?.55+.45*b:.50+1.15*j)*t*(second?.55:1.);
-    float2 out=float2(cos(a),sin(a));
-    float3 centre=float3(second?float2(2.421,9.584):float2(1.98+.12*k,9.42),0);
-    float3 p=centre+float3(out*r,speed*t-4.9*t*t);
-    float3 velocity=float3(out*(jet?.8:1.05),speed-9.8*t);
-    if(p.z<-.02)return {float4(2.,2.,2.,1.),q,float4(0)};
-    float3x3 camera=basis(s);
-    float2 along=(velocity*camera).xy;
-    float pace=length(along);
-    along=pace>.01?along/pace:float2(0,1);
-    float radius=puff?.10+.09*j:jet?.016+.040*j*j:.0016+.0072*b*b*(.4+.6*j);
-    float reach=puff?1.:jet?(.055+.075*k+.030*pace)/radius:1.+.42*pace;
-    float2 o=float2(-along.y,along.x)*q.x*radius+along*q.y*radius*reach;
-    p+=camera*float3(o,0);
-    float life=jet?exp(-t*2.2)*smoothstep(0.,.05,t):1.;
-    float fade=puff?.34:jet?.95:.40+.5*k;
-    return {project(p,s),q,float4(fade*life*(second?.7:1.),t,puff?2.:jet?1.:0.,index*1.37)};
+// The part of the lake the splash deforms, as real geometry.
+struct Swell {float4 clip [[position]];float3 pos;};
+constant int WEAVE=180;
+vertex Swell heave(uint id [[vertex_id]],constant Shot& s [[buffer(1)]],constant Splash& w [[buffer(3)]],
+                   texture3d<float> lift [[texture(13)]],texture2d_array<float> rings [[texture(15)]]) {
+    const uint2 corner[6]={uint2(0,0),uint2(1,0),uint2(0,1),uint2(0,1),uint2(1,0),uint2(1,1)};
+    uint cell=id/6;
+    float2 g=float2(uint2(cell%WEAVE,cell/WEAVE)+corner[id%6])/WEAVE;
+    float2 xy=w.centre.xy+(g-.5)*2.9;
+    float edge=1.-smoothstep(1.15,1.42,max(abs(xy.x-w.centre.x),abs(xy.y-w.centre.y)));
+    float3 p=float3(xy,swell(xy,w,lift,rings)*edge);
+    float4 c=project(p,s);
+    // Kept behind everything solid. Her body decides for itself how much water covers it.
+    c.z=c.w*(.9962+.0036*saturate(c.w/14.));
+    return {c,p};
 }
-fragment float4 spray(Drop d [[stage_in]],constant Shot& s [[buffer(1)]]) {
-    float r=dot(d.xy,d.xy);
+fragment float4 heaving(Swell i [[stage_in]],constant Shot& s [[buffer(1)]],WATER) {
+    float3 ray=i.pos-s.eye.xyz;float dist=length(ray);ray/=dist;
+    float2 uv=i.clip.xy/s.dimensions.xy;
+    float3 l=water(i.pos,ray,dist,uv,i.clip,1.,s,w,env,depth,portrait,mirror,lift,froth,rings);
+    return float4(grade(l,uv,s),1./i.clip.w);
+}
+
+// Water in the air. Every drop adds its thickness to a buffer, sheets as wide soft patches
+// that pull together into beads, all of them drawn out by their speed while the shutter is open.
+struct Bead {float4 clip [[position]];float2 xy;float4 body [[flat]];float2 light [[flat]];};
+vertex Bead spatter(uint id [[vertex_id]],uint index [[instance_id]],constant Shot& s [[buffer(1)]],
+                    const device Drop* drops [[buffer(4)]],depth2d<float> depth [[texture(4)]]) {
+    const float2 corner[6]={float2(-1,-1),float2(1,-1),float2(-1,1),float2(-1,1),float2(1,-1),float2(1,1)};
+    float2 q=corner[id];
+    Drop d=drops[index];
+    float t=s.take.x-d.born;
+    Bead none={float4(2.,2.,2.,1.),q,float4(0),float2(0)};
+    if(t<0.||t>d.life)return none;
+    float ex=exp(-t/d.tau),e=(1.-ex)*d.tau;
+    float3 v=float3(d.v),p=float3(d.p)+v*e;
+    p.z=d.p[2]+(v.z+9.81*d.tau)*e-9.81*d.tau*t;
+    v*=ex;v.z-=9.81*d.tau*(1.-ex);
+    float seed=fract(index*.61803399);
+    // A young sheet is wide and thin. It gathers into ropes and beads as it stretches.
+    float torn=smoothstep(.07,.26+.20*seed,t);
+    float skin=d.sheet*(1.-torn);
+    float wide=mix(d.radius,.015+.013*seed,skin);
+    float thick=mix(1.7*d.radius,.0011,skin);
+    // Drops finer than a pixel keep their light but not their size.
+    float pixel=s.lens.y*4.6/s.dimensions.y;
+    float shrink=min(1.,wide/(pixel*.85));
+    wide=max(wide,pixel*.85);thick*=shrink*shrink;
+    float3x3 camera=basis(s);
+    float2 along=(v*camera).xy;float pace=length(along);
+    along=pace>.01?along/pace:float2(0,1);
+    float reach=wide+pace*.0092+d.sheet*(1.-smoothstep(.25,.62,t))*.012*seed*seed;
+    float2 o=float2(-along.y,along.x)*q.x*wide+along*q.y*reach;
+    float3 view=(p-s.eye.xyz)*camera;
+    // One sample of the sun map is enough for something this small.
+    float3 c=lightClip(p).xyz;
+    float lit=depth.sample_compare(pcf,c.xy*float2(.5,-.5)+.5,c.z-.0006,level(0));
+    // The cloud of water shades itself: brightest towards the sun, dim on the far side and low down.
+    float3 out=(p-float3(2.12,9.45,.22))/float3(.62,.62,.55);
+    lit*=.30+.70*smoothstep(-.75,.95,dot(out,sun()));
+    p+=camera*float3(o,0);
+    float gone=1.-smoothstep(d.life-.03,d.life,t);
+    float strength=thick*mix(wide/reach,1.,skin*.75)*gone*smoothstep(-.001,.02,t);
+    return {project(p,s),q,float4(strength,view.z,d.froth*mix(1.,1.25,torn),seed),float2(lit,1.-skin)};
+}
+fragment float4 bead(Bead i [[stage_in]],constant Shot& s [[buffer(1)]],texture2d<float> scene [[texture(0)]]) {
+    float r=dot(i.xy,i.xy);
     if(r>1.)discard_fragment();
-    float alpha;float3 c;
-    float kind=d.varying.z,seed=d.varying.w;
-    if(kind>1.5) {
-        float torn=noise(d.xy*3.1+seed)*.6+noise(d.xy*9.+seed)*.4;
-        alpha=smoothstep(.34,.72,torn)*(1.-r);
-        c=float3(.74,.82,.84);
-    } else if(kind>.5) {
-        // Ligaments: strands along the motion that thin out and tear with time.
-        float strand=noise(float2(d.xy.x*3.4+seed,d.xy.y*1.3+seed*2.))*.62+noise(float2(d.xy.x*8.+seed,d.xy.y*4.5))*.38;
-        float tear=.36+.34*saturate(d.varying.y*1.7)+.10*d.xy.y;
-        alpha=smoothstep(tear,tear+.13,strand)*(1.-smoothstep(.35,1.,r));
-        float ridge=smoothstep(tear+.10,tear+.30,strand);
-        c=mix(float3(.46,.62,.67),float3(1.22,1.14,1.00),ridge);
-        alpha*=.50+.50*ridge;
-    } else {
-        // Each drop is a tiny lens: dark at the rim with one bright point of sun.
-        float spark=pow(saturate(1.-length(d.xy-float2(.25,.30))*1.35),2.);
-        alpha=(1.-smoothstep(.45,1.,r))*(.42+.75*spark);
-        c=mix(float3(.40,.55,.60),float3(1.55,1.40,1.12),spark);
-    }
-    return float4(grade(c,d.clip.xy/s.dimensions.xy,s),saturate(alpha*d.varying.x));
+    // Alpha of the scene is the distance along the lens. Water fades into what it touches.
+    float clear=smoothstep(-.02,.04,scene.read(uint2(i.clip.xy)).a-i.body.y);
+    float chord=sqrt(1.-r);
+    float t=i.body.x*mix((1.-r)*(1.-r)*1.8,chord,i.light.y)*clear;
+    return float4(t,t*i.body.z,t*i.light.x,t*i.light.y);
+}
+// Light through the gathered water: it bends what lies behind it, mirrors the sky at its
+// edges, sparkles in the sun and turns white where it is mostly air.
+fragment float4 drench(Back i [[stage_in]],constant Shot& s [[buffer(1)]],texture2d<float> scene [[texture(0)]],
+                       texture2d<float> film [[texture(1)]],texture2d<float> env [[texture(2)]]) {
+    float2 uv=i.xy*float2(.5,-.5)+.5;
+    float4 back=scene.read(uint2(i.clip.xy));
+    float4 a=film.read(uint2(i.clip.xy));
+    float t=a.r;
+    if(t<.00003)return back;
+    float2 px=1./s.dimensions.xy*max(1.,s.dimensions.y/1080.);
+    float2 g=float2(film.sample(tex,uv+float2(px.x,0)).r-film.sample(tex,uv-float2(px.x,0)).r,
+                    film.sample(tex,uv-float2(0,px.y)).r-film.sample(tex,uv+float2(0,px.y)).r);
+    float2 broad=float2(film.sample(tex,uv+float2(px.x*4.,0)).r-film.sample(tex,uv-float2(px.x*4.,0)).r,
+                        film.sample(tex,uv-float2(0,px.y*4.)).r-film.sample(tex,uv+float2(0,px.y*4.)).r);
+    // Thickness changes over a couple of millimetres on screen at her distance.
+    float metre=back.a>0.?s.lens.y*2.*4.4/1080.:.0022;
+    float3x3 camera=basis(s);
+    float3 local=normalize(float3(-(g*.75+broad*.16)/(2.*metre),1.));
+    float3 n=normalize(camera*float3(local.xy,-local.z));
+    float3 ray=normalize(camera*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.));
+    float lit=a.b/t,froth=a.g/t,loose=a.a/t;
+    float amount=1.-exp(-t/.0032);
+    float2 bend=float2(local.x/s.lens.z,-local.y)*.055*amount;
+    float3 through=scene.sample(tex,uv+bend).rgb*mix(float3(1.),float3(.80,.93,.92),amount);
+    float facing=saturate(dot(-ray,n));
+    float fres=.03+.80*pow(1.-facing,4.);
+    float3 r=reflect(ray,n);
+    float3 sky=landscape(env,float3(r.xy,abs(r.z)),3.2)*(.55+.45*smoothstep(-.4,.5,r.z));
+    #define FILMED(c) grade(c,uv,s)
+    float3 l=mix(through,FILMED(sky),fres*amount);
+    // Broken water is full of edges that scatter light. More of it means whiter.
+    float white=1.-exp(-t*froth/.0044);
+    // Dense froth has no single surface to catch the light.
+    n=normalize(mix(n,-ray,.45*white));
+    float wrap=saturate(.52+.48*dot(n,sun()));
+    float forward=pow(saturate(dot(ray,sun())*.5+.5),3.);
+    float3 glow=float3(.84,.89,.90)*(float3(.25,.33,.39)+lit*float3(.80,.69,.52)*(.20+.72*wrap+.30*forward));
+    l=mix(l,FILMED(glow),white*.82);
+    float spark=pow(saturate(dot(r,sun())),70.)*(.6+2.2*amount)+pow(saturate(dot(r,sun())),9.)*.10*amount;
+    l+=lit*float3(1.25,1.10,.84)*spark*(.4+.6*loose);
+    float cover=smoothstep(.00003,.00055,t);
+    return float4(mix(back.rgb,l,cover),back.a);
 }
 
 // Small circle of confusion in the distance and a little halation from sunlit surfaces.
