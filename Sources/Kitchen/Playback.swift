@@ -1,4 +1,3 @@
-import AVFoundation
 import MetalKit
 import SwiftUI
 
@@ -43,7 +42,7 @@ struct Timeline {
 
 @MainActor
 final class Playback: NSObject, ObservableObject, MTKViewDelegate {
-  private var master, room: AVAudioPlayer?
+  private var sounds: Sounds?
   private(set) var renderer: KitchenRenderer?
   private var timeline = Timeline()
   private var focus: Float = 0
@@ -52,8 +51,8 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
   private var replyStart: Double?
   private var active = true
   private var redraw = true
+  private var starting = false
   #if os(iOS)
-    private var starting = false
     private var benchmark = SceneBenchmark(.kitchen)
     private var benchmarkScheduled = false
     private weak var benchmarkView: MTKView?
@@ -69,14 +68,14 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     super.init()
     do {
       renderer = try KitchenRenderer()
-      master = try AVAudioPlayer(contentsOf: Resources.url("Kitchen.m4a"))
-      room = try AVAudioPlayer(contentsOf: Resources.url("Room.m4a"))
-      room?.numberOfLoops = -1
+      sounds = try Sounds(
+        ["Kitchen": Resources.url("Kitchen.m4a"), "Room": Resources.url("Room.m4a")],
+        looping: ["Room"],
+        logging: ProcessInfo.processInfo.arguments.contains {
+          $0.hasPrefix("--kitchen-benchmark-")
+        })
       #if DEBUG
-      if ProcessInfo.processInfo.arguments.contains("--silent-test") {
-        master?.volume = 0
-        room?.volume = 0
-      }
+      if ProcessInfo.processInfo.arguments.contains("--silent-test") { sounds?.volume(0) }
       #endif
     } catch { self.error = error.localizedDescription }
   }
@@ -87,47 +86,33 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     startAudio()
   }
 
+  /// The scene waits for the speech, so that her lips never run ahead of it.
   private func startAudio() {
-    #if os(iOS)
-      guard !starting else { return }
-      starting = true
-      Task {
-        defer { starting = false }
-        do {
-          try await Task.detached(priority: .userInitiated) {
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playback || session.mode != .moviePlayback {
-              try session.setCategory(.playback, mode: .moviePlayback)
-            }
-            try session.setActive(true)
-          }.value
-          guard active else {
-            timeline.pause()
-            phase = timeline.phase
-            return
-          }
-          playMaster()
-        } catch { self.error = error.localizedDescription }
-      }
-    #else
-      playMaster()
-    #endif
+    guard !starting, let sounds else { return }
+    starting = true
+    sounds.start("Kitchen", from: timeline.time) { [weak self] outcome in
+      Task { @MainActor [weak self] in self?.started(outcome) }
+    }
+    sounds.pause("Room")
   }
 
-  private func playMaster() {
-    guard let master else { return }
-    do {
-      room?.stop()
-      master.currentTime = timeline.time
-      guard master.play() else { throw KitchenRenderer.Failure("Unable to start sound.") }
-      phase = timeline.phase
+  private func started(_ outcome: Sounds.Outcome) {
+    starting = false
+    if outcome == .started && active {
       redraw = true
-    } catch { self.error = error.localizedDescription }
+    } else {
+      sounds?.pauseAll()
+      timeline.pause()
+      if outcome == .failed && active {
+        error = KitchenRenderer.Failure("Unable to start sound.").localizedDescription
+      }
+    }
+    phase = timeline.phase
   }
 
   func pause() {
     guard phase == .playing else { return }
-    master?.pause()
+    sounds?.pause("Kitchen")
     timeline.pause()
     phase = timeline.phase
   }
@@ -143,12 +128,12 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     active = on
     if !on {
       pause()
-      room?.pause()
+      sounds?.pauseAll()
       #if os(iOS)
         if benchmarkScheduled { finishBenchmark("interrupted") }
       #endif
-    } else if phase == .choice {
-      room?.play()
+    } else if timeline.phase == .choice {
+      sounds?.resume("Room")
     }
     redraw = true
   }
@@ -165,11 +150,10 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
         guard let self, self.active, let view, let renderer = self.renderer,
               let benchmark = self.benchmark else { return }
         benchmark.configure(view)
-        self.master?.volume = 0
-        self.room?.volume = 0
+        self.sounds?.volume(0)
         do {
           try benchmark.save(
-            "running", gpu: renderer.device.name, samples: renderer.sampleCount)
+            "running", gpu: renderer.device.name, samples: renderer.sampleCount, sounds: [])
           self.play()
         } catch {
           self.error = error.localizedDescription
@@ -182,13 +166,13 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
       guard let benchmark, let renderer else { return }
       self.benchmark = nil
       benchmark.restore(benchmarkView)
-      master?.volume = 1
-      room?.volume = 1
+      sounds?.volume(1)
       Task {
         // Include presentations that trail the last audio tick.
         try? await Task.sleep(for: .milliseconds(700))
         do { try benchmark.save(
-            status, gpu: renderer.device.name, samples: renderer.sampleCount) }
+            status, gpu: renderer.device.name, samples: renderer.sampleCount,
+            sounds: sounds?.starts ?? []) }
         catch { self.error = error.localizedDescription }
       }
     }
@@ -196,7 +180,7 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
 
   func draw(in view: MTKView) {
     let drawStart = CACurrentMediaTime()
-    guard active, error == nil, let master, let renderer, let score,
+    guard active, error == nil, let sounds, let renderer, let score,
       redraw || phase == .playing || phase == .choice,
       let drawable = view.currentDrawable
     else { return }
@@ -208,15 +192,15 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
     let dt = min(0.1, now - lastFrame)
     lastFrame = now
     if phase == .playing {
-      // AVAudioPlayer rewinds at EOF. Never integrate wall-clock time for speech.
-      let ended = !master.isPlaying && timeline.time > score.duration - 0.5
-      timeline.tick(ended ? score.duration : master.currentTime, score: score)
+      // The speech sets the time. It is idle after the last word, or when a call comes in.
+      let speech = sounds.clock("Kitchen", at: now)
+      let ended = speech.state == .idle && timeline.time > score.duration - 0.5
+      timeline.tick(ended ? score.duration : speech.time, score: score)
       if timeline.phase == .choice {
-        master.pause()
-        room?.currentTime = 0
-        room?.play()
+        sounds.pause("Kitchen")
+        sounds.start("Room")
         wait = 0
-      } else if timeline.phase == .playing && !master.isPlaying {
+      } else if timeline.phase == .playing && speech.state == .idle {
         timeline.pause()
       }
       if phase != timeline.phase { phase = timeline.phase }
@@ -261,8 +245,7 @@ final class Playback: NSObject, ObservableObject, MTKViewDelegate {
         }
       #endif
     } catch {
-      master.stop()
-      room?.stop()
+      sounds.pauseAll()
       self.error = error.localizedDescription
       #if os(iOS)
         finishBenchmark("failed")

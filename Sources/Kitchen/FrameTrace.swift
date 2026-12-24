@@ -60,6 +60,7 @@ final class SceneBenchmark {
     let targetFPS, scalePercent, msaa, maxFPS: Int
     let lowPowerAtStart, lowPowerAtEnd: Bool
     let frames: [FrameTrace.Sample]
+    let sounds: [Sounds.Start]
   }
 
   let trace = FrameTrace()
@@ -95,14 +96,14 @@ final class SceneBenchmark {
     }
   }
 
-  func save(_ status: String, gpu: String, samples: Int) throws {
+  func save(_ status: String, gpu: String, samples: Int, sounds: [Sounds.Start]) throws {
     let report = Report(
       place: scene.rawValue, run: run, status: status, gpu: gpu,
       os: UIDevice.current.systemVersion,
       build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
       targetFPS: fps, scalePercent: scale, msaa: samples, maxFPS: maxFPS,
       lowPowerAtStart: initialPower, lowPowerAtEnd: ProcessInfo.processInfo.isLowPowerModeEnabled,
-      frames: trace.samples)
+      frames: trace.samples, sounds: sounds)
     let url = URL.documentsDirectory.appending(
       path: "\(scene.rawValue.capitalized)-\(run).json")
     try JSONEncoder().encode(report).write(to: url, options: .atomic)

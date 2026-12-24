@@ -1,4 +1,3 @@
-import AVFoundation
 import MetalKit
 import SwiftUI
 
@@ -226,12 +225,15 @@ struct PierSequence {
   @Published var error: String?
   @Published var captioned = true
   private(set) var renderer: PierRenderer?
-  private var tracks = [String: AVAudioPlayer]()
+  private var sounds: Sounds?
   private var active = true
   private var last = CACurrentMediaTime()
   private var lastShot: PierShot?
   private let store: UserDefaults
   private let silent: Bool
+  /// A frame reaches the screen 34 to 68 ms after it was drawn. Her movement runs this far
+  /// ahead of the sound, so that the two meet there.
+  private static let lead = 0.05
   #if os(iOS)
     private var benchmark = SceneBenchmark(.pier)
     private var benchmarkStart: Double?
@@ -251,20 +253,15 @@ struct PierSequence {
     super.init()
     do {
       renderer = try PierRenderer()
-      for name in ["Goggles", "Walk", "Take", "Approval", "Ambience"] {
-        let p = try AVAudioPlayer(contentsOf: Resources.url("Pier/\(name).m4a"))
-        if silent { p.volume = 0 }
-        p.prepareToPlay()
-        tracks[name] = p
-      }
-      tracks["Ambience"]?.numberOfLoops = -1
+      let names = ["Goggles", "Walk", "Take", "Approval", "Ambience"]
+      let sounds = try Sounds(
+        Dictionary(
+          uniqueKeysWithValues: names.map { ($0, try Resources.url("Pier/\($0).m4a")) }),
+        looping: ["Ambience"], logging: silent)
+      if silent { sounds.volume(0) }
+      sounds.prepare()
+      self.sounds = sounds
     } catch { self.error = error.localizedDescription }
-  }
-
-  private func sound(_ id: String, from time: Double = 0) {
-    guard let a = tracks[id] else { return }
-    a.currentTime = time
-    a.play()
   }
 
   func perform(_ action: PierAction) {
@@ -276,35 +273,31 @@ struct PierSequence {
     sequence.act(action)
     if sequence.saved != previous.saved { sequence.saved?.save(to: store) }
     if sequence.phase != previous.phase {
-      for (id, mix) in tracks where id != "Ambience" { mix.stop() }
-      switch sequence.phase {
-      case .arrive:
-        #if os(iOS)
-          if !silent {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .moviePlayback)
-            try? session.setActive(true)
-          }
-        #endif
-        sound("Goggles")
-      case .walkOut, .walkAcross: sound("Walk")
-      case .chosen: sound("Approval")
-      default: break
-      }
+      sounds?.pauseAll(except: "Ambience")
+      if let cue { sounds?.start(cue, joining: true) }
     }
     if sequence.playing && !previous.playing {
-      sound("Take", from: sequence.position)
+      sounds?.start("Take", from: sequence.position, joining: true)
     }
-    if previous.playing && !sequence.playing { tracks["Take"]?.pause() }
+    if previous.playing && !sequence.playing { sounds?.pause("Take") }
     if previous.playing != sequence.playing || previous.phase != sequence.phase { ambience() }
   }
 
+  /// The sound that belongs to the start of this phase.
+  private var cue: String? {
+    switch sequence.phase {
+    case .arrive: "Goggles"
+    case .walkOut, .walkAcross: "Walk"
+    case .chosen: "Approval"
+    default: nil
+    }
+  }
+
   private func ambience() {
-    guard let a = tracks["Ambience"] else { return }
     if !active || sequence.phase == .message || sequence.playing {
-      a.pause()
-    } else if !a.isPlaying {
-      a.play()
+      sounds?.pause("Ambience")
+    } else {
+      sounds?.resume("Ambience")
     }
   }
 
@@ -313,17 +306,10 @@ struct PierSequence {
     active = enabled
     if !enabled {
       if sequence.playing { sequence.act(.pause) }
-      for a in tracks.values { a.pause() }
+      sounds?.pauseAll()
     } else {
-      let cue: String?
-      switch sequence.phase {
-      case .chosen: cue = "Approval"
-      case .walkOut, .walkAcross: cue = "Walk"
-      case .arrive: cue = "Goggles"
-      default: cue = nil
-      }
-      if let cue, let a = tracks[cue], sequence.elapsed < a.duration {
-        sound(cue, from: sequence.elapsed)
+      if let cue, let sounds, sequence.elapsed < sounds.duration(cue) {
+        sounds.start(cue, from: sequence.elapsed, joining: true)
       }
       ambience()
     }
@@ -338,7 +324,9 @@ struct PierSequence {
         // Include frames that reach the screen after the last one was drawn.
         try? await Task.sleep(for: .milliseconds(700))
         do {
-          try run.save(status, gpu: renderer.device.name, samples: renderer.sampleCount)
+          try run.save(
+            status, gpu: renderer.device.name, samples: renderer.sampleCount,
+            sounds: sounds?.starts ?? [])
         } catch { self.error = error.localizedDescription }
       }
     }
@@ -375,16 +363,17 @@ struct PierSequence {
       || (sequence.phase == .chosen && sequence.elapsed <= 3.5)
     {
       var cursor: Double?
-      if wasPlaying, let a = tracks["Take"] {
-        if a.isPlaying {
+      if wasPlaying, let take = sounds?.clock("Take", at: now) {
+        switch take.state {
+        case .playing:
           // The audio clock advances in small jumps. Follow it without passing them on to her.
           let expected = sequence.position + dt
-          let drift = a.currentTime - expected
-          cursor = abs(drift) < 0.1 ? expected + drift * 0.12 : a.currentTime
-        } else if sequence.position >= 13.45 {
-          cursor = 14
-        } else if sequence.elapsed > 0.28 {
-          sequence.act(.pause)
+          let heard = take.time + Self.lead
+          let drift = heard - expected
+          cursor = abs(drift) < 0.1 ? expected + drift * 0.12 : heard
+        case .starting: break  // She sets off at once, and the sound joins her.
+        case .idle where sequence.position >= 13.45: cursor = 14
+        case .idle: sequence.act(.pause)
         }
       }
       sequence.advance(by: dt, audio: cursor)

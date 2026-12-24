@@ -73,7 +73,7 @@ The solver’s cells are 3 cm wide, too coarse for spray. `ripples.py` therefore
 
 Her feet reach the water at 10.92 s. The crown peaks near 11.3 s and the jet near 11.5 s, close to the loudest moment of the recorded splash at 11.4 s.
 
-On an iPhone 16 Pro at its full 2622 × 1206 the pier takes about 12 ms of GPU time a frame and holds 30 frames a second. The heaviest splash frame takes 18 ms of the 33 available. See the [frame measurements](../Performance/README.md). If it needs to be cheaper, start with the contact shading and the leaves.
+On an iPhone 16 Pro at its full 2622 × 1206 the pier holds 30 frames a second. At full GPU speed it takes about 12 ms of GPU time a frame, and the heaviest splash frame takes 18 ms of the 33 available. See the [frame measurements](../Performance/README.md). If it needs to be cheaper, start with the contact shading and the leaves.
 
 To inspect the model, add `--zoom` and `--look` to a still:
 

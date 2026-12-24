@@ -77,9 +77,28 @@ def stats(rows, fps):
     return result
 
 
+def delays(report):
+    """How long after its sound each moment of the performance reached the screen, in ms."""
+    name = 'Take' if report.get('place') == 'pier' else 'Kitchen'
+    origins = [s['origin'] for s in report.get('sounds',[]) if s['sound'] == name and 'origin' in s]
+    result = []
+    for f in report['frames']:
+        if not origins or f['scene'] < 0 or f['choice'] or not f.get('presented'):
+            continue
+        heard = min((o+f['scene'] for o in origins), key=lambda t: abs(f['draw']-t))
+        result.append((f['presented']-heard)*1000)
+    return result
+
+
 def describe(report):
     raw = report['frames']
-    print({k:v for k,v in report.items() if k != 'frames'})
+    print({k:v for k,v in report.items() if k not in ('frames','sounds')})
+    for s in report.get('sounds',[]):
+        print(f"sound {s['sound']}: running after {s['seconds']*1000:.0f} ms, "
+              f"{s['behind']*1000:.0f} ms behind the picture as drawn")
+    late = delays(report)
+    if late:
+        print('picture after sound (ms), p5/p50/p95', [round(pct(late,p)) for p in (5,50,95)])
     print('dimensions',Counter((f['width'],f['height'])for f in raw),
           'thermal', Counter(f['thermal'] for f in raw),
           'failed',sum(f['gpuFailed'] for f in raw),

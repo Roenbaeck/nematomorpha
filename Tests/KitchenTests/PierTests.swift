@@ -206,3 +206,38 @@ import simd
     #expect(try Data(contentsOf: Resources.url("Pier/\(name).jpg")).count > 2048)
   }
 }
+
+/// Giving an order takes no time, whatever the player is busy with, and the latest one counts.
+@Test func soundsNeverHoldUpThePicture() async throws {
+  let sounds = try Sounds(["Take": Resources.url("Pier/Take.m4a")])
+  sounds.volume(0)
+  let before = CACurrentMediaTime()
+  let outcome = await withCheckedContinuation { result in
+    sounds.start("Take", from: 3, joining: true) { result.resume(returning: $0) }
+    #expect(sounds.clock("Take").state == .starting)
+    sounds.pause("Take")
+    #expect(sounds.clock("Take").state == .idle)
+    #expect(CACurrentMediaTime() - before < 0.02)
+  }
+  #expect(outcome == .cancelled)
+  #expect(sounds.clock("Take").state == .idle)
+}
+
+/// The clock keeps time with the picture that set off when the order was given.
+@Test(.timeLimit(.minutes(1))) func soundJoinsThePicture() async throws {
+  let sounds = try Sounds(["Take": Resources.url("Pier/Take.m4a")])
+  sounds.volume(0)
+  let asked = CACurrentMediaTime()
+  sounds.start("Take", from: 3, joining: true)
+  try await Task.sleep(for: .milliseconds(500))
+  _ = sounds.clock("Take")
+  try await Task.sleep(for: .milliseconds(200))
+  let now = CACurrentMediaTime()
+  let clock = sounds.clock("Take", at: now)
+  // A Mac with its lid closed has nothing to play through.
+  guard clock.state == .playing, clock.time > 3.3 else { return }
+  #expect(abs(clock.time - (3 + now - asked)) < 0.15)
+  sounds.pause("Take")
+  let held = sounds.clock("Take", at: now + 5)
+  #expect(held.state == .idle && abs(held.time - clock.time) < 0.1)
+}

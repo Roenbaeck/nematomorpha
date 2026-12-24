@@ -37,21 +37,27 @@ Measured on 24 December 2026 at 2622 × 1206 with 4× MSAA. The splash is 10.9�
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Native | 7 | 12.4 ms | 17.3 ms | 17.7 ms | 119 of 929 |
 | Paced | 9 | 12.4 ms | 17.5 ms | 18.4 ms | 3 of 929 |
+| Paced, sounds on their own queue | 14 | 14.0 ms | 32 ms | 41.5 ms | 0 of 933 |
 
 Without pacing the picture alternated between 16.7 and 50 ms while the player walked. The pier therefore always holds a frame for at least 1/30 s, except in the native run.
 
-The three late frames that remain come from the buttons that start a sound: putting the phone away, walking and filming. Starting an `AVAudioPlayer` holds up the main thread for 40 to 140 ms.
+The three late frames in build 9 came from the buttons that start a sound. Starting an `AVAudioPlayer` took 25 to 140 ms on the main thread, which also draws the picture. `Sounds.swift` now owns the players on a queue of its own, and the picture reads a copy of their clock. Five paced runs since then, builds 12 to 14, had no late frame.
+
+The GPU times rose from build 12 on, but the drawing did not change. Now that no frame is late, the phone lowers its GPU speed about a second into the take until each frame just fits. At 60 frames a second the same pictures take 12.6 ms. Judge the cost of a new effect with the `60` run.
+
+A sound joins the picture where the picture has got to. The report lists how long each one took to start. It also shows how long after its sound each moment of the take reached the screen: 1 ms at the median in both runs of build 14. That delay follows the phone's display queue, which held a frame for 34 to 68 ms in different runs, so expect up to about 20 ms either way.
 
 ## The kitchen on iPhone 16 Pro
 
-Since build 11 the kitchen holds its frames the same way. Both runs were made on 24 December 2026 at 2622 × 1206 with 4× MSAA.
+Since build 11 the kitchen holds its frames the same way. The three runs were made on 24 December 2026 at 2622 × 1206 with 4× MSAA.
 
 | Run | Build | GPU P95 | Close-up GPU P95 | Late frames (≥ 50 ms) | Draw to display, median | P95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Native | 8 | 30.5 ms | 30.8 ms | 205 of 1484 | 30.0 ms | 34.2 ms |
 | Paced | 11 | 30.5 ms | 30.9 ms | 2 of 1483 | 34.2 ms | 34.2 ms |
+| Paced, sounds on their own queue | 13 | 30.5 ms | 30.8 ms | 0 of 1484 | 34.2 ms | 34.2 ms |
 
-Pacing costs about 4 ms of delay at the median and nothing at P95. Both remaining late frames, 104 and 67 ms, come one after the other at the dialogue choice, where the room sound starts.
+Pacing costs about 4 ms of delay at the median and nothing at P95. The two late frames in build 11 came at the dialogue choice, where the room sound starts. They are gone now that it starts away from the main thread. The scene waits for the speech to be running, and its picture follows 34 ms after the sound.
 
 ### Earlier runs
 
