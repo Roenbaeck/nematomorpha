@@ -54,12 +54,43 @@ struct PierSequence {
   var playing = false
   var position = 0.0
   var enlarged = false
+  /// Seconds since she began to speak, and since the last walk ended.
+  private var spoken = -1.0
+  private var waited = 0.0
   var frame: Int { PierFilm.frame(at: position) }
   var viewingFilm: Bool { phase == .review || phase == .recording || phase == .chosen }
   var canLook: Bool { [.arrive, .bend, .tip, .match].contains(phase) }
+  /// Her performance flows from one phase into the next, whenever the player acts.
+  private var cues: [PierCue] {
+    // The first step of either turn comes at about 0.8 s.
+    let blend = PierCue.ease(0, 0.7, elapsed)
+    switch phase {
+    case .message, .arrive: return PierCue.arrival(spoken: spoken, now: now)
+    case .walkOut:
+      return PierCue.arrival(spoken: spoken, now: now)
+        + [PierCue(scene: .follow, time: elapsed, share: blend)]
+    case .bend: return PierCue.waiting(after: .follow, for: waited, now: now)
+    case .walkAcross:
+      return PierCue.waiting(after: .follow, for: waited, now: now)
+        + [PierCue(scene: .across, time: elapsed, share: blend)]
+    case .tip, .match, .settle, .ready:
+      return PierCue.waiting(after: .across, for: waited, now: now)
+    case .recording where position < 0.5:
+      return PierCue.waiting(after: .across, for: waited, now: now)
+        + [PierCue(scene: .take, time: cursor, share: PierCue.ease(0, 0.5, position))]
+    case .recording, .review, .chosen: return [PierCue(scene: .take, time: cursor)]
+    }
+  }
+  /// Playback runs between the frames. A held picture is always one of the 420.
+  private var cursor: Double {
+    playing ? min(position, PierFilm.time(Self.last)) : PierFilm.time(frame)
+  }
+  private static let last = PierFilm.count - 1
   var shot: PierShot {
     if viewingFilm {
-      return PierShot(take: PierFilm.time(frame), look: angle, zoom: enlarged ? 1.94 : 1)
+      var shot = PierShot(take: cursor, look: angle, zoom: enlarged ? 1.94 : 1)
+      shot.cues = cues
+      return shot
     }
     var walk = 0.0
     var aim = angle
@@ -77,7 +108,10 @@ struct PierSequence {
       }
     default: break
     }
-    return .init(walk: walk, look: aim, clock: now, speaking: phase == .arrive ? elapsed : -1)
+    var shot = PierShot(
+      walk: walk, look: aim, clock: now, speaking: phase == .arrive ? elapsed : -1)
+    shot.cues = cues
+    return shot
   }
 
   var caption: String? {
@@ -99,13 +133,19 @@ struct PierSequence {
   mutating func enter(_ next: PierPhase) {
     phase = next
     elapsed = 0
+    if next == .arrive { spoken = 0 }
   }
   mutating func advance(by dt: Double, audio: Double? = nil) {
     elapsed += dt
     now += dt
+    waited += dt
+    if spoken >= 0 { spoken += dt }
     switch phase {
-    case .walkOut where elapsed >= Self.walkDuration: enter(.bend)
+    case .walkOut where elapsed >= Self.walkDuration:
+      waited = 0
+      enter(.bend)
     case .walkAcross where elapsed >= Self.walkDuration:
+      waited = 0
       angle = Self.offset
       enter(.tip)
     case .settle where elapsed >= 0.55:
@@ -290,7 +330,10 @@ struct PierSequence {
       var cursor: Double?
       if wasPlaying, let a = tracks["Take"] {
         if a.isPlaying {
-          cursor = a.currentTime
+          // The audio clock advances in small jumps. Follow it without passing them on to her.
+          let expected = sequence.position + dt
+          let drift = a.currentTime - expected
+          cursor = abs(drift) < 0.1 ? expected + drift * 0.12 : a.currentTime
         } else if sequence.position >= 13.45 {
           cursor = 14
         } else if sequence.elapsed > 0.28 {

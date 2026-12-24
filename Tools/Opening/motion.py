@@ -1,29 +1,46 @@
-"""Animate Elin on the original fourteen-second sound clock.
+"""Give Elin her performance on the original fourteen-second sound clock.
 
-Reads the joint positions swimmer.py leaves in work/opening/Rig.json and writes 421
-joint palettes. Runs in Blender's Python in about a second, so timing and poses can be
-adjusted without rebuilding the mesh.
+Recorded human movement supplies the posture, weight and timing. mocap.py reads it and
+fits it to the joints swimmer.py leaves in work/opening/Rig.json. This script edits the
+recordings together, then settles them on the pier: feet stay where they are planted,
+hands reach the goggles, the head finds the player, and gravity shapes the jump.
 
-Feet are planted in world space and roll from heel to toe. Hands are given a wrist
-position, a finger direction and a palm direction in the frame of her chest.
+Writes Motion.bin, one palette of 28 matrices for each thirtieth of a second, and
+Motion.json, which names the stretches. The last matrix carries the swing of her hair.
 """
 from pathlib import Path
-import json, math
+import json, math, sys
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from math import sin, cos, pi
 import numpy as np
+from mocap import Track, even, turned, runs, unit as units
 root=Path(__file__).resolve().parents[2]
-out=root/'Sources/Kitchen/Stage/Pier/Motion.bin'
+folder=root/'Sources/Kitchen/Stage/Pier'
 rig=json.loads((root/'work/opening/Rig.json').read_text())
 J={k:np.array(v,float) for k,v in rig['joints'].items()}
 BONES=rig['bones']
 DECK=.441
+RATE=30
+# Where she waits, and her heading there. Heading 0 faces -y, and the camera is at 1.96.
+HOME=np.array([.14,9.65]);TAKE=1.96
+LEG=np.linalg.norm(J['calf_l']-J['thigh_l'])+np.linalg.norm(J['foot_l']-J['calf_l'])
 
 def unit(v):return np.asarray(v,float)/max(1e-9,np.linalg.norm(v))
 def ease(a,b,x):
-    t=min(1.,max(0.,(x-a)/(b-a)))
+    t=np.clip((np.asarray(x,float)-a)/(b-a),0,1)
     return t*t*(3-2*t)
 def gate(a,b,c,d,x):return ease(a,b,x)*(1-ease(c,d,x))
 def mix(a,b,x):return np.asarray(a,float)*(1-x)+np.asarray(b,float)*x
+def curve(t,*keys):
+    """Smooth keyed value: pairs of time and value."""
+    out=np.full(np.shape(t),keys[0][1],float)
+    for (a,x),(b,y) in zip(keys,keys[1:]):out=np.where(t>a,x+(y-x)*ease(a,b,t),out)
+    return out
+def smooth(x,sigma,wrap=False):
+    n=int(4*sigma)+1;k=np.exp(-.5*(np.arange(-n,n+1)/sigma)**2);k/=k.sum()
+    x=np.asarray(x,float);p=np.pad(x,[(n,n)]+[(0,0)]*(x.ndim-1),mode='wrap' if wrap else 'edge')
+    return np.apply_along_axis(lambda v:np.convolve(v,k,'valid'),0,p)
 def yaw(a):return np.array([[cos(a),-sin(a),0],[sin(a),cos(a),0],[0,0,1.]])
 def pitch(a):return np.array([[1.,0,0],[0,cos(a),-sin(a)],[0,sin(a),cos(a)]])
 def roll(a):return np.array([[cos(a),0,sin(a)],[0,1.,0],[-sin(a),0,cos(a)]])
@@ -54,7 +71,11 @@ class Bone:
     def matrix(self):
         m=np.eye(4);m[:3,:3]=self.r;m[:3,3]=self.t
         return m
-def limb(a,b,c,origin,end,pole,relaxed,socket):
+def winding(r,axis):
+    """Angle of a rotation about an axis, from -pi to pi."""
+    q=np.array([r[2,1]-r[1,2],r[0,2]-r[2,0],r[1,0]-r[0,1]])
+    return 2*math.atan2(np.dot(q,axis),1+np.trace(r)+1e-6)
+def limb(a,b,c,origin,end,pole,relaxed,socket,through=None):
     """Two-bone reach. Both segments share the plane of the bend, so elbows and knees
     fold on their own axis. `relaxed` hands some of the upper roll back to the socket,
     measured in the socket's own frame so her heading never winds up a shoulder."""
@@ -72,189 +93,429 @@ def limb(a,b,c,origin,end,pole,relaxed,socket):
     rest=np.cross(along,unit(b-a-np.dot(b-a,along)*along))
     upper=basis(joint-origin,hinge)@basis(b-a,rest).T
     lower=basis(tip-joint,hinge)@basis(c-b,rest).T
-    upper=halfway(socket@swing(b-a,socket.T@(joint-origin)),upper,1-relaxed)
+    # Raising an arm sideways first keeps its natural roll small everywhere it can reach.
+    way=socket.T@(joint-origin)
+    free=socket@(swing(b-a,way) if through is None else swing(through,way)@swing(b-a,through))
+    axis=unit(joint-origin)
+    upper=about(axis,(1-relaxed)*winding(upper@free.T,axis))@free
     return Bone(a,origin,upper),Bone(b,joint,lower),tip
-def track(t,points):
-    for (a,x),(b,y) in zip(points,points[1:]):
-        if t<=b:return mix(x,y,ease(a,b,t))
-    return np.array(points[-1][1],float)
 
-# Each foot: time it leaves, time it lands and the new plant. The first is where she waits.
-PLANTS={-1:([.159,9.577],[(6.91,7.43,[-.192,9.015]),(7.93,8.43,[-.417,8.26]),(8.82,9.24,[-.04,8.66]),(9.5,9.91,[.672,9.169])]),
-         1:([.161,9.783],[(7.41,7.96,[-.512,8.841]),(8.41,8.81,[-.644,8.435]),(9.1,9.59,[.264,9.27]),(9.76,10.13,[.742,9.588])])}
-def foot(t,s):
-    """Ground position, lift above the boards, and the roll of the foot (toe down is positive)."""
-    here,steps=PLANTS[s]
-    here=np.array(here,float)
-    tilt=0.;lift=0.
-    for off,on,there in steps:
-        there=np.array(there,float)
-        run=off>8.8
-        push,brake=(.80,.02) if run else (.44,.22)
-        if t<off:
-            tilt+=push*ease(off-.17,off,t)
-            break
-        if t<on:
-            q=(t-off)/(on-off)
-            lift=sin(pi*q)**1.2*(.235 if run else .062)
-            tilt=push*(1-ease(0,.62,q))-brake*ease(.55,1,q)+(.42*sin(pi*q)if run else 0)
-            here=mix(here,there,ease(0,1,q))
-            break
-        tilt=-brake*(1-ease(on,on+.13,t))
-        here=there
-    return here,lift,tilt
+SIDE={-1:'_r',1:'_l'}
+def stance(at,face,s):
+    """Her waiting footprints, as the ground under the ankle and the turn of the foot."""
+    place=np.array([.112*s,.020 if s>0 else -.022])
+    return np.asarray(at)+yaw(face)[:2,:2]@place,face+(.24 if s>0 else -.13)
 
-def wave(t,f,phase=0):return sin(t*f+phase)+.42*sin(t*f*1.63+1.3+phase)
-def pose(t):
-    swim=ease(11.25,12.6,t)
-    air=gate(10.14,10.44,10.74,11.15,t)
-    run=gate(8.66,9.12,10.0,10.2,t)
-    walk=gate(6.73,7.2,8.4,8.85,t)
-    fiddle=gate(.17,.9,2.95,3.6,t)
-    squat=gate(9.86,10.07,10.1,10.23,t)
-    idle=1-max(ease(6.5,7.2,t),swim)
-    explain=gate(3.45,4.05,4.85,5.5,t)
-    laugh=gate(12.7,13.0,14.4,15.,t)
-    settle=wave(t,1.05)
+def feet(track,pins,still,wrap):
+    """Lock each supporting foot to one place and spread the correction over the swing."""
+    n=len(track.root);result={}
+    for s in(-1,1):
+        rest=J['toes'+SIDE[s]]-J['foot'+SIDE[s]];ankle=J['foot'+SIDE[s]]
+        hold=track.hold[s].copy()|still
+        for a,b in runs(~hold):
+            if b-a<=2 and a>0 and b<n:hold[a:b]=True
+        for a,b in runs(hold):
+            if b-a<=1:hold[a:b]=False
+        raw=track.foot[s]+[0,0,DECK+ankle[2]];sole=track.sole[s]
+        front=-sole[:,:,1];tilt=-np.arcsin(np.clip(front[:,2],-1,1));turn=np.arctan2(front[:,0],-front[:,1])
+        spot=raw.copy();rot=sole.copy();plants=[]
+        for a,b in runs(hold):
+            flat=np.exp(-(tilt[a:b]/.16)**2)+1e-3
+            way=np.angle((np.exp(1j*turn[a:b])*flat).sum())
+            ball=raw[a:b]+np.einsum('fab,b->fa',sole[a:b],rest)
+            here=(ball[:,:2]*flat[:,None]).sum(0)/flat.sum()-(yaw(way)@(rest*[1,1,0]))[:2]
+            for f,p,h in pins.get(s,[]):
+                if a<=f<b:here,way=np.asarray(p,float),h
+            plants.append((a,b,here,way))
+            for i in range(a,b):
+                # A long stance keeps the sole down except as she arrives and leaves.
+                far=min(i-a if a>0 else 99,b-1-i if b<n else 99)
+                e=tilt[i];e=math.copysign(max(0,abs(e)-.06),e)*(1-ease(5,10,far))
+                e=max(-.42,min(1.05,e))
+                pivot=ankle*[1,1,0]+rest*[1,1,0] if e>0 else ankle*[1,1,0]+[0,.035,0]
+                level=yaw(way);rot[i]=level@pitch(e)
+                spot[i]=np.r_[here,DECK]+level@(pivot-ankle*[1,1,0])+rot[i]@(ankle-pivot)
+        # Between plants the recorded swing survives, eased from one footprint to the next.
+        for a,b in runs(~hold):
+            before=a-1 if a>0 else None;after=b if b<n else None
+            if before is None and after is None:continue
+            ends=[(spot[q]-raw[q],rot[q]@sole[q].T) if q is not None else None for q in(before,after)]
+            first,last=ends[0] or ends[1],ends[1] or ends[0]
+            for i in range(a,b):
+                k=ease(0,1,(i-a+1)/(b-a+1))
+                spot[i]=raw[i]+mix(first[0],last[0],k);rot[i]=halfway(first[1],last[1],k)@sole[i]
+                # Bare toes clear the boards.
+                for p in(rest,np.array([0,.03,-ankle[2]]),rest+[0,-.05,0]):
+                    low=DECK+.004-(spot[i]+rot[i]@p)[2]
+                    if low>0 and spot[i][2]>DECK*.5 and not track.airborne[i]:spot[i][2]+=low
+        result[s]=(spot,rot,hold,plants)
+    return result
 
-    # Travel. The path, launch point and flight are the ones the camera was framed for.
-    face=1.96+.03*wave(t,1.1)*idle+.423*gate(6.08,7.25,9.87,10.28,t)+.303*swim
-    xy=track(t,[(6.85,[.14,9.65]),(7.47,[-.112,9.4]),(8.08,[-.33,9.0]),(8.73,[-.555,8.37]),(9.0,[-.424,8.58])])
-    if t>9:xy=mix(xy,[.88,9.5],min(1,(t-9)/1.22))
-    dt=max(0,t-10.22)
-    if dt>0:xy=np.array([.88,9.5])+np.array([1.37,-.128])*min(dt,1.05)+np.array([.095,.22])*swim
-    z=DECK-.017-.021*walk-.050*run+.026*run*cos((t-9.16)*18.3)-.150*squat+dt*2.94-4.9*dt*dt
-    if dt>1.01:z=-1.62-.135*gate(11.23,11.7,12.3,12.84,t)+.352*ease(12.81,13.38,t)+.028*swim*sin((t-13.17)*5.2)
-    heading=yaw(face)
+def settle(track,pins={},still=False,look=None,goals=(),curl=None,flight=None,wrap=False,free=1.,clear=None):
+    """Turn an edited performance into bone transforms."""
+    n=len(track.root)
+    if not hasattr(track,'float'):track.float=np.zeros(n)
+    track.airborne=track.float>0
+    ground=feet(track,pins,still,wrap)
+    # The pelvis rides on the legs that carry her, bent as much as the performer bent them.
+    total=np.full(n,.02);height=total*(DECK+J['pelvis'][2]-.012+track.bob);top=np.full(n,9.)
+    for s in(-1,1):
+        spot,_,hold,_=ground[s]
+        w=smooth(hold.astype(float),1.3,wrap)*np.where(hold,1,.35)
+        hip=np.einsum('fab,b->fa',track.rot['pelvis'],J['thigh'+SIDE[s]]-J['pelvis'])
+        flat=np.linalg.norm(spot[:,:2]-track.root[:,:2]-hip[:,:2],axis=1)
+        z=lambda r:spot[:,2]-hip[:,2]+np.sqrt(np.maximum((r*LEG)**2-flat**2,.02))
+        height+=w*z(np.clip(track.reach[s],.5,.996));total+=w
+        top=np.minimum(top,np.where(w>.3,z(.998),9.))
+    height=smooth(np.minimum(height/total,top),1.2,wrap)
+    base=np.c_[track.root[:,:2],height]
+    if flight is not None:base=flight(base)
+    chest=track.rot['chest'];out=[];record={}
+    press={s:smooth(ground[s][2]*(1-track.float),.8,wrap) for s in(-1,1)}
+    head=track.rot['head'];neck=track.rot['neck']
+    if look is not None:
+        aim_yaw,aim_pitch,weight=look
+        near=np.einsum('fba,fbc->fac',chest,head)
+        stray=np.einsum('fab,fbc->fac',near,np.transpose(even(smooth(near.reshape(n,9),24,wrap).reshape(n,3,3)),(0,2,1)))
+        for i in range(n):
+            free_yaw=math.atan2(chest[i,1,0],chest[i,0,0])
+            turn=(aim_yaw[i]-free_yaw+pi)%(2*pi)-pi
+            turn=1.15*math.tanh(turn/1.15)
+            seen=yaw(free_yaw+turn)@pitch(aim_pitch[i])@halfway(np.eye(3),stray[i],.8)
+            head[i]=halfway(head[i],seen,weight[i])
+            neck[i]=halfway(chest[i],head[i],.46)
+    for i in range(n):
+        bones={}
+        pelvis=Bone(J['pelvis'],base[i],track.rot['pelvis'][i])
+        spine=Bone(J['spine'],pelvis(J['spine']),track.rot['spine'][i])
+        ribs=Bone(J['chest'],spine(J['chest']),chest[i])
+        nape=Bone(J['neck'],ribs(J['neck']),neck[i])
+        skull=Bone(J['head'],nape(J['head']),head[i])
+        bones.update(pelvis=pelvis,spine=spine,chest=ribs,neck=nape,head=skull)
+        for s in(-1,1):
+            side=SIDE[s];N=lambda name:J[name+side];out_=np.array([s,1.,1.])
+            u,v,pole=track.arm[s][i]
+            # Shoulder blades rise and slide forward with the arm.
+            lift=.34*float(ease(-.75,1.25,math.asin(max(-1,min(1,u[2])))));slide=.20*max(0.,-u[1])
+            collar=Bone(N('clavicle'),ribs(N('clavicle')),chest[i]@roll(-s*lift)@yaw(-s*slide))
+            shoulder=collar(N('upper'))
+            l1,l2=np.linalg.norm(N('fore')-N('upper')),np.linalg.norm(N('hand')-N('fore'))
+            line=unit(u*l1+v*l2)
+            # Two blended arms agree on where the elbow is, but not always on where it points.
+            pole=(u-np.dot(u,line)*line)+.12*(pole-np.dot(pole,line)*line)
+            wrist=shoulder+chest[i]@(u*l1+v*l2);pole=chest[i]@unit(pole);hand=chest[i]@track.hand[s][i]
+            fold=curl[s][i] if curl else .3
+            for g in goals:
+                if g['side']!=s:continue
+                w=float(g['weight'][i])
+                if w<1e-4:continue
+                frame={'head':skull,'chest':ribs,'pelvis':pelvis}[g['frame']]
+                offset=np.array([g['drift'][i],0,.4*g['drift'][i]]) if 'drift' in g else 0
+                if 'track' in g:
+                    where,pose=g['track'][(s,i)];g=dict(g,wrist=where,**pose)
+                wrist=mix(wrist,frame((np.asarray(g['wrist'])+offset)*out_),w)
+                hand=halfway(hand,frame.r@basis(np.asarray(g['finger'])*out_,np.asarray(g['palm'])*out_)@basis(J['ahead'+side],J['palm'+side]).T,w)
+                pole=mix(pole,frame.r@(unit(g['elbow'])*out_),w*g.get('steer',.8))
+                # On the way the elbow swings outwards, so it never crosses the arm's own line.
+                pole=pole+chest[i]@(np.array([1.3,.3,0])*out_)*4*w*(1-w)*.45
+                fold=fold+(g['curl']-fold)*w
+            # Keep hanging arms outside the hips and ribs.
+            local=pelvis.r.T@(wrist-pelvis.t);wide=np.array([.232,.150])
+            deep=np.hypot(*((local[:2]-[0,.0])/wide));band=float(gate(.45,.62,1.02,1.22,local[2]))
+            if deep<1 and local[0]*s>0:local[0]+=s*band*(wide[0]*math.sqrt(max(0,1-(local[1]/wide[1])**2))-abs(local[0]))*free
+            if clear is not None:
+                # Arms swing beside her, not across her.
+                least=clear[i];x=local[0]*s
+                if least>0:local[0]=s*(x+band*(.5*(least+x+math.sqrt((least-x)**2+.004))-x))
+            wrist=pelvis.r@local+pelvis.t
+            upper,fore,tip=limb(N('upper'),N('fore'),N('hand'),shoulder,wrist,pole,.45,collar.r,np.array([s,0,-.25]))
+            axis=unit(fore.r@(N('hand')-N('fore')));ahead=unit(J['ahead'+side])
+            flex=math.acos(min(1.,max(-1.,np.dot(axis,hand@ahead))))
+            if flex>1.0:hand=swing(hand@ahead,mix(axis,hand@ahead,1.0/flex))@hand
+            relative=hand@fore.r.T
+            spin=winding(relative,axis)
+            # A forearm can only turn so far. Beyond that the whole hand gives way.
+            held=1.35*math.tanh(spin/1.35)*(1-float(ease(1.9,2.9,abs(spin))))
+            hand=about(axis,held-spin)@hand;spin=held
+            palm=Bone(N('hand'),tip,hand)
+            twist=Bone(N('fore'),fore(N('fore')),about(axis,spin*.62)@fore.r)
+            across=J['across'+side]
+            fingers=Bone(N('fingers'),palm(N('fingers')),hand@about(across,fold*.9))
+            tips=Bone(N('tips'),fingers(N('tips')),fingers.r@about(across,fold*1.25))
+            spot,rot,_,_=ground[s];end=spot[i];sole=rot[i]
+            if track.float[i]>0:end=mix(end,np.r_[track.foot[s][i][:2],base[i,2]+track.fall[s][i]],track.float[i])
+            knee=pelvis.r@units(track.knee[s][i])
+            hip=pelvis(N('thigh'))
+            thigh,calf,heel=limb(N('thigh'),N('calf'),N('foot'),hip,end,knee,.35,pelvis.r)
+            loose=calf.r@pitch(.30);odd=math.acos(max(-1,min(1,(np.trace(sole@loose.T)-1)/2)))
+            if odd>.85:sole=halfway(sole,halfway(loose,sole,.85/odd),1-press[s][i])
+            foot=Bone(N('foot'),heel,sole)
+            point=-math.asin(max(-1,min(1,sole[2,1]*-1)))
+            # Toes stay on the boards while the heel comes up.
+            bend=max(0,min(1.1,point))*press[s][i]
+            toes=Bone(N('toes'),foot(N('toes')),sole@pitch(-bend-.08*(1-press[s][i])))
+            for name,b in dict(clavicle=collar,upper=upper,fore=fore,twist=twist,hand=palm,fingers=fingers,tips=tips,
+                               thigh=thigh,calf=calf,foot=foot,toes=toes).items():bones[name+side]=b
+        out.append(np.array([bones[b].matrix() for b in BONES]))
+    m=np.array(out);record['plants']={s:ground[s][3] for s in(-1,1)};record['hold']={s:ground[s][2] for s in(-1,1)}
+    # The recordings have a little marker noise left. Take it off without rounding the accents.
+    return tidy(m,wrap),record
+def tidy(m,wrap):
+    r=even(smooth(m[:,:,:3,:3].reshape(len(m),-1),.62,wrap).reshape(len(m),27,3,3))
+    rest=np.array([J[b] for b in BONES])
+    p=np.einsum('fjab,jb->fja',m[:,:,:3,:3],rest)+m[:,:,:3,3]
+    p=smooth(p.reshape(len(m),-1),.62,wrap).reshape(len(m),27,3)
+    m=m.copy();m[:,:,:3,:3]=r;m[:,:,:3,3]=p-np.einsum('fjab,jb->fja',r,rest)
+    return m
+def hair(m,wrap=False):
+    """A sprung ponytail: how far its loose end trails the head, in metres."""
+    k=BONES.index('head');tail=np.array([0,.12,1.36])
+    p=m[:,k,:3,:3]@tail+m[:,k,:3,3]
+    if wrap:p=np.concatenate([p,p,p])
+    x=p[0].copy();v=np.zeros(3);swung=[];step=1/RATE/8
+    for a,b in zip(p,np.r_[p[1:],p[-1:]]):
+        swung.append(x-a)
+        for j in range(8):
+            goal=a+(b-a)*j/8
+            v+=(150*(goal-x)-9*v+7.*(b-a)*RATE*0)*step;x=x+v*step
+    d=np.array(swung);size=np.linalg.norm(d,axis=1,keepdims=True)
+    d*=.17*np.tanh(size/.17)/np.maximum(size,1e-6)
+    return d[len(m):2*len(m)] if wrap else d
 
-    # Weight rests on her right leg while she waits. The hips lead and the ribs answer.
-    sway=.006*settle*idle
-    stride=walk*sin(6.4*(t-7.3))+run*cos(9.5*(t-9.34))
-    base=np.r_[xy,z]
-    lean=.012+.05*walk+.27*run+.40*squat+.13*swim-.10*air
-    hips=heading@yaw(.13*idle+.10*stride)@roll(.052*idle+.02*stride)@pitch(.4*lean-.02)
-    pelvis=Bone(J['pelvis'],base+heading@(J['pelvis']+[-.026*idle+sway,.0,0]),hips)
-    breath=sin(t*2.3)
-    ribs=heading@yaw(.03*idle-.17*stride)@roll(-.045*idle-.01*stride-.05*explain)@pitch(lean+.012*breath+.035*fiddle)
-    spine=Bone(J['spine'],pelvis(J['spine']),halfway(hips,ribs,.5))
-    chest=Bone(J['chest'],spine(J['chest']),ribs)
-    look=heading@yaw(.03*wave(t,.83,2.)*idle-.17*walk-.115*run-.10*fiddle-.30*explain*gate(4.05,4.3,4.6,4.95,t))
-    look=look@roll(.055*idle+.05*sin(t*1.7)*idle+.05*laugh*sin(t*3.1))
-    look=look@pitch(.012+.16*fiddle+.02*sin(t*3.7)*idle-.06*air-.40*swim-.09*laugh*sin((t-12.9)*3.3)+.06*run)
-    neck=Bone(J['neck'],chest(J['neck']),halfway(ribs,look,.42))
-    head=Bone(J['head'],neck(J['head']),look)
+# Hand poses that need to land exactly: where the wrist goes, where fingers and palm point.
+TEMPLE=dict(frame='head',wrist=[.158,-.098,1.418],finger=[-.52,.34,.78],palm=[-.80,-.26,-.44],elbow=[.72,-.10,-1.],curl=.62)
+RIM=dict(frame='head',wrist=[.150,-.168,1.372],finger=[-.46,.20,.86],palm=[-.84,.22,-.50],elbow=[.62,-.05,-1.],curl=.50)
+HIP=dict(frame='pelvis',wrist=[.212,.022,.962],finger=[-.42,-.82,-.42],palm=[-.88,.34,-.22],elbow=[1.,.55,-.05],curl=.30,steer=1.)
+def clip(name,times,**k):return Track(name,times,J,**k)
+def seconds(a,b):return np.arange(round((b-a)*RATE)+1)/RATE+a
+def towards(p,q=HOME):
+    """Heading from q to p."""
+    d=np.asarray(p,float)-q
+    return math.atan2(d[0],-d[1])
+def along(points,f):
+    """A smooth path through a few points, by fraction of its length."""
+    a,b,c=[np.array(p,float) for p in points];k=np.linspace(0,1,200)[:,None]
+    q=(1-k)**2*a+2*k*(1-k)*b+k*k*c
+    s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0),axis=1))];s/=s[-1]
+    f=np.clip(f,0,1);k=np.interp(f,s,k[:,0])[:,None]
+    way=2*(1-k)*(b-a)+2*k*(c-b)
+    return (1-k)**2*a+2*k*(1-k)*b+k*k*c,np.arctan2(way[:,0],-way[:,1])
 
-    bones={'pelvis':pelvis,'spine':spine,'chest':chest,'neck':neck,'head':head}
-    for s in (-1,1):
-        side='_l' if s>0 else '_r'
-        N=lambda name:J[name+side]
-        out_=np.array([s,1.,1.])
-        # Arms hang with loose elbows and thumbs forward.
-        arc=-s*stride
-        wrist=np.array([.252,-.040-.13*walk*arc+.004*breath,.853+.018*abs(arc)*walk])
-        aim=lambda point,palm:basis(np.asarray(point)*out_,np.asarray(palm)*out_)
-        grip=aim([.03,-.20-.25*walk*arc,-1.],[-1.,.18,-.05])
-        elbow=np.array([.42,1.,-.1])
-        curl,reach,firm=.10,0.,1.
-        def blend(k,w,p,q,e,c,r=0.):
-            nonlocal wrist,grip,elbow,curl,reach,firm
-            firm=min(firm,1-3.6*k*(1-k))
-            wrist=mix(wrist,w,k);grip=halfway(grip,aim(p,q),k)
-            # Swing the elbow outwards on the way, so it never passes through the arm's own line.
-            elbow=mix(elbow,e,k)+4*k*(1-k)*np.array([1.5,.35,0])
-            curl=curl+(c-curl)*k;reach=reach+(r-reach)*k
-        if s>0:
-            # Her left hand rests on her hip, except when it helps with the strap.
-            rest=(1-gate(.35,1.0,2.9,3.7,t))*(1-ease(5.9,6.7,t))
-            blend(rest,[.212,.022,.962],[-.42,-.82,-.42],[-.88,.34,-.22],[1.,.55,-.05],.30)
-            blend(gate(1.62,2.2,2.75,3.4,t),[.262,-.262,1.205+.012*sin(t*9)],[.02,-.22,1.],[-.18,-1.,-.24],[.75,.35,-1.],-.10)
-        else:
-            blend(explain,[.395,-.085,1.075+.02*sin(t*5)],[.86,-.34,.12],[.12,-.52,.85],[.25,.75,-1.],.02)
-        # A pinch at the temple. The strap slips, she works it back.
-        pull=fiddle if s<0 else gate(.55,1.2,1.45,2.05,t)
-        tug=.006*sin(15*t)*gate(.9,1.2,2.6,2.9,t)
-        blend(pull,[.158+tug,-.098,1.418+.5*tug],[-.52,.34,.78],[-.80,-.26,-.44],[.72,-.10,-1.],.62,.10)
-        # Running: bent elbows driving from hip to ribs.
-        ahead=.5+.5*arc
-        blend(run,mix([.225,.115,1.005],[.135,-.262,1.135],ahead),mix([.05,-.75,-.62],[-.22,-.66,.70],ahead),
-              [-1.,.0,-.12],[.45,1.,-.45],.75)
-        blend(squat,[.262,.235,1.055],[.12,.45,-1.],[-1.,-.12,0],[.30,.62,.65],.05,.15)
-        flutter=.03*sin(t*17+s)
-        blend(air,[.435+.03*s,-.125,1.600+.055*s+flutter],[.50,-.16,.86],[-.10,-1.,-.28],[.35,.35,-1.],-.30,1.)
-        scull=t*4.4+(0 if s>0 else .7)
-        blend(swim,[.375+.085*cos(scull),-.300+.05*sin(scull*.5),1.050+.045*sin(scull)],[.72,-.62,.05+.18*sin(scull)],
-              [.10*cos(scull),-.25,-1.],[.45,.75,-.8],-.05,.10)
-        raise_=.10*pull+.50*air*(1+.12*s)+.10*explain*(s<0)-.05*rest_if(s,t)+.035*laugh*max(0,sin((t-12.9)*21))
-        collar=Bone(N('clavicle'),chest(N('clavicle')),ribs@roll(-s*raise_)@yaw(-s*.16*(run*arc+.35*pull)))
-        frame=ribs
-        target=chest(J['chest'])+frame@(wrist*out_-J['chest'])
-        upper,fore,tip=limb(N('upper'),N('fore'),N('hand'),collar(N('upper')),target,frame@(elbow*out_),.45,collar.r)
-        hand_r=frame@grip@basis(J['ahead'+side],J['palm'+side]).T
-        # A travelling hand trails the forearm and only takes up its pose on arrival.
-        hand_r=halfway(fore.r,hand_r,firm)
-        # Never bend a wrist beyond a comfortable range.
-        hinge=swing(J['ahead'+side],N('hand')-N('fore'))
-        axis=unit(fore.r@(N('hand')-N('fore')))
-        flex=math.acos(min(1.,max(-1.,np.dot(axis,hand_r@unit(J['ahead'+side])))))
-        if flex>1.05:hand_r=swing(hand_r@J['ahead'+side],mix(axis,hand_r@unit(J['ahead'+side]),1.05/flex))@hand_r
-        hand=Bone(N('hand'),tip,hand_r)
-        relative=hand_r@fore.r.T
-        q=np.array([relative[2,1]-relative[1,2],relative[0,2]-relative[2,0],relative[1,0]-relative[0,1]])
-        spin=2*math.atan2(np.dot(q,axis)/2,1+np.trace(relative)-1+1e-6) if np.trace(relative)>-.99 else 0
-        twist=Bone(N('fore'),fore(N('fore')),about(axis,max(-1.3,min(1.3,spin))*.62)@fore.r)
-        across=J['across'+side]
-        fingers=Bone(N('fingers'),hand(N('fingers')),hand_r@about(across,curl*.9))
-        tips=Bone(N('tips'),fingers(N('tips')),fingers.r@about(across,curl*1.25))
+def quiet(n,start):
+    """Standing and listening, with her weight drifting from leg to leg."""
+    t=np.arange(n)/RATE
+    return clip('18_08',start+t)
 
-        plant,lift,tilt=foot(t,s)
-        flat=heading@yaw(s*(.10+.16*idle*(s>0)))
-        # Rotate about the ball of the foot so the toes stay on the boards.
-        ankle,ball=N('foot'),N('toes')
-        pivot=ball*[1,1,0] if tilt>0 else ankle*[1,1,0]+[0,.035,0]
-        sole=flat@pitch(tilt)
-        stand=np.r_[plant,DECK+lift]+flat@(pivot-ankle*[1,1,0])+sole@(ankle-pivot)
-        off=ease(9.99,10.24,t) if s<0 else ease(10.17,10.33,t)
-        # In the air: right knee forward, left leg trailing. In the water: slow scissors.
-        kick=t*4.1+(0 if s>0 else pi)
-        fly=np.array([.118,-.115,.435]) if s<0 else np.array([.150,.355,.285])
-        tread=np.array([.155,-.03+.15*sin(kick),.16+.05*cos(kick)])
-        # Legs straighten in time to meet the surface feet first.
-        tuck=air*(1-ease(10.60,10.90,t))
-        loose=mix(mix([.105,.05,.072],fly,tuck),tread,swim)*out_
-        place=mix(stand,base+heading@loose,off)
-        knee=heading@np.array([s*(.10+.10*air),-1.,0])
-        thigh,calf,end=limb(N('thigh'),N('calf'),N('foot'),pelvis(N('thigh')),place,knee,.35,pelvis.r)
-        shin=swing(N('foot')-N('calf'),end-calf(N('calf')))
-        drop=halfway(flat@pitch(.05),shin@pitch(.95 if s>0 else .62),.85)
-        sole=halfway(sole,drop,off)
-        footbone=Bone(ankle,end,sole)
-        toe_r=flat if tilt>0 and off<.01 else halfway(flat if tilt>0 else sole,sole@pitch(.18*air),off)
-        toes=Bone(ball,footbone(ball),toe_r)
-        for name,b in dict(clavicle=collar,upper=upper,fore=fore,twist=twist,hand=hand,fingers=fingers,tips=tips,
-                           thigh=thigh,calf=calf,foot=footbone,toes=toes).items():bones[name+side]=b
-    return np.array([bones[b].matrix() for b in BONES])
-def rest_if(s,t):return (1-ease(5.9,6.7,t)) if s>0 else 0.
+def take():
+    """The fourteen seconds that Mum's phone records."""
+    t=np.arange(421)/RATE
+    # Fussing with the goggles, then "Wait, wait. I need a proper run-up!" with both hands.
+    her=quiet(421,4.2).stand(HOME,TAKE,.8)
+    fuss=clip('79_84',np.clip(.62+t*1.05,0,4.6)).stand(HOME,TAKE,.7)
+    her.over(fuss,.5*gate(0,.6,1.5,2.0,t),0,right=1-ease(1.5,2.,t),left=1-ease(1.35,1.85,t),head=0)
+    says=clip('19_08',np.clip(t-1.22,0,5.8)).stand(HOME,TAKE,.75)
+    her.over(says,ease(1.35,2.0,t),ease(1.35,2.,t),right=ease(1.62,2.1,t),left=ease(1.45,1.95,t))
+    waits=clip('18_08',np.clip(12.95+(t-5),12.95,17.2)).stand(HOME,TAKE,.8)
+    k=ease(5.0,5.85,t)
+    her.over(waits,k,k,right=ease(5.05,5.8,t),left=ease(4.75,5.5,t))
 
-motion=np.stack([pose(i/30) for i in range(421)])
-assert np.isfinite(motion).all()
-rotation=motion[:,:,:3,:3]
-assert abs(np.linalg.det(rotation)-1).max()<1e-6
-# Catch pops: no joint should turn more than about 40 degrees between two frames.
-turned=np.einsum('fjab,fjab->fj',rotation[1:],rotation[:-1])
-angle=np.arccos(np.clip((turned-1)/2,-1,1))
-worst=np.unravel_index(angle.argmax(),angle.shape)
-for f,j in np.argwhere(angle>math.radians(38)):print('  quick',BONES[j],f,round(math.degrees(angle[f,j])))
-# Wringing between neighbouring joints about the limb itself. Beyond 100 degrees cloth collapses.
-def wring(parent,child,axis):
-    r=np.einsum('fba,fbc->fac',rotation[:,BONES.index(parent)],rotation[:,BONES.index(child)])
-    q=np.stack([r[:,2,1]-r[:,1,2],r[:,0,2]-r[:,2,0],r[:,1,0]-r[:,0,1]],1)
-    w=np.sqrt(np.maximum(1e-9,1+np.trace(r,axis1=1,axis2=2)))
-    return np.degrees(2*np.arctan2(q@unit(axis)/(2*w),w/2))
-for side in 'rl':
-    for a,b,c in [('clavicle','upper','fore'),('upper','fore','hand'),('pelvis','thigh','calf'),('thigh','calf','foot')]:
-        tag='' if a=='pelvis' else '_'+side
-        k=wring(a+tag,b+'_'+side,J[c+'_'+side]-J[b+'_'+side])
-        k=(k+180)%360-180
-        print('  wring',b+'_'+side,'%.0f..%.0f'%(k.min(),k.max()),'at',k.argmin(),k.argmax())
-print('MOTION',motion.shape,'fastest joint',BONES[worst[1]],'frame',worst[0],round(math.degrees(angle.max()),1),'deg')
-motion.transpose(0,1,3,2).astype('<f4').tofile(out)
+    # She backs off without taking her eyes from the camera. A recorded walk, run backwards.
+    BACK=np.array([-.50,8.42])
+    clock=8.52-np.cumsum(ease(6.5,7.0,t))/RATE*1.0
+    back=clip('81_01',np.clip(clock,6.15,8.52)).easy(1);gone=back.travelled()
+    route,_=along([HOME,[-.12,9.02],BACK],gone/gone[-1])
+    back.place(route,curve(t,(6.45,TAKE),(7.5,2.52),(8.7,2.42)))
+    k=ease(6.45,6.95,t);her.over(back,k,k)
+
+    # A short run-up, two-thirds of the width of the pier. That recording plays at half speed.
+    LAUNCH=np.array([.80,9.507]);GO=10.12;PUSH=GO-.23
+    # The splash is timed to this moment and place.
+    WET=10.915-GO;AWAY=(np.array([1.832,9.411])-LAUNCH)/WET
+    pace=1.155-(GO-t)*.5
+    run=clip('75_01',np.clip(pace,.40,1.2),mirror=True,rate=.5,lift=.045,speed=.6);gone=run.travelled()
+    start,stop=np.interp([8.86,GO],t,gone);fraction=(gone-start)/(stop-start)
+    route,way=along([BACK,[.12,9.30],LAUNCH],fraction)
+    run.place(route,mix(2.42,way,ease(8.9,9.5,t)))
+    k=ease(8.62,9.02,t);her.over(run,k,k)
+
+    # A leap from a ledge, two thirds of a second in the air like hers.
+    dt=np.maximum(0,t-GO)
+    leap=clip('82_04',np.clip(1.86+(t-GO)*.92,1.6,2.62),base=.77)
+    # The cameras lost some markers at take-off and again at the top. Ease the body over it.
+    for k in leap.TORSO:leap.rot[k]=even(smooth(leap.rot[k].reshape(421,9),2.6).reshape(421,3,3))
+    glide=np.where(dt<WET,dt,WET+.35*(1-np.exp(-np.maximum(0,dt-WET)/.35)))
+    drift=LAUNCH+AWAY*glide[:,None]+np.array([.095,.22])*ease(11.4,13.0,t)[:,None]
+    leap.place(np.where((t>=GO)[:,None],drift,route),curve(t,(10.0,1.72),(10.75,1.96),(11.25,1.96),(12.6,2.262)))
+    k=ease(GO-.24,GO+.04,t);her.over(leap,k,ease(GO-.32,GO-.12,t),right=k,left=0)
+    # Her arms start from a second jump. The left one goes up once the first is clear again.
+    fling=clip('75_03',np.clip(np.where(t<GO,.775+(t-GO)*.46,.775+(t-GO)*.27),.60,1.10),mirror=True,rate=.5)
+    her.over(fling,0,0,right=ease(GO-.27,GO-.02,t),left=ease(GO-.32,GO-.02,t),head=0)
+    late=1.86+(t-GO)*.92-2.36
+    high=clip('82_04',np.clip(2.36+.5*(late+np.sqrt(late*late+.004)),1.6,2.62),base=.77);high.place(leap.root[:,:2],leap.face)
+    her.over(high,0,0,right=0,left=ease(GO+.08,GO+.42,t),head=0)
+    # In the lake the laugh comes from the ribs.
+    up=t-12.9;laugh=clip('80_44',1.24+.5*(up+np.sqrt(up*up+.02))).stand([0,0],0)
+    laugh.place(her.root[:,:2],curve(t,(11.25,1.96),(12.6,2.262)))
+    k=ease(10.84,11.12,t);her.over(laugh,k,0,right=ease(11.2,11.7,t),left=ease(11.2,11.7,t),head=k)
+    her.root[:,:2]=np.where((t>=GO)[:,None],drift,her.root[:,:2])
+    for s in(-1,1):her.hold[s][:round(6.6*RATE)]=True;her.hold[s][t>GO+.02]=False
+    her.float=ease(GO-.02,GO+.12,t)
+    # Knees up at the top, one higher than the other, and legs long again for the water.
+    for s,lift in((-1,.21),(1,.11)):her.fall[s]=her.fall[s]+lift*gate(GO+.03,GO+.32,10.58,10.88,t)
+
+    def flight(base):
+        base=base.copy();z0=1.39
+        # The last step takes her weight, then the leg drives her up into the flight.
+        a=int(np.searchsorted(t,PUSH));za,va=base[a,2],(base[a,2]-base[a-2,2])*RATE/2
+        # Same moment and height at the surface whatever the push-off gave her.
+        v=(.924-z0+4.9*WET**2)/WET
+        fall=z0+v*dt-4.9*dt*dt
+        T=GO-t[a];q=np.clip((t-t[a])/T,0,1)
+        drive=(2*q**3-3*q**2+1)*za+(q**3-2*q**2+q)*T*va+(3*q**2-2*q**3)*z0+(q**3-q**2)*T*v
+        base[a:,2]=drive[a:]
+        k=WET+.205;zs=z0+v*k-4.9*k*k;vs=v-9.8*k;deep=-1.26
+        sink=deep+(zs-deep)*np.exp(np.minimum(0,vs/(zs-deep)*(dt-k)))
+        z=np.where(dt<k,fall,sink)
+        # She kicks for the surface, comes out to the shoulders and settles.
+        rise=curve(t,(12.38,0),(13.42,1.));top=-.375-.085*ease(13.35,13.8,t)+.014*np.sin((t-13.3)*4.6)*ease(13.4,13.8,t)
+        z=mix(z,top,rise)
+        base[t>GO,2]=z[t>GO]
+        return base
+    # Head: the player, the boards behind her, the edge, the camera again, then the water.
+    camera=np.array([5.0,11.67])
+    aim=np.array([towards(camera,p) for p in her.root[:,:2]])
+    aim=aim+curve(t,(0,.05),(.5,.13),(1.35,.10),(1.75,0))+curve(t,(2.9,0),(3.3,-.30),(3.95,-.26),(4.35,0))
+    aim=aim+curve(t,(8.75,0),(9.15,-.42),(9.75,-.36),(10.2,-.05))
+    down=curve(t,(0,.05),(.45,.20),(1.3,.15),(1.75,-.03),(2.9,-.02),(3.3,.05),(4.3,-.03),(6.5,0),(7.0,.13),(7.7,.10),(8.3,.0),
+               (8.8,.02),(9.2,.22),(9.75,.20),(10.2,-.06),(10.55,-.04),(10.85,.16),(11.3,.1),(12.5,-.30),(13.1,-.34),(13.5,-.24))
+    weight=np.full(421,.92)-.25*ease(12.7,13.1,t)
+    tap=dict(side=-1,weight=gate(.22,.62,1.40,2.02,t),drift=.006*np.sin(t*13)*gate(.6,.8,1.3,1.5,t),**TEMPLE)
+    tug=dict(side=1,weight=gate(.30,.70,1.15,1.80,t),drift=.007*np.sin(t*11+1)*gate(.6,.8,1.1,1.3,t),**TEMPLE)
+    goals=[tap,tug]
+    # Treading water: broad, unhurried figures of eight just under the surface.
+    for s in(-1,1):
+        q=t*4.3+(.5 if s<0 else 0);w=ease(11.25,12.1,t)
+        reach=np.stack([.40+.11*np.cos(q),-.24+.05*np.sin(2*q),1.045+.035*np.sin(q)],1)
+        push=np.sin(q)
+        her.arm[s]=her.arm[s].copy()
+        for i in np.flatnonzero(w>0):
+            goals_i=dict(finger=[.72,-.62,.05+.10*push[i]],palm=[.30*push[i],-.22,-1.])
+            her.water=getattr(her,'water',{});her.water[(s,i)]=(reach[i],goals_i)
+        goals.append(dict(side=s,weight=w,frame='chest',wrist=None,track=her.water,curl=.08,elbow=[.55,.7,-.75]))
+        kick=t*3.7+(0 if s>0 else pi);w=ease(11.1,11.9,t)
+        tread=np.stack([s*(.150+.03*np.cos(kick)),-.02+.17*np.sin(kick),-.66+.06*np.cos(kick)],1)
+        facing=np.array([yaw(a) for a in curve(t,(11.25,1.96),(12.6,2.262))])
+        world=np.einsum('fab,fb->fa',facing,tread)
+        her.foot[s]=mix(her.foot[s],np.c_[her.root[:,:2]+world[:,:2],her.foot[s][:,2]],w[:,None])
+        her.fall[s]=mix(her.fall[s],world[:,2],w)
+        point=np.array([f@pitch(.75) for f in facing])
+        her.sole[s]=even(her.sole[s]*(1-w[:,None,None])+point*w[:,None,None])
+        her.knee[s]=mix(her.knee[s],np.array([.25*s,-1,0]),w[:,None])
+    fist=.72*gate(8.85,9.3,9.95,10.2,t)
+    curl={s:np.maximum(.26-.22*gate(1.8,2.1,5.2,5.7,t)-.45*gate(10.1,10.35,10.9,11.2,t)+.05*np.sin(t*1.3+s),0)+fist for s in(-1,1)}
+    for s in(-1,1):curl[s]=curl[s]-.25*gate(10.15,10.4,10.85,11.1,t)
+    pins={s:[(0,)+stance(HOME,TAKE,s)] for s in(-1,1)}
+    return settle(her,pins,look=(aim,down,weight),goals=goals,curl=curl,flight=flight,clear=.225*gate(6.3,6.9,9.0,9.5,t))
+
+def player(a):
+    """Where the player is on the walk, exactly as PierRenderer.swift moves the camera."""
+    k=lambda x,y:ease(x,y,a)
+    return np.stack([-.22-.30*k(0,1)+5.52*k(1,2),6.78+4.89*k(0,1)],-1)
+def bearing(path):
+    d=path-HOME
+    return np.unwrap(np.arctan2(d[:,0],-d[:,1]))
+
+def idle():
+    """A long, unhurried wait that closes on itself. Heading 0, standing at the origin."""
+    n,fold=432,27;t=np.arange(n+fold)/RATE
+    her=clip('18_08',2.4+np.clip(t,0,6.8)).stand([0,0],0,.8)
+    rest=clip('40_10',np.clip(t-5.9,0,5.8)).stand([0,0],0,.7);k=ease(5.9,7.1,t)
+    her.over(rest,.45*k,k,right=ease(6.0,7.0,t),left=ease(5.7,6.9,t))
+    rest=clip('18_08',12.95+np.clip(t-10.7,0,4.3)).stand([0,0],0,.8);k=ease(10.7,11.7,t)
+    her.over(rest,k,k,right=ease(10.8,11.6,t),left=ease(10.6,11.5,t))
+    # Once in every round she nudges the goggles back up her nose.
+    nudge=clip('81_01',np.where(t<9.3,.85+np.clip(t-8.3,0,1.),4.05+np.clip(t-9.3,0,1.6))).stand([0,0],0,.6)
+    her.over(nudge,.35*gate(8.3,8.8,9.6,10.4,t),0,right=gate(8.3,8.7,9.05,9.45,t),left=0,head=0)
+    her=her.looped(n);t=t[:n]
+    goals=[dict(side=1,weight=gate(1.6,2.5,7.2,8.1,t),**HIP),
+           dict(side=-1,weight=gate(8.55,9.05,9.5,10.15,t),drift=.006*np.sin(t*12),**RIM)]
+    # Mostly she watches the player. Once she looks out over the lake.
+    aim=.62*gate(4.2,4.65,5.7,6.2,t)-.10*gate(11.4,11.9,12.9,13.4,t)
+    down=-.02+.10*gate(8.6,8.95,9.6,10.1,t)-.03*gate(4.2,4.65,5.7,6.2,t)+.06*gate(11.4,11.9,12.9,13.4,t)
+    curl={s:.27+.05*np.sin(2*pi*t/(n/RATE)*3+s) for s in(-1,1)}
+    pins={s:[(0,)+stance([0,0],0,s)] for s in(-1,1)}
+    return settle(her,pins,True,(aim,down,np.full(n,.92)),goals,curl,wrap=True)
+
+def greet():
+    """"They're prescription now." She taps the frame, chin up."""
+    t=np.arange(99)/RATE
+    her=clip('18_08',4.0+t).stand([0,0],0,.8)
+    show=clip('81_01',np.where(t<1.45,.98+np.clip(t,0,1.45),4.2+np.clip(t-1.45,0,1.7))).stand([0,0],0,.6)
+    her.over(show,.5*gate(0,.5,1.7,2.6,t),0,right=1-ease(.75,1.2,t),left=0,head=0)
+    calm=clip('18_08',12.95+t).stand([0,0],0,.8);her.over(calm,0,0,right=ease(.75,1.2,t),left=0,head=0)
+    tap=.010*np.sin((t-.62)*19)*gate(.62,.72,1.15,1.3,t)
+    goals=[dict(side=-1,weight=gate(.16,.62,1.36,2.0,t),drift=tap,**RIM)]
+    aim=.10*gate(.2,.6,1.3,1.8,t)-.06*gate(1.5,1.9,2.4,2.9,t)
+    down=-.02-.09*gate(.25,.7,1.6,2.3,t)
+    # A small nod on the last word.
+    down=down+.07*gate(1.62,1.76,1.80,2.05,t)
+    curl={s:np.full(99,.27) for s in(-1,1)}
+    pins={s:[(0,)+stance([0,0],0,s)] for s in(-1,1)}
+    return settle(her,pins,True,(aim,down,np.full(99,.92)),goals,curl)
+
+def turning(first,last,begin,speed,a,b,walk):
+    """She follows the player round: eyes, then shoulders, then two or three real steps."""
+    t=np.arange(110)/RATE;end=begin+(b-a)/speed
+    her=quiet(110,3.2).stand(HOME,first,.8)
+    step=clip('69_18',np.clip(a+(t-begin)*speed,a,b))
+    share=(step.face-step.face[0])/(step.face[-1]-step.face[0])
+    shift=step.root[:,:2]-step.root[0,:2];shift=shift-share[:,None]*shift[-1]
+    step.place(HOME+shift@turned(first-step.face[0])[:2,:2].T,first+share*(last-first))
+    k=ease(begin-.25,begin+.15,t);her.over(step,k,k)
+    calm=clip('18_08',12.95+np.clip(t,0,4.2)).stand(HOME,last,.8)
+    k=ease(end-.15,end+.35,t);her.over(calm,k,k)
+    for s in(-1,1):
+        her.hold[s][:round((begin-.05)*RATE)]=True;her.hold[s][round((end+.05)*RATE):]=True
+    eyes=bearing(player(walk+t/3.64));eyes=eyes+round((first-eyes[0])/(2*pi))*2*pi
+    # The head leads the chest but the eyes never outrun what a neck can do.
+    down=np.full(110,-.02)-.05*gate(.9,1.4,2.0,2.6,t)
+    curl={s:np.full(110,.27) for s in(-1,1)}
+    pins={s:[(0,)+stance(HOME,first,s),(109,)+stance(HOME,last,s)] for s in(-1,1)}
+    return settle(her,pins,look=(smooth(eyes,3),down,np.full(110,.95)),curl=curl)
+OUT=-.125;PAST=-2.826;BACK_=TAKE-2*pi
+def follow():return turning(OUT,PAST,1.05,1.18,1.2,4.05,0)
+def across():return turning(PAST,BACK_,.95,1.0,1.2,2.95,1)
+
+def judge(name,m,record,wrap=False):
+    """Numbers that expose awkward movement before anyone has to look at it."""
+    r=m[:,:,:3,:3];rest=np.array([J[b] for b in BONES])
+    p=np.einsum('fjab,jb->fja',r,rest)+m[:,:,:3,3]
+    turnings=np.einsum('fjab,fjab->fj',r[1:],r[:-1]);angle=np.degrees(np.arccos(np.clip((turnings-1)/2,-1,1)))
+    f,j=np.unravel_index(angle.argmax(),angle.shape)
+    slip=0
+    for s in(-1,1):
+        ball=p[:,BONES.index('toes'+SIDE[s])]
+        for a,b,_,_ in record['plants'][s]:
+            if b-a>6:slip=max(slip,np.linalg.norm(np.diff(ball[a+2:b-2,:2],axis=0),axis=1).max()*RATE)
+    print('%-7s %4d frames, fastest %s %.0f deg at %d, planted foot drifts %.3f m/s'%(name,len(m),BONES[j],angle[f,j],f,slip))
+    for s in(-1,1):print('   feet'+SIDE[s],' '.join('%.2f-%.2f(%.2f,%.2f)'%(a/RATE,b/RATE,*h) for a,b,h,_ in record['plants'][s]))
+    return p
+def wring(m):
+    for side in 'rl':
+        for a,b,c in [('clavicle','upper','fore'),('upper','fore','hand'),('pelvis','thigh','calf'),('thigh','calf','foot')]:
+            tag='' if a=='pelvis' else '_'+side
+            r=np.einsum('fba,fbc->fac',m[:,BONES.index(a+tag),:3,:3],m[:,BONES.index(b+'_'+side),:3,:3])
+            q=np.stack([r[:,2,1]-r[:,1,2],r[:,0,2]-r[:,2,0],r[:,1,0]-r[:,0,1]],1)
+            w=np.sqrt(np.maximum(1e-9,1+np.trace(r,axis1=1,axis2=2)))
+            k=np.degrees(2*np.arctan2(q@unit(J[c+'_'+side]-J[b+'_'+side])/(2*w),w/2));k=(k+180)%360-180
+            if abs(k).max()>80:print('   wring',b+'_'+side,'%.0f..%.0f'%(k.min(),k.max()),'at',k.argmin(),k.argmax())
+
+if __name__=='__main__':
+    sections={};blocks=[];start=0
+    for name,make,wrap in[('take',take,False),('idle',idle,True),('greet',greet,False),('follow',follow,False),('across',across,False)]:
+        m,record=make();assert np.isfinite(m).all() and abs(np.linalg.det(m[:,:,:3,:3])-1).max()<1e-6
+        judge(name,m,record);wring(m)
+        tail=np.zeros((len(m),1,4,4));tail[:,0,:3,0]=hair(m,wrap)
+        blocks.append(np.concatenate([m,tail],1));sections[name]=[start,len(m)];start+=len(m)
+    np.concatenate(blocks).transpose(0,1,3,2).astype('<f4').tofile(folder/'Motion.bin')
+    (folder/'Motion.json').write_text(json.dumps(dict(rate=RATE,sections=sections,rest=[[round(x,5) for x in J[b]] for b in BONES])))

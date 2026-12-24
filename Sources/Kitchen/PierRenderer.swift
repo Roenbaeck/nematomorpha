@@ -10,6 +10,8 @@ public struct PierShot: Sendable, Equatable {
   public var childhood: Bool
   public var zoom: Float
   public var speaking: Double
+  /// What she is doing, from the bottom layer up.
+  var cues: [PierCue]
   public init(
     take: Double = -1, walk: Double = 2, look: SIMD2<Float> = .zero,
     clock: Double = 0, childhood: Bool = false, zoom: Float = 1, speaking: Double = -1
@@ -21,6 +23,7 @@ public struct PierShot: Sendable, Equatable {
     self.childhood = childhood
     self.zoom = zoom
     self.speaking = speaking
+    cues = PierCue.still(take: take, walk: walk, clock: clock, speaking: speaking)
   }
 
   /// Real time stops here when the take is paused or the filmstrip is touched.
@@ -97,7 +100,6 @@ extension PierShot {
     let yaw = 0.13 - 0.18 * ease(0, 0.52) + 1.62 * turn + 2.585 * uphill + look.x - follow * 0.127
     let pitch = -0.092 - 0.21 * ease(0.08, 0.43) + 0.18 * uphill + look.y - follow * 0.392
     let tangent = (0.266 + 0.136 * ease(0, 0.34) - 0.070 * uphill + 0.01 * follow) / zoom
-    let gaze = (x < 0.14 && y > 9.65 ? 2 * Float.pi : 0) + atan2(x - 0.14, 9.65 - y)
     // She lands with her mouth open and comes up laughing.
     func during(_ x: Float, _ y: Float) -> Float {
       let q = min(1, max(0, (Float(take) - x) / (y - x)))
@@ -106,13 +108,12 @@ extension PierShot {
     let grin =
       0.13 * during(10.1, 10.4) * (1 - during(10.75, 10.95)) + during(12.85, 13.1)
       * (0.15 + 0.05 * sin(time * 21))
-    let face = take < 0 ? (gaze - 1.96) * (1 - uphill) : 0
     return PierUniforms(
       camera: .init(x, y, z, yaw), lens: .init(pitch, tangent, aspect, time),
-      take: .init(Float(take), childhood ? 1 : 0, face, 0),
+      take: .init(Float(take), childhood ? 1 : 0, 0, 0),
       hinge: .init(pivot, hatch),
       dimensions: .init(0, 0, 0, 0),
-      performance: .init(mouth + grin, take < 0 ? sin(time * 2.3) : 0, 0, 0),
+      performance: .init(mouth + grin, 0, 0, 0),
       expression: expression, focus: .init(0.14, 9.65, 1.2, 1))
   }
 }
@@ -161,7 +162,7 @@ public final class PierRenderer {
   public let device: MTLDevice
   private let queue: MTLCommandQueue
   private let pier, actor: PierMesh
-  private let motion: MTLBuffer
+  private let performance: PierPerformance
   private let speech: Speech
   /// Pipelines for the half-size reflection and for the multisampled view.
   private struct Look {
@@ -179,7 +180,6 @@ public final class PierRenderer {
   private var sensor, multisample, mirror, mirrorDepth, sceneDepth, resolvedDepth: MTLTexture?
   /// Contact shading reads the resolved depth, which some simulators cannot provide.
   private let resolvesDepth: Bool
-  private static let frames = 421
 
   public init() throws {
     typealias Failure = KitchenRenderer.Failure
@@ -190,14 +190,12 @@ public final class PierRenderer {
     queue = q
     pier = try PierMesh(dev, name: "Pier", stride: 48)
     actor = try PierMesh(dev, name: "Swimmer", stride: 96)
-    let poses = try Data(contentsOf: Resources.url("Pier/Motion.bin"))
+    performance = try PierPerformance(
+      Data(contentsOf: Resources.url("Pier/Motion.bin")),
+      index: Data(contentsOf: Resources.url("Pier/Motion.json")))
     guard let h = pier.layout.hinge, h.count == 3, actor.layout.parts != nil, pier.layout.parts?.count == 2,
-      actor.layout.joints == 27, poses.count == Self.frames * 27 * 64,
-      let buffer = poses.withUnsafeBytes({
-        dev.makeBuffer(bytes: $0.baseAddress!, length: poses.count)
-      })
+      actor.layout.joints == PierPerformance.joints
     else { throw CocoaError(.fileReadCorruptFile) }
-    motion = buffer
     hinge = SIMD3(h[0], h[1], h[2])
     speech = try JSONDecoder().decode(
       Speech.self, from: Data(contentsOf: Resources.url("Pier/Speech.json")))
@@ -270,12 +268,8 @@ public final class PierRenderer {
   }
 
   /// Where she is on this frame. The close shadow map follows her through the jump.
-  private func body(_ shot: PierShot) -> SIMD4<Float> {
-    let frame = min(Self.frames - 1, max(0, Int((shot.take * 30).rounded())))
-    let m = motion.contents().advanced(by: frame * 27 * 64).assumingMemoryBound(
-      to: simd_float4x4.self
-    ).pointee
-    let p = m * SIMD4<Float>(0, 0, 0.9, 1)
+  private func body(_ pose: PierPerformance.Pose, _ shot: PierShot) -> SIMD4<Float> {
+    let p = pose[0] * SIMD4<Float>(0, 0, 0.9, 1)
     return .init(p.x, p.y, p.z, shot.childhood ? 1.05 : 1.12)
   }
 
@@ -322,7 +316,8 @@ public final class PierRenderer {
     }
     var u = shot.parameters(aspect: Float(w) / Float(h), pivot: hinge, mouth: speech.mouth(shot))
     u.dimensions = .init(Float(w), Float(h), 1, 0)
-    u.focus = body(shot)
+    let pose = performance.pose(shot.cues)
+    u.focus = body(pose, shot)
     enum Pass: Int, CaseIterable { case sun, mirror, view, portrait }
     for pass in [Pass.sun, .portrait, .mirror, .view] {
       let shadow = pass == .sun || pass == .portrait
@@ -361,7 +356,8 @@ public final class PierRenderer {
       u.performance.z = 0
       enc.setVertexBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
       enc.setFragmentBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
-      enc.setVertexBuffer(motion, offset: 0, index: 2)
+      enc.setVertexBytes(
+        pose, length: MemoryLayout<simd_float4x4>.stride * pose.count, index: 2)
       if !shadow {
         for (image, slot) in zip(images, [0, 1, 2, 3, 6, 7, 8, 9, 10, 12]) {
           enc.setFragmentTexture(image, index: slot)

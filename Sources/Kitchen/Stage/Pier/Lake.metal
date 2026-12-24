@@ -345,7 +345,6 @@ vertex Person perform(uint id [[vertex_id]],device const PersonVertex* data [[bu
     }
     uint4 j=uint4(v.joint,v.joint>>8,v.joint>>16,v.joint>>24)&255u;
     float4 w=unpack_unorm4x8_to_float(v.weight);
-    j+=JOINTS*uint(clamp(round(s.take.x*30.),0.,420.));
     float4x4 skin=poses[j.x]*w.x+poses[j.y]*w.y+poses[j.z]*w.z+poses[j.w]*w.w;
     float3 p=(skin*float4(pt,1.)).xyz;
     float3 n=(skin*float4(bend,0.)).xyz;
@@ -356,18 +355,9 @@ vertex Person perform(uint id [[vertex_id]],device const PersonVertex* data [[bu
         // The ponytail and loose ends lag behind the head in the air.
         float loose=smoothstep(.02,.16,rest.y)*smoothstep(1.52,1.32,rest.z);
         if(kind==8)loose=max(loose,(1.-v.smile.z)*v.uv.y*v.uv.y*.30);
-        float air=smoothstep(10.2,10.5,s.take.x)*(1.-smoothstep(10.95,11.1,s.take.x));
-        p.z+=loose*air*.13;
-        p.xy+=loose*(.007*sin(s.lens.w*2.1+rest.z*17.)+.02*air)*float2(.8,.6);
-    }
-    if(s.take.x<0.) {
-        float top=smoothstep(.78,1.45,rest.z);
-        p.xy=rot(p.xy-float2(.14,9.65),s.take.z)+float2(.14,9.65);
-        n.xy=rot(n.xy,s.take.z);
-        soft.xy=rot(soft.xy,s.take.z);
-        along.xy=rot(along.xy,s.take.z);
-        p.z+=.0035*s.performance.y*top;
-        p.xy+=.008*top*float2(sin(s.lens.w*.93),cos(s.lens.w*.71));
+        // The last matrix is not a joint. It carries how far her hair trails her head.
+        p+=loose*poses[JOINTS][0].xyz*1.25;
+        p.xy+=loose*.007*sin(s.lens.w*2.1+rest.z*17.)*float2(.8,.6);
     }
     if(s.take.y>.5) {
         float3 o=float3(1.34,9.44,.89);

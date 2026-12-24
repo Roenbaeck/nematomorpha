@@ -1,6 +1,7 @@
 import AVFoundation
 import Metal
 import Testing
+import simd
 
 @testable import Kitchen
 
@@ -75,12 +76,12 @@ import Testing
   #expect(PierShot(take: 5).hatch < PierShot(take: 5.72).hatch)
   #expect(PierShot(take: 6).hatch == PierShot(take: 14).hatch)
   let poses = try Data(contentsOf: Resources.url("Pier/Motion.bin"))
-  #expect(poses.count == 421 * 27 * 64)
+  #expect(poses.count == 1172 * 28 * 64)
   poses.withUnsafeBytes { bytes in
     let values = bytes.bindMemory(to: Float.self)
     #expect(values.allSatisfy { $0.isFinite })
     func height(_ frame: Int, _ joint: Int) -> Float {
-      (values[(frame * 27 + joint) * 16 + 14])
+      (values[(frame * 28 + joint) * 16 + 14])
     }
     for i in 120...180 {
       for foot in [14, 25] {
@@ -91,6 +92,58 @@ import Testing
     #expect(height(360, 0) < -1.60)
     #expect(height(419, 0) > -1.30)
   }
+}
+
+/// However quickly the player acts, she never jumps from one pose to another, and her feet
+/// stay on the boards until she backs off for the run-up.
+@Test(arguments: [0.0, 0.2, 1.1, 2.9, 9.4]) func unbrokenMovement(patience: Double) throws {
+  let performance = try PierPerformance(
+    Data(contentsOf: Resources.url("Pier/Motion.bin")),
+    index: Data(contentsOf: Resources.url("Pier/Motion.json")))
+  let rest = performance.rest
+  var story = PierSequence()
+  var before: [SIMD3<Float>]?
+  var speed = [SIMD3<Float>](repeating: .zero, count: rest.count)
+  func step() {
+    story.advance(by: 1 / 30.0)
+    let pose = performance.pose(story.shot.cues)
+    let joints = rest.indices.map { j -> SIMD3<Float> in
+      let p = pose[j] * SIMD4(rest[j], 1)
+      return SIMD3(p.x, p.y, p.z)
+    }
+    if let before {
+      for j in rest.indices {
+        let now = joints[j] - before[j]
+        // 0.13 m within a thirtieth of a second is a sharper change than any gesture here.
+        #expect(
+          simd_length(now - speed[j]) < 0.13,
+          "joint \(j) in \(story.phase) at \(story.elapsed)")
+        speed[j] = now
+      }
+    }
+    before = joints
+    if story.phase != .recording || story.position < 6.5 {
+      for foot in [14, 25] { #expect(joints[foot].z > 0.49 && joints[foot].z < 0.68) }
+    }
+  }
+  func wait(_ seconds: Double) { for _ in 0..<Int(seconds * 30) { step() } }
+  func walk() {
+    story.act(.walk)
+    while [.walkOut, .walkAcross].contains(story.phase) { step() }
+    wait(patience)
+  }
+  wait(1)
+  story.act(.lower)
+  wait(patience)
+  walk()
+  walk()
+  story.act(.photo)
+  story.act(.assist)
+  while story.phase != .ready { step() }
+  wait(patience)
+  story.act(.record)
+  while story.phase == .recording && story.position < 13.9 { step() }
+  #expect(story.position > 13.8)
 }
 
 @MainActor @Test func pierMetalReplay() throws {

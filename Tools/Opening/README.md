@@ -32,7 +32,7 @@ bash Tools/Opening/preview.sh
 
 | Time | Picture and sound |
 | --- | --- |
-| 0–3 s | Elin reaches for the strap. The painted hatch swings partly down. |
+| 0–3 s | Elin settles the goggles with both hands, then starts to talk with them. The painted hatch swings partly down. |
 | 4–6 s | The hatch rises. The two catches knock at 5.59 and 5.795 s. Both feet are on the pier. |
 | 7–9 s | Elin backs up and takes her run-up. |
 | 10–12 s | The camera follows her jump down to the lake. She disappears beneath the splash. |
@@ -44,9 +44,22 @@ Keep those times and sightlines stable when adding the Saturday review. The fami
 
 Blender exports a metre-scale pier, a crooked ladder, kiosk, movable serving hatch, beach, vegetation, and a full-body performance. The trees and shrubs are sprays of leaves cut from `Leaves.png`, which `pier.py` draws itself.
 
-Elin uses the same base mesh, face, jaw shape and hair as the kitchen. `swimmer.py` relaxes her fingers, cuts the shirt and shorts from her body on exact planes, and drapes them with Blender’s cloth solver. The drape is cached in `work/opening/`. It then models the goggles, bakes ambient occlusion and binds everything to 27 joints. Childhood proportions, the foreground sibling and the colour of the old print are rendered by the game. The childhood pose is an adaptation of the jump. It could use a separate childhood performance in a later pass.
+Elin uses the same base mesh, face, jaw shape and hair as the kitchen. `swimmer.py` relaxes her fingers, cuts the shirt and shorts from her body on exact planes, and drapes them with Blender’s cloth solver. The drape is cached in `work/opening/`. It then models the goggles, bakes ambient occlusion and binds everything to 27 joints. Childhood proportions, the foreground sibling and the colour of the old print are rendered by the game. The childhood picture is the top of the same jump. It could use a separate childhood performance in a later pass.
 
-`motion.py` animates her by hand on the 14-second clock with two-bone inverse kinematics. Feet are planted in world space and roll from heel to toe. Hands take a wrist position, a finger direction and a palm direction. The script reports fast joints and the twist between neighbouring joints. Keep that twist below about 100 degrees, or the sleeves collapse. Her jaw follows the speech envelope, and her smile, blinks and gaze are functions of time in `PierRenderer.swift`.
+Her movement comes from recordings of people. `mocap.py` reads motion capture clips and fits them to her joints. `motion.py` cuts them together by body part, for example the legs from one clip and the arms from another, and then settles the result on the pier. Supporting feet are locked to one spot and the pelvis rides on the legs that carry it. Hands are guided to the goggles and the hip, and her head follows the player. The run-up pushes off into a flight that obeys gravity and meets the water at 10.915 s, when the splash starts. Only the figures of eight she treads water with are made by hand.
+
+The performance has five stretches at 30 frames a second, listed in `Motion.json`:
+
+| Stretch | Use |
+| --- | --- |
+| `take` | The 14 seconds of the family film. |
+| `idle` | Waiting, as a 14.4-second loop. She rests a hand on her hip, looks out over the lake and nudges the goggles. |
+| `greet` | “They’re prescription now.” |
+| `follow`, `across` | She turns with real steps while the player walks past her and out to the end. |
+
+`PierPerformance.swift` reads between the recorded frames and blends one stretch into the next, whenever the player acts. `PierSequence.cues` decides what she does in each phase. The test `unbrokenMovement` plays the scene at five different paces and fails if a joint jumps or a foot leaves the boards.
+
+`motion.py` prints the fastest joint in every stretch, how far a planted foot drifts, and any shoulder or forearm twisted by more than 80 degrees. Keep the twist below about 100 degrees, or the sleeves collapse. Her jaw follows the speech envelope, and her smile, blinks and gaze are functions of time in `PierRenderer.swift`.
 
 The Metal renderer draws a sun shadow map, a sharper shadow map that follows Elin, a reflected scene, the world and lake at 4× MSAA, then the lens pass with contact shading and depth of field. The lens pass skips contact shading in the simulator. Skin, eyes and hair share their textures with the kitchen. The splash is a crown of stretched water, fine drops and surface foam. It starts at 10.92 s, when her feet reach the surface, and matches the loudest part of the recorded splash. Below the surface she fades into the colour of the lake.
 
@@ -78,9 +91,23 @@ bash Tools/Opening/album.sh
 swift build -c release
 ```
 
-`motion.py` only needs the joint positions that `swimmer.py` leaves in `work/opening/Rig.json`, so timing and poses can change without rebuilding the model.
+`motion.py` needs the joint positions that `swimmer.py` leaves in `work/opening/Rig.json` and ten recordings in `work/mocap/cmu`. It takes a few seconds, so timing and poses can change without rebuilding the model. The recordings are not in the repository. Fetch them once:
+
+```sh
+mkdir -p work/mocap/cmu
+for clip in 18_08 19_08 40_10 69_18 75_01 75_03 79_84 80_44 81_01 82_04; do
+  curl -fsSo "work/mocap/cmu/$clip.bvh" \
+    "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/0${clip%_*}/$clip.bvh"
+done
+```
 
 The Blender pier scene is written to `work/opening/Talluddsbadet.blend`. Add `-- --save` to `swimmer.py` to write her model to `work/opening/Elin.blend`. The model files package the vertices, normals, materials, skin weights and sampled joint matrices used for interactive rendering.
+
+## Motion capture
+
+The ten recordings are from the Carnegie Mellon University Graphics Lab Motion Capture Database, in Bruce Hahne’s 2010 BVH conversion. The notes that come with the conversion quote the database’s terms: the data is free to use in research and commercial projects. Carnegie Mellon’s own site did not answer when this was written, so check the terms there before release. The database asks for this acknowledgement, which belongs in the game’s credits:
+
+> The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 ## Image assets
 
