@@ -80,7 +80,9 @@ extension PierShot {
       0.10 * sin(t * 0.9), ease(10.95, 11.1, t))
   }
 
-  fileprivate func parameters(aspect: Float, pivot: SIMD3<Float>, mouth: Float) -> PierUniforms {
+  fileprivate func parameters(
+    aspect: Float, pivot: SIMD3<Float>, facing: Float, mouth: Float
+  ) -> PierUniforms {
     let a = Float(walk)
     func ease(_ x: Float, _ y: Float) -> Float {
       let t = min(1, max(0, (a - x) / (y - x)))
@@ -110,7 +112,7 @@ extension PierShot {
       * (0.15 + 0.05 * sin(time * 21))
     return PierUniforms(
       camera: .init(x, y, z, yaw), lens: .init(pitch, tangent, aspect, time),
-      take: .init(Float(take), childhood ? 1 : 0, 0, 0),
+      take: .init(Float(take), childhood ? 1 : 0, facing, 0),
       hinge: .init(pivot, hatch),
       dimensions: .init(0, 0, 0, 0),
       performance: .init(mouth + grin, 0, 0, 0),
@@ -118,16 +120,28 @@ extension PierShot {
   }
 }
 
-private struct PierMesh {
+struct PierMesh {
   struct Layout: Decodable {
     struct Part: Decodable {
       let name: String
       let first, count: Int
       /// Leading indices that form the broad locks of hair.
       var broad: Int?
+      var blocks: [Block]?
+    }
+    /// A stretch of triangles that stand together, and the box around them.
+    struct Block: Decodable {
+      let first, count: Int
+      let low, high: SIMD3<Float>
+      /// 0 casts shadows and is reflected, 1 is only reflected, 2 is too small for either.
+      let role: Int
+      /// Brought here today, so missing from the childhood picture.
+      let today: Bool?
     }
     let vertices, indices: Int
     var hinge: [Float]?
+    /// How far the kiosk is turned. Its hatch swings about that axis.
+    var facing: Float?
     var joints: Int?
     var parts: [Part]?
   }
@@ -155,6 +169,71 @@ private struct PierMesh {
   func draw(_ command: MTLRenderCommandEncoder, part: Layout.Part, broad: Bool = false) {
     draw(command, first: part.first, count: broad ? part.broad ?? part.count : part.count)
   }
+  /// Draws the blocks that pass the test, neighbours in one go.
+  func draw(
+    _ command: MTLRenderCommandEncoder, part: Layout.Part, where seen: (Layout.Block) -> Bool
+  ) {
+    var run = 0..<0
+    for block in part.blocks ?? [] where seen(block) {
+      if block.first != run.upperBound {
+        if !run.isEmpty { draw(command, first: run.lowerBound, count: run.count) }
+        run = block.first..<block.first
+      }
+      run = run.lowerBound..<block.first + block.count
+    }
+    if !run.isEmpty { draw(command, first: run.lowerBound, count: run.count) }
+  }
+}
+
+extension PierShot {
+  /// What the lens can see at this moment.
+  func sight(aspect: Float) -> PierSight {
+    let u = parameters(aspect: aspect, pivot: .zero, facing: 0, mouth: 0)
+    return PierSight(camera: u.camera, lens: u.lens)
+  }
+}
+
+/// What a pass can see. A box is left out only if it lies wholly beyond one side of the view.
+struct PierSight {
+  private let eye: SIMD3<Float>
+  private let axes: simd_float3x3
+  private let reach: SIMD2<Float>
+  private let parallel: Bool
+  /// The camera, or its image below the lake. The same axes as basis() in Lake.metal.
+  fileprivate init(camera: SIMD4<Float>, lens: SIMD4<Float>) {
+    eye = .init(camera.x, camera.y, camera.z)
+    let (a, p) = (camera.w, lens.x)
+    let right = SIMD3<Float>(cos(a), -sin(a), 0)
+    let ahead = SIMD3<Float>(sin(a) * cos(p), cos(a) * cos(p), sin(p))
+    axes = .init(right, cross(right, ahead), ahead)
+    reach = lens.y * SIMD2(lens.z, 1)
+    parallel = false
+  }
+  private init() {
+    let sun = normalize(SIMD3<Float>(0.81, -0.33, 0.60))
+    let right = normalize(cross(SIMD3<Float>(0, 0, 1), sun))
+    eye = .init(-3.7, 3, 1)
+    axes = .init(right, cross(sun, right), sun)
+    reach = .init(13.6, 9.2)
+    parallel = true
+  }
+  /// The stretch covered by the sun map. The same numbers as lightClip() in Lake.metal.
+  static let sun = PierSight()
+  func sees(_ low: SIMD3<Float>, _ high: SIMD3<Float>, mirrored: Bool = false) -> Bool {
+    var left = true, right = true, below = true, above = true, behind = !parallel
+    for k in 0..<8 {
+      var p = SIMD3(k & 1 == 0 ? low.x : high.x, k & 2 == 0 ? low.y : high.y, k & 4 == 0 ? low.z : high.z)
+      if mirrored { p.z = -p.z }
+      let q = (p - eye) * axes
+      let edge = parallel ? reach : reach * q.z
+      left = left && q.x < -edge.x
+      right = right && q.x > edge.x
+      below = below && q.y < -edge.y
+      above = above && q.y > edge.y
+      behind = behind && q.z < 0.04
+    }
+    return !(left || right || below || above || behind)
+  }
 }
 
 @MainActor
@@ -171,16 +250,19 @@ public final class PierRenderer {
   private let mirrored, viewed: Look
   private let waterState, swellState, beadState, drenchState: MTLRenderPipelineState
   private let splash: PierSplash
-  private let pierShadow, actorShadow: MTLRenderPipelineState
+  private let pierShadow, leafShadow, actorShadow: MTLRenderPipelineState
   private let depth, readOnly: MTLDepthStencilState
   private let images: [MTLTexture]
   private let sunMap, portraitMap: MTLTexture
   private let lens: MTLRenderPipelineState
   private let samples: Int
   var sampleCount: Int { samples }
+  /// Off only in the test that compares the two pictures.
+  var skipsUnseen = true
   /// Set for one frame by the opt-in benchmark.
   var traceFrame: (trace: FrameTrace, index: Int, paced: Bool)?
   private let hinge: SIMD3<Float>
+  private let facing: Float
   private var sensor, multisample, mirror, mirrorDepth, sceneDepth, resolvedDepth: MTLTexture?
   /// Water in the air is gathered in one buffer and laid over the picture in the other.
   private var film, drenched: MTLTexture?
@@ -202,10 +284,12 @@ public final class PierRenderer {
     splash = try PierSplash(
       dev, Data(contentsOf: Resources.url("Pier/Splash.bin")),
       layout: Data(contentsOf: Resources.url("Pier/Splash.json")))
-    guard let h = pier.layout.hinge, h.count == 3, actor.layout.parts != nil, pier.layout.parts?.count == 2,
+    guard let h = pier.layout.hinge, h.count == 3, let turn = pier.layout.facing,
+      actor.layout.parts != nil, pier.layout.parts?.count == 3,
       actor.layout.joints == PierPerformance.joints
     else { throw CocoaError(.fileReadCorruptFile) }
     hinge = SIMD3(h[0], h[1], h[2])
+    facing = turn
     speech = try JSONDecoder().decode(
       Speech.self, from: Data(contentsOf: Resources.url("Pier/Speech.json")))
     let source = try String(contentsOf: Resources.url("Pier/Lake.metal"), encoding: .utf8)
@@ -263,6 +347,7 @@ public final class PierRenderer {
     drenchState = try pipeline("sky", "drench", depth: false)
     lens = try pipeline("sky", "finishLens", format: .bgra8Unorm, depth: false)
     pierShadow = try pipeline("beach")
+    leafShadow = try pipeline("beach", "dapple", format: .invalid)
     actorShadow = try pipeline("perform")
     let dd = MTLDepthStencilDescriptor()
     dd.depthCompareFunction = .lessEqual
@@ -272,9 +357,9 @@ public final class PierRenderer {
     readOnly = dev.makeDepthStencilState(descriptor: dd)!
     let loader = MTKTextureLoader(device: dev)
     images = try [
-      "Pier/Lake.png", "skin_albedo.jpg", "hair_ponytail01.png", "Complexion.png",
+      "Pier/Panorama.png", "skin_albedo.jpg", "hair_ponytail01.png", "Complexion.png",
       "Pier/Surfaces.png", "Features.png", "SkinDetails.png", "eye.jpg", "eyelash.png",
-      "Pier/Leaves.png",
+      "Pier/Leaves.png", "Pier/Signs.jpg",
     ].map {
       try loader.newTexture(
         URL: Resources.url($0), options: [.SRGB: false, .generateMipmaps: true])
@@ -332,12 +417,13 @@ public final class PierRenderer {
     else {
       throw CocoaError(.fileReadUnknown)
     }
-    var u = shot.parameters(aspect: Float(w) / Float(h), pivot: hinge, mouth: speech.mouth(shot))
+    var u = shot.parameters(aspect: Float(w) / Float(h), pivot: hinge, facing: facing, mouth: speech.mouth(shot))
     u.dimensions = .init(Float(w), Float(h), 1, 0)
     let pose = performance.pose(shot.cues)
     u.focus = body(pose, shot)
     var wave = splash.uniforms(at: shot.childhood ? -1 : shot.take)
     enum Pass: Int, CaseIterable { case sun, mirror, view, portrait }
+    let sight = shot.sight(aspect: Float(w) / Float(h))
     for pass in [Pass.sun, .portrait, .mirror, .view] {
       let shadow = pass == .sun || pass == .portrait
       let world = pass == .view
@@ -378,7 +464,7 @@ public final class PierRenderer {
       enc.setVertexBytes(
         pose, length: MemoryLayout<simd_float4x4>.stride * pose.count, index: 2)
       if !shadow {
-        for (image, slot) in zip(images, [0, 1, 2, 3, 6, 7, 8, 9, 10, 12]) {
+        for (image, slot) in zip(images, [0, 1, 2, 3, 6, 7, 8, 9, 10, 12, 16]) {
           enc.setFragmentTexture(image, index: slot)
         }
         enc.setFragmentTexture(sunMap, index: 4)
@@ -387,19 +473,33 @@ public final class PierRenderer {
         enc.setFragmentTexture(splash.froth, index: 14)
         enc.setFragmentTexture(splash.rings, index: 15)
         enc.setFragmentBytes(&wave, length: MemoryLayout<PierSplash.Uniforms>.stride, index: 3)
+      } else {
+        enc.setFragmentTexture(images[9], index: 12)
       }
       enc.setDepthStencilState(depth)
       let look = world ? viewed : mirrored
+      func seen(_ block: PierMesh.Layout.Block) -> Bool {
+        if shot.childhood, block.today == true { return false }
+        return switch pass {
+        case .sun: block.role == 0 && (!skipsUnseen || PierSight.sun.sees(block.low, block.high))
+        case .mirror:
+          block.role < 2 && (!skipsUnseen || sight.sees(block.low, block.high, mirrored: true))
+        case .view: !skipsUnseen || sight.sees(block.low, block.high)
+        case .portrait: false
+        }
+      }
       if pass != .portrait {
         enc.setRenderPipelineState(shadow ? pierShadow : look.pier)
-        pier.draw(enc, part: land[0])
+        pier.draw(enc, part: land[0], where: seen)
+        // The lawn is too fine to matter in shadow or reflection. The reeds are in both.
+        if world { pier.draw(enc, part: land[2], where: seen) }
       }
       // Leaves and water come after everything that can hide them. The water fills whatever
       // is still at the far plane, including the samples her submerged body leaves open.
       func backdrop() {
         if pass != .portrait {
-          enc.setRenderPipelineState(shadow ? pierShadow : look.foliage)
-          pier.draw(enc, part: land[1])
+          enc.setRenderPipelineState(shadow ? leafShadow : look.foliage)
+          pier.draw(enc, part: land[1], where: seen)
         }
         guard world else { return }
         enc.setFragmentTexture(mirror, index: 5)

@@ -38,12 +38,26 @@ Measured on 24 December 2026 at 2622 × 1206 with 4× MSAA. The splash is 10.9�
 | Native | 7 | 12.4 ms | 17.3 ms | 17.7 ms | 119 of 929 |
 | Paced | 9 | 12.4 ms | 17.5 ms | 18.4 ms | 3 of 929 |
 | Paced, sounds on their own queue | 14 | 14.0 ms | 32 ms | 41.5 ms | 0 of 933 |
+| Paced, rebuilt beach | 22 | 14.3 ms | 32.2 ms | 43.3 ms | 1 of 933 |
+| Paced, all-round shore and sky | 24 | 14.2 ms | 32.2 ms | 41.3 ms | 1 of 933 |
 
 Without pacing the picture alternated between 16.7 and 50 ms while the player walked. The pier therefore always holds a frame for at least 1/30 s, except in the native run.
 
 The three late frames in build 9 came from the buttons that start a sound. Starting an `AVAudioPlayer` took 25 to 140 ms on the main thread, which also draws the picture. `Sounds.swift` now owns the players on a queue of its own, and the picture reads a copy of their clock. Five paced runs since then, builds 12 to 14, had no late frame.
 
 The GPU times rose from build 12 on, but the drawing did not change. Now that no frame is late, the phone lowers its GPU speed about a second into the take until each frame just fits. At 60 frames a second the same pictures take 12.6 ms. Judge the cost of a new effect with the `60` run.
+
+The rebuilt beach has more than four times as many triangles. In `60` runs made the same day, its median GPU time compares with the last build before it like this. Build 24 adds the all-round shore and sky and fuller treetops:
+
+| Part of the take | Before (16) | Rebuilt beach (22) | All-round shore (24) |
+| --- | ---: | ---: | ---: |
+| Walking on the pier | 12.0 ms | 12.2 ms | 12.1 ms |
+| Kiosk and hatch | 12.6 ms | 14.6 ms | 14.8 ms |
+| Jump | 15.1 ms | 14.7 ms | 15.1 ms |
+| Splash | 26.9 ms | 31.3 ms | 32.6 ms |
+| Surfacing | 28.5 ms | 31.4 ms | 33.0 ms |
+
+The one late frame in builds 22 and 24 was the third picture after the start. Builds 21 and 23, the same scenes a few corrections earlier, had none.
 
 A sound joins the picture where the picture has got to. The report lists how long each one took to start. It also shows how long after its sound each moment of the take reached the screen: 1 ms at the median in both runs of build 14. That delay follows the phone's display queue, which held a frame for 34 to 68 ms in different runs, so expect up to about 20 ms either way.
 

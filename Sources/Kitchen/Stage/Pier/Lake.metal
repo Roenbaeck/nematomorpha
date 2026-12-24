@@ -2,6 +2,7 @@
 using namespace metal;
 // take.w is the pass: 0 sun map, 1 reflection, 2 view, 3 close shadow map around Elin.
 // dimensions.z is the number of samples. expression is smile, eyelids, gaze, wetness.
+// hinge is where the serving hatch hangs and how far it is open. take.z is the kiosk's turn.
 struct Shot { float4 eye, lens, take, hinge, dimensions, performance, expression, focus; };
 struct BeachVertex {float4 p, n, c;};
 // Position and material, normal and occlusion, texture lanes, jaw, smile, packed joints
@@ -11,9 +12,19 @@ struct PersonVertex {float4 p, n, uv, jaw, smile; uint joint, weight; float2 bli
 constant uint JOINTS=27;
 struct Scene {
     float4 clip [[position]];
-    float3 pos, n;
-    float4 info;
-    float4 rest;
+    float3 pos;
+    half3 n, tint;
+    // Material with the atlas column in its fraction, and the variation or atlas row.
+    float2 mark;
+};
+// The same for the vertex stage, which also cuts everything off at the surface of the lake. A
+// fragment that discards would make the GPU shade what stands behind it as well.
+struct Built {
+    float4 clip [[position]];
+    float3 pos;
+    half3 n, tint;
+    float2 mark;
+    float above [[clip_distance]];
 };
 struct Person {
     float4 clip [[position]];
@@ -27,7 +38,9 @@ struct Back {float4 clip [[position]];float2 xy;};
 struct Splash {float4 patch;float4 centre;float slice,on,count,spare;};
 struct Drop {packed_float3 p;float born;packed_float3 v;float radius;float life,sheet,froth,tau;};
 constexpr sampler tex(filter::linear, mip_filter::linear, address::clamp_to_edge);
-constexpr sampler horizon(filter::linear,mip_filter::linear,s_address::mirrored_repeat,t_address::clamp_to_edge);
+// The ground is seen almost edge on, where an ordinary sampler would smear it.
+constexpr sampler flat_(filter::linear,mip_filter::linear,max_anisotropy(4),address::clamp_to_edge);
+constexpr sampler horizon(filter::linear,mip_filter::linear,s_address::repeat,t_address::clamp_to_edge);
 constexpr sampler wrap(filter::linear,mip_filter::linear,address::repeat);
 constexpr sampler volume(filter::linear,address::clamp_to_edge);
 constexpr sampler nearest(filter::nearest,address::clamp_to_edge);
@@ -50,11 +63,19 @@ float3x3 basis(constant Shot& s) {
     return float3x3(r,cross(r,f),f);
 }
 float3 sun() {return normalize(float3(.81,-.33,.60));}
+// The sun map reaches from the end of the pier to the wall behind the kiosk. Seen from the sun
+// that stretch is wider than it is tall.
+constant float2 SUNMAP=float2(13.6,9.2);
 float4 lightClip(float3 p) {
     float3 right=normalize(cross(float3(0,0,1),sun()));
     float3 up=cross(sun(),right);
-    float3 q=p-float3(-2,5,1);
-    return float4(dot(q,right)/13.,dot(q,up)/13.,.50-dot(q,sun())/55.,1);
+    float3 q=p-float3(-3.7,3.0,1);
+    return float4(dot(q,right)/SUNMAP.x,dot(q,up)/SUNMAP.y,.50-dot(q,sun())/55.,1);
+}
+// Where the lake begins. The same line as in Tools/Opening/shore.py.
+float shore(float x) {
+    float w=(x+29.)/14.,e=(x-27.)/10.5;
+    return 1.18+.13*sin(x*.41+2.4)+.06*sin(x*.97)+4.4*exp(-w*w)+5.*exp(-e*e)-34.*smoothstep(31.,64.,abs(x));
 }
 // A tighter map that travels with Elin. Millimetres per texel instead of centimetres.
 float4 portraitClip(float3 p,constant Shot& s) {
@@ -77,7 +98,7 @@ float shadow(depth2d<float> depth,depth2d<float> portrait,float3 p,float3 n,floa
     float k=smoothstep(.94,1.,max(abs(coords.x),abs(coords.y)));
     // Mean of a rotated disc. The turn differs per pixel, so banding becomes fine grain.
     float a=0;
-    for(int i=0;i<6;i++) a+=depth.sample_compare(pcf,uv+spiral(i,6,turn)*.00074,coords.z-.00030);
+    for(int i=0;i<6;i++) a+=depth.sample_compare(pcf,uv+spiral(i,6,turn)*.0096/SUNMAP,coords.z-.00030);
     float world=mix(a/6.,1.,k);
     float3 q=portraitClip(p+n*.0048,s).xyz;
     if(max(abs(q.x),abs(q.y))>.985||q.z>1.||q.z<0.)return world;
@@ -121,30 +142,36 @@ float3 grade(float3 rgb,float2 xy,constant Shot& s) {
 float4 record(float3 rgb,float4 clip,constant Shot& s) {
     return float4(grade(rgb,clip.xy/s.dimensions.xy,s),s.take.w<1.5?1.:1./clip.w);
 }
+// The far shore and the sky, all the way round and up to straight overhead. The numbers are those
+// at the top of panorama.py.
 float3 landscape(texture2d<float> env,float3 ray,float blur=0.) {
-    float theta=atan2(ray.x,ray.y);
-    float2 uv=float2(.5+theta/M_PI_F,.72-asin(clamp(ray.z,0.,.999))*1.15);
+    float2 uv=float2(.5+.5*atan2(ray.x,ray.y)/M_PI_F,(1308.-832.6*asin(min(abs(ray.z),1.)))/1368.);
     float3 c=env.sample(horizon,uv,level(blur)).rgb;
-    c=mix(c,float3(.53,.655,.718),.14*exp(-4.3*abs(ray.z)));
-    return mix(c,float3(.55,.706,.849),smoothstep(.76,1.27,ray.z));
+    // Just below the horizon the far shore stands on its own reflection.
+    if(ray.z<0.)c*=float3(.60,.67,.70);
+    return mix(c,float3(.53,.655,.718),.14*exp(-4.3*abs(ray.z)));
 }
-float3 tilt(float3 p,float a) {
-    float2 side=float2(.6758,.7371);
+float3 tilt(float3 p,float a,float turn) {
+    float2 side=float2(-sin(turn),cos(turn));
     float v=dot(p.xy,side);
     float2 yz=rot(float2(v,p.z),a);
     return float3(p.xy+side*(yz.x-v),yz.y);
 }
-vertex Scene beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer(0)]],constant Shot& s [[buffer(1)]]) {
+vertex Built beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer(0)]],constant Shot& s [[buffer(1)]]) {
     BeachVertex v=data[id];
     float3 p=v.p.xyz,n=v.n.xyz;
     int m=int(v.p.w+.5);
     if(v.c.a>.5){
-        p=s.hinge.xyz+tilt(p-s.hinge.xyz,s.hinge.w);
-        n=tilt(n,s.hinge.w);
+        p=s.hinge.xyz+tilt(p-s.hinge.xyz,s.hinge.w,s.take.z);
+        n=tilt(n,s.hinge.w,s.take.z);
     }
     if(m==8)p.z+=.021*sin(s.lens.w*2.+p.x+p.y*.42);
+    if(m==16)p.xy+=v.n.w*v.n.w*(.012*sin(1.9*s.lens.w+p.x*2.3+p.y*1.7)+.006*sin(5.3*s.lens.w+p.x*9.))*float2(1.,.4);
     if(m==10)p.x+=.048*sin(1.71*s.lens.w+p.z*.7+p.y);
-    return {project(p,s),p,n,float4(v.c.rgb,v.n.w),v.p};
+    // What lies on the ground today shades it, but not in the childhood picture.
+    float mark=v.n.w;
+    if(m==5&&s.take.y<.5)mark*=1.-v.c.a/.45;
+    return {project(p,s),p,half3(n),half3(v.c.rgb),float2(v.p.w,mark),s.take.w<.5?1.:p.z};
 }
 
 float3 shade(float3 c,float3 n, float3 view,float occlusion,float cast,float gloss) {
@@ -156,18 +183,31 @@ float3 shade(float3 c,float3 n, float3 view,float occlusion,float cast,float glo
     float3 l=c*c*(key+sky)*occlusion+spec*float3(1.,.808,.495);
     return sqrt(max(l,float3(.001))/(1.+.21*l));
 }
+// Trodden sand: broad dimples with smaller ones inside.
+float trodden(float2 p) {return noise(p*3.3)*.034+noise(p*8.1+17.)*.016;}
 fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
                        texture2d<float> env [[texture(0)]],texture2d<float> surfaces [[texture(6)]],
-                       depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]) {
+                       depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
+                       texture2d<float> signs [[texture(16)]]) {
     float3 p=i.pos;
-    if(p.z<0.)discard_fragment();
-    int m=int(i.rest.w+.5);
-    float3 n=normalize(i.n),c=i.info.rgb,view=normalize(s.eye.xyz-p);
-    float occ=1.,gloss=.038,variation=i.info.a;
+    int m=int(i.mark.x+.5);
+    float3 n=normalize(float3(i.n)),c=float3(i.tint),view=normalize(s.eye.xyz-p);
+    float occ=1.,gloss=.038,variation=i.mark.y;
     float dist=length(s.eye.xyz-p);
+    float2 st=float2((i.mark.x-m)/.8+.5,variation);
+    if(m==12||m==14) {
+        // Inside the kiosk the light is already part of the colour.
+        if(m==12)c*=signs.sample(tex,st).rgb;
+        float3 l=c*c*1.35;
+        float3 rgb=mix(sqrt(l/(1.+.21*l)),float3(.532,.642,.692),.22*smoothstep(8.,44.,dist));
+        return record(rgb,i.clip,s);
+    }
     float cast=shadow(depth,portrait,p,n,i.clip.xy,s);
-    if(m==1 || m==2 || m==3 || m==7) {
-        float2 q=m==1?p.xy:(m==2?p.yx:float2(p.z,p.x+p.y));
+    if(m==1 || m==2 || m==3) {
+        // Upright boards run their grain along the wall they stand in, whichever way it faces.
+        // Straight along x or y, since turning with the surface would squeeze the grain round a post.
+        float2 wall=abs(n.z)>=.9?float2(.71,.71):(abs(n.x)>abs(n.y)?float2(0.,1.):float2(1.,0.));
+        float2 q=m==1?p.xy:(m==2?p.yx:float2(p.z,dot(p.xy,wall)));
         q.y+=variation*21.;
         float knot=noise(q*float2(1.9,6.1));
         q.y+=.003*sin(q.x*4.+variation)+.012*knot;
@@ -196,7 +236,7 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
                 float2 ring=float2(fract(across/.198)-.5+.5*(hash(float2(variation,8.))-.5),(p.z-.29-.05*hash(float2(variation,2.)))*4.6);
                 float rings=length(ring)*float(58)+4.*noise(ring*9.+variation);
                 float crack=smoothstep(.93,.99,noise(float2(atan2(ring.x,ring.y)*7.+variation,3.)));
-                c=i.info.rgb*(.50+.15*smoothstep(-.6,.8,sin(rings))+.12*noise(p.xy*140.+p.z*90.)-.24*crack);
+                c=float3(i.tint)*(.50+.15*smoothstep(-.6,.8,sin(rings))+.12*noise(p.xy*140.+p.z*90.)-.24*crack);
                 c*=mix(.45,1.,smoothstep(.0,.07,edge))*mix(.72,1.,smoothstep(.35,.43,p.z));
             }
             if(m==1&&p.y>2.36&&p.y<2.57)c=mix(c,float3(.952,.935,.865),.5);
@@ -205,55 +245,123 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
             n=normalize(n);
             gloss=.14;
         }
-        if(m==7)c*=1.24;
+        if(m==3) {
+            // Rain has washed the paint thin in streaks.
+            float streak=noise(float2(q.x*.9+3.,q.y*31.))*noise(float2(q.x*2.7,q.y*9.));
+            c=mix(c,c*float3(1.22,1.35,1.42)+.02,.55*smoothstep(.28,.62,streak));
+        }
     } else if(m==4) {
         float3 r=reflect(-view,n);
         float3 metal=landscape(env,float3(r.xy,abs(r.z)),1.65);
         if(r.z<0)metal*=float3(.42,.52,.57);
         c=mix(c,metal,.68)+.17*pow(1.-saturate(dot(n,view)),2.);
         gloss=1.6;
-    } else if(m==5&&c.b>c.r*.71) {
-        // Stones share the ground's mesh and are told apart by their grey. Pale granite,
-        // speckled, with lichen on top and a damp foot.
-        c*=1.52*(.74+.30*noise(p.xy*4.3+p.z*7.)+.22*noise((p.xy+p.z*float2(.7,1.3))*29.));
-        float lichen=smoothstep(.50,.74,noise(p.xy*2.7+p.z*4.+9.))*smoothstep(.1,.7,n.z);
-        c=mix(c,float3(.55,.55,.40)*(.75+.5*noise(p.xy*33.)),.5*lichen);
-        c*=mix(float3(.50,.52,.53),float3(1.),smoothstep(.01,.13,p.z));
-        occ*=.55+.45*smoothstep(-.5,.35,n.z);
-        gloss=.02;
+    } else if(m==11) {
+        c*=signs.sample(tex,st).rgb;
+        gloss=.05;
+    } else if(m==13) {
+        float3 wood=surfaces.sample(tex,st).rgb;
+        c*=wood*1.12*(.90+.2*noise(p.xy*3.1+p.z*2.));
+        gloss=.05;
+    } else if(m==15) {
+        // Granite: speckled, lichen on top, a damp foot at the edge of the lake.
+        float2 q=p.xy+p.z*float2(.7,1.3);
+        float speck=noise(q*61.),grit=noise(q*23.+4.);
+        c*=1.30*(.70+.24*noise(p.xy*2.3+p.z*5.)+.22*grit+.20*speck);
+        c=mix(c,float3(.27,.26,.25),.55*smoothstep(.74,.90,speck));
+        float3 lean=float3(noise(q*11.)-.5,noise(q*11.+31.)-.5,noise(q*11.+67.)-.5);
+        n=normalize(n+.42*lean+.22*(float3(speck,grit,.5)-.5));
+        float lichen=smoothstep(.55,.78,noise(p.xy*1.9+p.z*3.+9.+variation))*smoothstep(.0,.6,n.z)*smoothstep(.25,.6,grit);
+        c=mix(c,float3(.56,.57,.44)*(.72+.5*noise(p.xy*33.)),.60*lichen);
+        c*=mix(float3(.50,.52,.53),float3(1.),smoothstep(.02,.15+.05*grit,p.z));
+        occ*=.62+.38*smoothstep(-.7,.25,n.z);
+        gloss=mix(.30,.02,smoothstep(.03,.14,p.z));
+    } else if(m==16) {
+        // Blades of grass and reed let the low sun through.
+        float3 l=c*c*(float3(1.50,1.115,.735)*cast*(.42+.58*abs(dot(n,sun())))+float3(.215,.255,.250)*(.45+.55*variation));
+        l+=c*c*float3(1.2,1.15,.32)*cast*(.16+.95*pow(saturate(.5-.5*dot(view,sun())),2.))*variation;
+        float3 rgb=mix(sqrt(l/(1.+.21*l)),float3(.532,.642,.692),.30*smoothstep(8.,44.,dist));
+        return record(rgb,i.clip,s);
     } else if(m==5) {
-        float2 sandTile=1.-abs(fract(p.xy*.193)*2.-1.);
-        float3 sand=surfaces.sample(tex,float2(.025,.485)+sandTile*float2(.456,.493)).rgb;
-        float3 grass=surfaces.sample(tex,float2(.524,.486)+sandTile*float2(.453,.493)).rgb;
-        float bank=1.-smoothstep(-6.,-1.,p.y+noise(p.xy*.75)*1.6);
-        c=mix(c*(.43+.965*sand),grass*float3(.62,.79,.40),bank);
-        c*=.643+.218*noise(p.xy*.8)+.203*noise(p.xy*6.)+.208*noise(p.xy*122.);
-        c*=mix(float3(.498,.561,.586),float3(1.),smoothstep(.013,.109,p.z));
-        gloss=.006;
+        // The colour holds how much of the ground is grass, gravel and forest floor.
+        float3 share=saturate(c);
+        float2x2 turned=float2x2(.80,.60,-.60,.80);
+        float2 a=1.-abs(fract(p.xy*.31)*2.-1.),b=1.-abs(fract(turned*p.xy*.243+.37)*2.-1.);
+        float patchy=smoothstep(.35,.65,noise(p.xy*.71+5.));
+        float3 sand=mix(surfaces.sample(flat_,float2(.025,.485)+a*float2(.456,.493)).rgb,surfaces.sample(flat_,float2(.025,.485)+b*float2(.456,.493)).rgb,patchy);
+        float3 turf=mix(surfaces.sample(flat_,float2(.524,.486)+a*float2(.453,.493)).rgb,surfaces.sample(flat_,float2(.524,.486)+b*float2(.453,.493)).rgb,patchy);
+        float broad=noise(p.xy*.8),mid=noise(p.xy*6.),grit=noise(p.xy*122.);
+        float tuft=noise(p.xy*4.7)*.6+noise(p.xy*13.)*.4;
+        // Seen almost edge on, the tufts would draw out into long smears.
+        tuft=mix(.5,tuft,mix(.35,1.,saturate(view.z*4.)));
+        // Sand lies in the hollows of the turf and the turf's highest straws reach over it.
+        float green=smoothstep(.30,.70,share.r+(turf.g-.42)*.55+(tuft-.5)*.42);
+        float stone=smoothstep(.25,.75,share.g+(grit-.5)*.35+(mid-.5)*.4);
+        float wood=smoothstep(.2,.8,share.b+(tuft-.5)*.5);
+        float3 beach=float3(.793,.681,.484)*(.43+.965*sand)*(.70+.20*broad+.13*mid+.20*grit);
+        float3 lawn=turf*mix(float3(.92,1.02,.52),float3(1.18,1.10,.60),smoothstep(.45,.8,noise(p.xy*.33+2.)))*(.66+.42*tuft+.22*broad);
+        float3 gravel=float3(.60,.555,.475)*(.60+.36*grit+.24*noise(p.xy*47.)+.16*broad);
+        float3 needles=turf*float3(.86,.66,.40)*(.62+.42*tuft);
+        c=mix(beach,gravel,stone);c=mix(c,mix(lawn,needles,wood),green*(1.-stone*.92));
+        float loose=(1.-green)*(1.-.75*stone);
+        if(dist<34.&&loose>.01) {
+            float2 e=float2(.035,0);float h=trodden(p.xy);
+            float2 slope=float2(trodden(p.xy+e.xy)-h,trodden(p.xy+e.yx)-h)/e.x;
+            n=normalize(n-float3(slope*1.5*loose*smoothstep(.02,.12,p.z)*smoothstep(34.,16.,dist),0.));
+        }
+        n=normalize(n+green*float3(tuft-.5,mid-.5,0)*.55);
+        occ*=mix(1.,.70+.45*tuft,green);
+        // Baked shade under and around everything that stands on the ground.
+        occ*=variation;cast*=mix(1.,variation,.35);
+        // What the last waves left behind, then the wet edge that still mirrors the sky.
+        float reachUp=p.z+.030*(broad-.5)+.012*(mid-.5);
+        float drift=exp(-pow((reachUp-.105)/.013,2.))*smoothstep(.48,.72,noise(p.xy*44.)*.7+noise(p.xy*9.)*.3)*loose;
+        c=mix(c,float3(.27,.21,.14),.60*drift);
+        float wet=(1.-smoothstep(.030,.072,reachUp))*(1.-green*.6);
+        c*=mix(float3(1.),float3(.57,.56,.56),wet);
+        gloss=mix(.006,.10,wet);
+        if(wet>.02) {
+            float3 r=reflect(-view,normalize(mix(n,float3(0,0,1),.8)));
+            float sheen=wet*(.05+.55*pow(1.-saturate(dot(view,float3(0,0,1))),4.));
+            c=mix(c,landscape(env,float3(r.xy,abs(r.z)+.03),3.6),sheen);
+        }
     } else if(m==6) {
-        float2 q=float2(p.x*.676+p.y*.737,p.z);
-        c*=.748+.286*noise(q*5.)+.118*cos(q.x*39.);
+        // Fired clay, darker where rain runs and spotted with lichen.
+        float2 q=float2(dot(p.xy,float2(cos(s.take.z),sin(s.take.z))),dot(p.xy,float2(-sin(s.take.z),cos(s.take.z))));
+        float grit=noise(q*41.+variation);
+        c*=.70+.26*noise(q*float2(5.,7.)+variation)+.26*grit;
+        float lichen=smoothstep(.56,.76,noise(q*3.7+11.))*smoothstep(.35,.65,grit);
+        c=mix(c,float3(.50,.51,.40)*(.7+.5*grit),.52*lichen);
+        gloss=.03;
     } else if(m==9) {
         bool birch=c.r>.6;
         float around=atan2(n.x,n.y)*2.3;
         c*=.62+.36*noise(float2(around*3.,p.z*4.))+.24*noise(float2(p.x+p.y,p.z*21.));
         if(birch) {
-            float dash=noise(float2(around*2.2+floor(p.z*13.)*3.7,p.z*31.));
-            c=mix(c,float3(.17,.155,.142),smoothstep(.66,.80,dash));
-            c=mix(c,float3(.23,.20,.175),.75*smoothstep(1.7,.5,p.z+noise(p.xz*5.)));
+            // Fine lenticels, dark scars where branches were shed, and rough bark at the foot.
+            float own=floor(p.x)*3.1+floor(p.y)*7.7;
+            float dash=noise(float2(around*1.1+floor(p.z*17.)*3.7+own,p.z*52.));
+            c=mix(c,float3(.30,.275,.25),.75*smoothstep(.72,.84,dash));
+            float scar=noise(float2(around*1.5+own,p.z*2.3+own));
+            c=mix(c,float3(.15,.135,.125),smoothstep(.76,.84,scar+.10*noise(float2(around*9.,p.z*33.))));
+            c=mix(c,float3(.23,.20,.175),.75*smoothstep(1.5,.6,p.z+.8*noise(float2(around*3.,p.z*4.))));
         } else {
             float plates=noise(float2(around*4.4,p.z*3.1))*noise(float2(around*9.,p.z*8.));
-            c*=.55+1.6*plates;
-            c=mix(c,c*float3(1.75,1.12,.72),smoothstep(2.2,5.4,p.z));
+            c*=.50+1.7*plates;
+            // The bark turns thin and orange higher up, as it does on Scots pine.
+            c=mix(c,c*float3(1.62,1.12,.72),smoothstep(3.2,7.,p.z+1.5*noise(p.xy*.3)));
         }
     }
     if(m==1||m==2||m==3)occ*=.67+.33*smoothstep(.19,.429,p.z);
-    occ*=.56+.44*smoothstep(.004,.113,p.z);
-    // Broken shade thrown by the trees onto the bank and clapboard.
-    if(p.y<1.6) {
+    if(m!=5)occ*=.56+.44*smoothstep(.004,.113,p.z);
+    // Broken shade from the crowns further away than the sun map reaches.
+    float inland=smoothstep(-.4,1.4,shore(p.x)-p.y);
+    if(inland>0.) {
         float canopy=noise(p.xy*.53+p.z*.13)+.34*noise(p.xy*3.1+p.z*.77);
-        cast*=.32+.68*smoothstep(.22,.74,canopy);
-        occ*=.782+.25*noise(p.xy*.83+p.z*.47);
+        float2 far=abs(lightClip(p).xy);
+        float beyond=smoothstep(.80,1.,max(far.x,far.y));
+        cast*=mix(1.,.32+.68*smoothstep(.22,.74,canopy),inland*mix(.30,1.,beyond));
+        occ*=mix(1.,.80+.23*noise(p.xy*.83+p.z*.47),inland);
     }
     float3 rgb=shade(c,n,view,occ,cast,gloss);
     if(m==4)rgb+=c*.18;
@@ -274,31 +382,42 @@ float3 surround(float3 n,float3 p) {
 constant float3 SUNLIGHT=float3(1.74,1.26,.80);
 // The transfer curve shared with the pier, extended for highlights.
 float3 develop(float3 l) {return sqrt(max(l,.0)/(1.+.21*min(l,4.)));}
+// Which part of a spray is leaf. Ragged outline, so no spray ends in a straight edge.
+float leafage(float2 q,float seed,float3 leaf) {
+    float a=atan2(q.y,q.x);
+    float r=length(q)*(1.+.13*sin(a*3.+seed)+.09*sin(a*7.+seed*2.1));
+    return saturate((leaf.r-.42)*4.)*(1.-smoothstep(.66,1.,r+.34*(leaf.g-.5)));
+}
+constant float LEAFSIZE=.52;
+fragment void dapple(Scene i [[stage_in]],texture2d<float> sheet [[texture(12)]]) {
+    float seed=floor(i.mark.y);
+    float2 q=float2((i.mark.x-10.)*2.5,(i.mark.y-seed-.5)*2.5);
+    float3 leaf=sheet.sample(wrap,q*LEAFSIZE+float2(seed*.371,seed*.713),level(1.)).rgb;
+    if(leafage(q,seed,leaf)<.4)discard_fragment();
+}
 fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],texture2d<float> sheet [[texture(12)]],
                          depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]) {
     float3 p=i.pos;
-    if(p.z<0.)discard_fragment();
-    float seed=floor(i.info.a);
-    float2 q=float2((i.rest.w-10.)*2.5,(i.info.a-seed-.5)*2.5);
-    float2 st=q*.31+float2(seed*.371,seed*.713);
+    float seed=floor(i.mark.y);
+    float2 q=float2((i.mark.x-10.)*2.5,(i.mark.y-seed-.5)*2.5);
+    float2 st=q*LEAFSIZE+float2(seed*.371,seed*.713);
     float3 leaf=sheet.sample(wrap,st,bias(-.6)).rgb;
-    // Ragged outline, so no spray ends in a straight edge.
-    float a=atan2(q.y,q.x);
-    float r=length(q)*(1.+.13*sin(a*3.+seed)+.09*sin(a*7.+seed*2.1));
-    float cover=saturate((leaf.r-.42)*4.)*(1.-smoothstep(.66,1.,r+.34*(leaf.g-.5)));
+    float3 view=normalize(s.eye.xyz-p),n=normalize(float3(i.n));
+    // A spray seen from the side would be a dark line hanging in the air.
+    float facing=abs(dot(normalize(cross(dfdx(p),dfdy(p))),view));
+    float cover=leafage(q,seed,leaf)*smoothstep(.10,.30,facing);
     if(cover<.06)discard_fragment();
-    float3 view=normalize(s.eye.xyz-p),n=normalize(i.n);
     float dist=length(s.eye.xyz-p);
     float cast=shadow(depth,portrait,p+sun()*.35,n,i.clip.xy,s);
     float canopy=noise(p.xy*.53+p.z*.13)+.34*noise(p.xy*3.1+p.z*.77);
     cast=max(cast,.35*smoothstep(3.5,8.,p.z))*(.30+.70*smoothstep(.22,.74,canopy));
-    float3 c=i.info.rgb;c*=c;
+    float3 c=float3(i.tint);c*=c;
     c*=float3(.86,.98,.70)*(.36+1.22*leaf.g);
     c=mix(c,c*float3(1.9,1.25,.42),.55*step(.86,hash(float2(seed,floor(leaf.g*9.)))));
     n=normalize(n+float3(leaf.b-.5,.5-leaf.b,(leaf.g-.5)*.6)*.95);
     float nl=dot(n,sun());
     float clump=noise(p.xz*1.1+p.y*.7);
-    float inner=mix(.26,1.,smoothstep(.18,.74,clump));
+    float inner=mix(.40,1.,smoothstep(.18,.74,clump));
     float3 l=c*(float3(1.72,1.26,.80)*saturate((nl+.32)/1.32)*cast+(surround(n,p+float3(0,0,1.6))*1.25)*inner);
     // Late sun shining through the leaves that stand between it and the lens.
     float through=.30+.95*pow(saturate(.5-.5*dot(view,sun())),2.);
@@ -824,8 +943,13 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
     float4 local=mirror.sample(tex,uv+float2(.14*warp.x,.43*warp.y));
     reflection=local.rgb+reflection*(1.-local.a);
     float fres=.174+.76*pow(1.-saturate(dot(-ray,n)),3.82);
+    // The first hand's breadth is a clear film over wet sand.
+    // Past the ends of the modelled shore everything is open water.
+    float deep=max(p.y-shore(p.x),abs(p.x)-62.),lip=smoothstep(0.,.45,deep+.05*g);
+    fres*=mix(.25,1.,lip);
     float cast=shadow(depth,portrait,float3(p,max(0.,at.z)),float3(0,0,1),clip.xy,s);
-    float3 base=mix(float3(.55,.469,.262),float3(.067,.204,.223),smoothstep(1.,5.3,p.y+.57*g));
+    float3 base=mix(float3(.55,.469,.262),float3(.067,.204,.223),smoothstep(-.2,4.1,deep+.57*g));
+    base*=mix(.66,1.,lip);
     base*=.5+.58*cast;
     // Raised water is thin enough for the evening sun to shine through.
     base+=float3(.034,.076,.062)*smoothstep(.02,.22,at.z)*(.35+.9*cast);
@@ -866,16 +990,15 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
 fragment float4 lake(Back i [[stage_in]],constant Shot& s [[buffer(1)]],WATER) {
     float3 ray=normalize(basis(s)*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.));
     float2 uv=i.xy*float2(.5,-.5)+.5;
-    float3 rgb=landscape(env,ray,.35);
-    float away=1000.;
-    if(ray.z<-.003) {
-        float dist=-s.eye.z/ray.z;
-        float3 at=float3(s.eye.xy+ray.xy*dist,0);
-        away=dist*dot(ray,basis(s)[2]);
-        float3 l=water(at,ray,dist,uv,i.clip,0.,s,w,env,depth,portrait,mirror,lift,froth,rings);
-        rgb=mix(l,rgb,smoothstep(173.,561.,dist));
-    }
-    return float4(grade(rgb,uv,s),away);
+    float dist=ray.z<-.003?-s.eye.z/ray.z:1000.;
+    float3 rgb=0.;
+    // The far shore, and the haze in which the lake meets it.
+    if(dist>173.)rgb=landscape(env,ray,.35);
+    if(dist>=1000.)return float4(grade(rgb,uv,s),1000.);
+    float3 at=float3(s.eye.xy+ray.xy*dist,0);
+    float3 l=water(at,ray,dist,uv,i.clip,0.,s,w,env,depth,portrait,mirror,lift,froth,rings);
+    rgb=mix(l,rgb,smoothstep(173.,561.,dist));
+    return float4(grade(rgb,uv,s),dist*dot(ray,basis(s)[2]));
 }
 // The part of the lake the splash deforms, as real geometry.
 struct Swell {float4 clip [[position]];float3 pos;};
@@ -1005,7 +1128,8 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     float contact=0.;
     #define FAR(at) (1.-depth.sample(nearest,at))
     float here=FAR(uv);
-    if(s.dimensions.w>.5 && here>.0030) {
+    // Farther off the baked shade does this, and the bends in the sand would show as facets.
+    if(s.dimensions.w>.5 && here>.0045) {
         // Inverse distance is linear on screen across any flat surface.
         float reach=.17*here/(.043*s.lens.y*2.);
         float2 px=1./size;
@@ -1019,7 +1143,7 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
             float gap=plane-.043/max(1e-5,FAR(uv+o));
             contact+=smoothstep(.006,.045,gap)*(1.-smoothstep(.10,.34,gap));
         }
-        contact=saturate(contact/20.*1.5-.05)*smoothstep(.0030,.0045,here);
+        contact=saturate(contact/20.*1.5-.05)*smoothstep(.0045,.0065,here);
         // Nothing below the lake surface touches anything.
         float3x3 camera=basis(s);
         float3 ray=camera*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.);

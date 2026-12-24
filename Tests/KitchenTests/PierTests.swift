@@ -185,7 +185,8 @@ import simd
   d.storageMode = .shared
   d.usage = .renderTarget
   let t = try #require(renderer.device.makeTexture(descriptor: d))
-  func render(_ input: PierShot) throws -> Data {
+  func render(_ input: PierShot, everything: Bool = false) throws -> Data {
+    renderer.skipsUnseen = !everything
     try renderer.render(into: t, shot: input)
     var data = Data(count: t.width * t.height * 4)
     data.withUnsafeMutableBytes {
@@ -200,11 +201,98 @@ import simd
   let splash = try render(.init(take: 11.22))
   #expect(clue != leap)
   #expect(leap != splash)
-  let replay = try render(.init(take: 4.8))
-  #expect(clue == replay)
+  // The graphics driver may swap in a faster build of a shader after a few frames, or split a
+  // heavy pass, which rounds some pixels differently. A blade of grass can then flip a pixel or
+  // two. That is all a replay may change: the very next frame is far off.
+  func same(_ a: Data, _ b: Data) -> Bool {
+    var total = 0, far = 0
+    for (x, y) in zip(a, b) {
+      let gap = abs(Int(x) - Int(y))
+      if gap > 24 { far += 1 }
+      total += gap
+    }
+    return far <= a.count / 20_000 && Double(total) / Double(a.count) < 0.025
+  }
+  #expect(same(clue, try render(.init(take: 4.8))))
+  #expect(!same(clue, try render(.init(take: 4.8 + 1.0 / 30))))
+  // Leaving out what a pass cannot see must not show, wherever the player looks.
+  let views =
+    [PierShot(take: 4.8), .init(take: 11.22), .init(walk: 1, clock: 3)]
+    + (0..<8).map { .init(walk: 0, look: .init(Float($0) * .pi / 4, 0), clock: 3) }
+  for view in views {
+    #expect(same(try render(view), try render(view, everything: true)), "\(view.walk) \(view.look)")
+  }
   for name in ["Family", "Filmstrip"] {
     #expect(try Data(contentsOf: Resources.url("Pier/\(name).jpg")).count > 2048)
   }
+}
+
+/// The clue is the serving hatch, so every phone must show all of it, from a side where its change
+/// of shape is plain. The kiosk stands with its front to the path and not square to the lens.
+@Test func hatchIsInThePicture() throws {
+  let layout = try JSONDecoder().decode(
+    PierMesh.Layout.self, from: Data(contentsOf: Resources.url("Pier/Pier.json")))
+  let h = try #require(layout.hinge)
+  let turn = try #require(layout.facing)
+  let across = SIMD3<Float>(cos(turn), sin(turn), 0)
+  let front = SIMD3<Float>(-sin(turn), cos(turn), 0)
+  let hinge = SIMD3<Float>(h[0], h[1], h[2])
+  // 16:9 for the smallest phone and 19.5:9 for the others.
+  for aspect: Float in [1334.0 / 750, 2622.0 / 1206] {
+    for take in stride(from: 0.0, through: 9.6, by: 0.4) {
+      let sight = PierShot(take: take).sight(aspect: aspect)
+      for side: Float in [-1.27, 1.27] {
+        // Its lower edge hangs down to the counter, or stands out over it.
+        for corner in [.zero, SIMD3(0, 0, -1.33), front * 1.33] {
+          let p = hinge + across * side + corner
+          #expect(sight.sees(p, p), "\(aspect) \(take) \(corner)")
+        }
+      }
+    }
+  }
+  let lens = normalize(SIMD3<Float>(5, 11.67, h[2]) - hinge)
+  let angle = acos(dot(lens, front)) * 180 / .pi
+  #expect((15...40).contains(angle), "\(angle)")
+}
+
+/// Every triangle belongs to exactly one block, and stands inside the box that stands for it.
+@Test func blocksHoldTheirTriangles() throws {
+  let layout = try JSONDecoder().decode(
+    PierMesh.Layout.self, from: Data(contentsOf: Resources.url("Pier/Pier.json")))
+  let data = try Data(contentsOf: Resources.url("Pier/Pier.bin"))
+  #expect(data.count == layout.vertices * 48 + layout.indices * 4)
+  let hinge = try #require(layout.hinge), turn = try #require(layout.facing)
+  let pivot = SIMD3(hinge[0], hinge[1], hinge[2])
+  let axis = SIMD3(cos(turn), sin(turn), 0)
+  var next = 0, crooked = 0
+  data.withUnsafeBytes { raw in
+    let vertices = raw.bindMemory(to: Float.self)
+    let indices = UnsafeRawBufferPointer(rebasing: raw[(layout.vertices * 48)...])
+      .bindMemory(to: UInt32.self)
+    for part in layout.parts ?? [] {
+      #expect(part.first == next)
+      for block in part.blocks ?? [] {
+        #expect(block.first == next && block.count % 3 == 0)
+        next += block.count
+        var outside = 0
+        for i in block.first..<next {
+          let v = Int(indices[i]) * 12
+          let p = SIMD3(vertices[v], vertices[v + 1], vertices[v + 2])
+          let n = SIMD3(vertices[v + 4], vertices[v + 5], vertices[v + 6])
+          if abs(length(n) - 1) > 0.01 { crooked += 1 }
+          // The hatch and its stays must fit however far it is open.
+          for angle: Float in vertices[v + 11] > 0.5 ? [0, 0.06, 0.36, 1, 1.55] : [0] {
+            let q = pivot + simd_quatf(angle: angle, axis: axis).act(p - pivot)
+            if any(q .< block.low) || any(q .> block.high) { outside += 1 }
+          }
+        }
+        #expect(outside == 0, "\(part.name) \(block.first)")
+      }
+      #expect(part.first + part.count == next)
+    }
+  }
+  #expect(crooked == 0)
+  #expect(next == layout.indices)
 }
 
 /// Giving an order takes no time, whatever the player is busy with, and the latest one counts.

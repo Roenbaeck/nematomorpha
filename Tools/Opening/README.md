@@ -42,7 +42,39 @@ Keep those times and sightlines stable when adding the Saturday review. The fami
 
 ## Art and sound
 
-Blender exports a metre-scale pier, a crooked ladder, kiosk, movable serving hatch, beach, vegetation, and a full-body performance. The trees and shrubs are sprays of leaves cut from `Leaves.png`, which `pier.py` draws itself.
+Blender exports the pier and the beach in metres, and a full-body performance. The trees and shrubs are sprays of leaves cut from `Leaves.png`, which `pier.py` draws itself.
+
+### The far shore and the sky
+
+`Lake.png` is a painting of half the horizon. `panorama.py` makes the whole circle from it, up to straight overhead, and writes `Panorama.png`. It lifts the trees off the painted sky and lays them round the circle in five overlapping stretches, some of them mirrored. A stretch gives way to the next along a line that runs through the gaps between the trees, so no tree is cut. A stand of tall pines covers the far side of the hill in the west. The sky behind the trees comes from three stretches of the painting, joined where the sky is clear or where one cloud runs into another. Where tall trees covered the painted sky, the open sky from the middle of the painting takes its place. Higher up it passes into drawn clouds. The two ends of the picture meet behind the woods.
+
+`landscape()` in `Lake.metal` looks the panorama up for the sky and for everything that reflects it. The size of the picture is written in both files. Change them together.
+
+### The beach
+
+`pier.py` builds the pier and calls the other scripts for the rest:
+
+| File | Contents |
+| --- | --- |
+| `mesh.py` | Shapes, noise, and the soft shade baked into corners and onto the ground around things |
+| `shore.py` | The cove, the ground and what covers it, road, stones, reeds, grass and trees |
+| `kiosk.py` | The kiosk from plinth to roof tiles, its hatch, the shop inside, the paving and the sitting wall |
+| `furniture.py` | Sign, benches, tables, bins, bicycles, towels, the siblings’ blanket, changing hut and road barrier |
+| `signs.swift` | Everything painted or printed, on one sheet: `Signs.jpg` |
+
+The kiosk stands where the path from the road ends. It looks at the place where road, path and pier meet, which everybody passes. It does not face the camera. `KIOSK` and `FACING` at the top of `shore.py` move and turn it together with its yard, paving, wall and lights.
+
+The picture and the story depend on a few distances:
+
+* The camera of the take stands at (5, 11.67, 1.97). Between x = −7.4 and −5 it looks at the hatch across the edge of the sand. Keep everything there lower than 1.7 m above the lake.
+* The camera sees the hatch 37° off its front. Beyond 40° it is hard to tell whether it is open.
+* The ground at the kiosk is 0.62 m above the lake. Above 0.8 m one would see the water by the pier from there, and the plot says one cannot.
+* The shoreline stays at least 8 m from where Elin lands, at (2.10, 9.47).
+* A tree south-east of the kiosk throws its shade on the painted sun. Check the hatch after moving one.
+
+`shore()` and the light directions exist both in the scripts and in `Lake.metal`. `PierRenderer.swift` repeats the reach of the sun map. Change them together.
+
+The triangles are sorted into blocks, listed in `Pier.json` with the box each one fills. The game draws only the blocks that a pass can see. Small things cast no shadow and have no reflection. Blocks marked `today` hold what people have brought along, such as towels, bags and the siblings’ blanket. The childhood picture leaves them out. The test `pierMetalReplay` compares the result with a picture where nothing is left out.
 
 Elin uses the same base mesh, face, jaw shape and hair as the kitchen. `swimmer.py` relaxes her fingers, cuts the shirt and shorts from her body on exact planes, and drapes them with Blender’s cloth solver. The drape is cached in `work/opening/`. It then models the goggles, bakes ambient occlusion and binds everything to 27 joints. Childhood proportions, the foreground sibling and the colour of the old print are rendered by the game. The childhood picture is the top of the same jump. It could use a separate childhood performance in a later pass.
 
@@ -73,7 +105,7 @@ The solver’s cells are 3 cm wide, too coarse for spray. `ripples.py` therefore
 
 Her feet reach the water at 10.92 s. The crown peaks near 11.3 s and the jet near 11.5 s, close to the loudest moment of the recorded splash at 11.4 s.
 
-On an iPhone 16 Pro at its full 2622 × 1206 the pier holds 30 frames a second. At full GPU speed it takes about 12 ms of GPU time a frame, and the heaviest splash frame takes 18 ms of the 33 available. See the [frame measurements](../Performance/README.md). If it needs to be cheaper, start with the contact shading and the leaves.
+On an iPhone 16 Pro at its full 2622 × 1206 the pier holds 30 frames a second. When asked for 60 frames a second it takes 12 to 15 ms of GPU time a frame, and about 33 ms during the splash. A normal run has 33 ms a frame. Single splash frames took up to 41 ms there, yet none reached the screen late once the scene was running. The splash has little to spare, so measure it after adding anything to the scene. See the [frame measurements](../Performance/README.md). If it needs to be cheaper, start with the contact shading and the leaves.
 
 To inspect the model, add `--zoom` and `--look` to a still:
 
@@ -90,6 +122,8 @@ The runtime files are in `Sources/Kitchen/Stage/Pier`. The kitchen character and
 ```sh
 mkdir -p work/opening
 BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+swift Tools/Opening/signs.swift Sources/Kitchen/Stage/Pier/Signs.jpg
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/panorama.py
 "$BLENDER" -b -t 6 --factory-startup --python-exit-code 1 -P Tools/Opening/pier.py
 "$BLENDER" -b -t 6 --factory-startup --python-exit-code 1 -P Tools/Opening/swimmer.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/motion.py
@@ -102,6 +136,8 @@ swift build -c release
 bash Tools/Opening/album.sh
 swift build -c release
 ```
+
+`pier.py` takes about 20 seconds. With `QUICK=1` in the environment it takes 12, with coarser shade in the corners and no `.blend` file. Run it without before keeping the result. `panorama.py` takes about 15 seconds. The family print and the filmstrip show the beach and the far shore, so run `album.sh` after every change to either.
 
 `motion.py` needs the joint positions that `swimmer.py` leaves in `work/opening/Rig.json` and ten recordings in `work/mocap/cmu`. It takes a few seconds, so timing and poses can change without rebuilding the model. If the jump changes, run `splash.py` and `ripples.py` again. `splash.py` takes about 20 minutes on an M1 Pro and leaves 7 GB in `work/opening/splash`. Once `ripples.py` has run, only `surface.npz` and `tank.json` are needed there. For a rough look in 80 seconds, give both scripts `-- 60`. `ripples.py` alone takes under a minute, and it holds everything about the spray and foam. The recordings are not in the repository. Fetch them once:
 
@@ -125,7 +161,7 @@ The ten recordings are from the Carnegie Mellon University Graphics Lab Motion C
 
 The built-in ImageGen tool generated two static material inputs. All positions are relative to the repository root. The following are the complete generation prompts.
 
-### Sources/Kitchen/Stage/Pier/Lake.png
+### Tools/Opening/Lake.png
 
 > Ultra-wide 3:1 photorealistic panoramic background plate for a Swedish lake game, handheld full-frame digital landscape photograph captured from a boat at eye level, exactly horizontal horizon. Look straight toward the far shore across a Swedish freshwater lake, late August at 6:40 pm. Absolutely nothing in the foreground. In the middle distance a beautiful continuous forest of richly textured individual irregular Scots pine crowns, spruce and silver birch catching low amber sunlight from the left in patches with broken cool shadows. Trees go right down to a very thin irregular granite shore with a few bright reeds and boulders. Forest on the left rises medium-high, recedes behind a very gentle rounded headland in the centre showing misty layers of forest in the distance and is taller again on the right, with unique spacing. A couple of tiny traditional falun red Swedish wooden summer cottages with white window frames peep through the trees far to the right. No people, boats, docks or signs. Subdued pale blue summer sky with high, warm ivory scattered cumulus, lovely painterly clouds in a very natural sky. Shoreline at about 65% down, the remaining lower 35% shows rippled blue-green lake with a dark pine reflection. No framing. Realistic documentary photography with exquisite image detail and a soft cinematic quality, nostalgic light but no grading effects, not a sunset, no sun disc. Wide panoramic format, straight verticals, no fisheye, no lettering or graphics.
 
