@@ -2,7 +2,7 @@
 
 Chapter One, scene 2 ([PLOT.md](../../PLOT.md#2--the-man-in-the-shirt)). Friday, 18:52, on the same beach as [the opening](../Opening/README.md), minutes after the film of Elin's jump. This is the shooting script. Everything built for the scene agrees with the places, times, names and file formats below. Change them here first.
 
-The fate of the man is fixed. There is no score and no hint that a faster tap would have saved him. Nobody speaks about hair, and no strand is ever shown. Nothing graphic: his face is turned away or hidden by the people around him from the moment they bring him in. He is not in the film of the jump. The others are: Anders, Sara, Johan, Vera and Nour are on the beach from the first picture of the opening.
+The fate of the man is fixed. There is no score and no hint that a faster tap would have saved him. Nobody speaks about hair, and no strand is ever shown. That Elin feels something in her hand has to be told by what she does with it. Nothing graphic: his face is turned away or hidden by the people around him from the moment they bring him in. He is not in the film of the jump. The others are: Anders, Sara, Johan, Vera and Nour are on the beach from the first picture of the opening.
 
 ## Places
 
@@ -52,9 +52,9 @@ Times count from the start of each stretch. A loop runs until the player acts or
 | `point` | loop, at most 14 s | The operator answers. Sara searches at WRONG, Elin kneels at the edge above SPOT. The player taps the place on the pier. |
 | `cross` | 7 s | Sara wades to SPOT. Elin slides into the lake on the other side, at (1.45, 5.70), and looks under the boards. Johan runs in from the sand at (−5.40, 0.20) and joins them at (−2.15, 5.10). |
 | `search` | loop | All three reach down and find nothing. The player runs ashore, reads the sign to the operator, and sends Nour to the gate. |
-| `found` | 14 s | Several minutes later. Johan and Sara walk backwards with him between them, from (−2.10, 4.90) to the edge of the sand at (−3.10, 0.90). Elin pushes at his feet, falls behind, and from 7.5 s stands still at (−2.00, 3.80), knee-deep. From 8.5 s she holds her right hand out in front of her, fingers apart, and looks at it. |
+| `found` | 14 s | Several minutes later. Johan and Sara walk backwards with him between them, from (−2.10, 4.90) to the edge of the sand at (−3.10, 0.90). Elin pushes at his feet, falls behind, and from 7.5 s stands still at (−2.00, 3.80), knee-deep. From 4.7 s her right hand is drawn after him, closed, until it comes free (5.3 s). It stays closed. She looks after him. Then she raises the hand (7.0 s), supports it with the other one, opens it as it turns over (8.1–9.5 s) and looks. She starts back (9.95 s), shakes it four times (10.4–11.65 s), looks at him on the sand, brushes the palm twice with her left hand (12.2–12.95 s), and then holds her own wrist and looks at the hand again. |
 | `sand` | loop, 20 s | He lies at SAND. Johan kneels on his lake side and presses, 110 a minute. Sara kneels at his head, her back to the player. The player has turned towards them. Elin still stands in the water, outside the picture. |
-| `crews` | loop | Later. Two responders kneel on either side of him, hiding most of him. One has taken over the presses. The ambulance stands on the road by the bicycles. Sara shivers under a blanket at (−6.00, 0.10), Johan sits on the sand at (−5.20, −1.30). Elin stands alone at SHORE, looking at her right hand, the one she looks at in the kitchen. Her goggles are off. It is 19:04. |
+| `crews` | loop | Later. Two responders kneel on either side of him, hiding most of him. One has taken over the presses. The ambulance stands on the road by the bicycles. Sara shivers under a blanket at (−6.00, 0.10), Johan sits on the sand at (−5.20, −1.30). Elin stands alone at SHORE with her right hand, the one she looks at in the kitchen. She rubs its palm with the other hand, wipes it on her leg and looks at it again. Her goggles are off. It is 19:04. |
 
 ### Acts
 
@@ -74,11 +74,11 @@ One act is one person's movement in one stretch, in world coordinates. Loops clo
 | `elin.enter` | 7 s | Up from her knees, across the boards, down into the lake on the east side. Ends as `elin.search` begins. |
 | `elin.search` | loop 8 s | At (1.45, 5.70), 1 m deep, bending to look under the boards. |
 | `elin.fallback` | 14 s | `found` |
-| `elin.hand` | loop 8 s | Goes on from the end of `elin.fallback`. |
-| `elin.shore` | loop 10 s | At the edge of the lake in `crews`. Her hand again, thumb rubbing the fingers. |
-| `elin.lookup` | 3 s | From `elin.shore`: she hears her name and looks at the player at (−0.60, 2.20). |
+| `elin.hand` | loop 8 s | Goes on from the end of `elin.fallback`: she holds her own wrist and looks at the hand. |
+| `elin.shore` | loop 10 s | At the edge of the lake in `crews`. Her hand again. Her left hand rubs the palm until 4 s. At 5.2 s she wipes it down her thigh, twice, and at 8 s she looks at it again. |
+| `elin.lookup` | 3 s | From `elin.shore`, begun when the player has turned to her: she wipes the hand on her leg once more, hears her name, stops with it there and looks at the player at (−0.60, 2.20). |
 | `sara.stand` | loop 10 s | In the shallows, looking out at the lake. Also in the opening. |
-| `sara.turn` | 4 s | From `sara.stand`: she hears Elin call and turns to the pier in two steps, 0.5 … 1.5 s. |
+| `sara.turn` | 4 s | From `sara.stand`: she hears Elin call and turns to the pier in two steps, 1.1 … 1.85 s. |
 | `sara.look` | loop 8 s | There, looking from the brown water to Elin and back. |
 | `sara.alarm` | 7.5 s | From `sara.look` to WRONG. She understands, shouts at 3.2 s and ends bent over the water, as `sara.search` begins. |
 | `sara.search` | loop 8 s | At WRONG. Bent over, both hands under water. |

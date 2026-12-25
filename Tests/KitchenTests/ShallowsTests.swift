@@ -59,8 +59,8 @@ private func recordings() throws -> Acts {
   #expect(story.now > 120 && story.now < 250, "\(story.now)")
   let elin = try #require(story.shot.people.first { $0.id == "elin" })
   #expect(elin.sheds == ["goggles", "lens"])
-  // Sara shouts for help while Elin still calls to him. Nobody else talks over anybody.
-  #expect(talk <= 2)
+  // Nobody talks over anybody.
+  #expect(talk <= 1)
   #expect(lines.contains(helps ? "there" : "here"))
   #expect(lines.contains(helps ? "address" : "local"))
   #expect(lines.contains(helps ? "ask" : "offer"))
@@ -208,6 +208,56 @@ private func recordings() throws -> Acts {
     }
     before = here
   }
+}
+/// Something has stayed in Elin's hand. She lifts it closed, opens it, shakes it and brushes it off, and
+/// on the shore she wipes it on her leg. The player never sees anything there, so her hands have to tell it.
+@Test func elinShakesHerHand() throws {
+  let acts = try recordings()
+  let skeleton = Skeleton(
+    rest: try JSONDecoder().decode(
+      Rest.self, from: Data(contentsOf: Resources.url("Pier/Motion.json"))
+    ).rest)
+  func hand(_ act: String, _ time: Double) throws
+    -> (wrist: SIMD3<Float>, left: SIMD3<Float>, bent: Float, tip: Float)
+  {
+    let p = skeleton.places(
+      try #require(acts.pose([ActCue(act: act, time: time, share: 1)], on: skeleton)))
+    let palm = simd_normalize(p[10] - p[9]), finger = simd_normalize(p[11] - p[10])
+    return (p[9], p[20], acos(simd_dot(palm, finger)) * 180 / .pi, p[11].z - p[9].z)
+  }
+  // Closed from the moment he is drawn away from her until she has it in front of her eyes. Then open.
+  for t in stride(from: 5.0, through: 8.0, by: 0.1) {
+    #expect(try hand("elin.fallback", t).bent > 42, "\(t)")
+  }
+  let shut = try hand("elin.fallback", 8), open = try hand("elin.fallback", 9.7)
+  #expect(open.bent < shut.bent - 25)
+  #expect(shut.wrist.z > (try hand("elin.fallback", 6.6)).wrist.z + 0.25)
+  // Thrown down at least three times, by a good part of its length.
+  let tips = try stride(from: 10.3, through: 11.75, by: 1 / 30.0).map {
+    try hand("elin.fallback", $0).tip
+  }
+  var throwing = false, throwsDown = 0
+  for tip in tips {
+    if !throwing, tip < -0.08 { throwing = true; throwsDown += 1 }
+    if tip > -0.04 { throwing = false }
+  }
+  #expect(throwsDown >= 3, "\(tips)")
+  // The other hand supports it, lets go of it in the fright, and comes back.
+  func apart(_ time: Double) throws -> Float {
+    let both = try hand("elin.fallback", time)
+    return simd_distance(both.wrist, both.left)
+  }
+  for t in [8.2, 9.7, 13.9] {
+    let distance = try apart(t)
+    #expect(distance < 0.17, "\(t)")
+  }
+  #expect(try apart(10.6) > 0.4)
+  // On the shore it goes down to her thigh and comes back up to her eyes. She wipes it there
+  // once more when the player calls, who has only turned to her then.
+  let eyes = try hand("elin.shore", 4.5).wrist.z
+  #expect(try hand("elin.shore", 6.8).wrist.z < eyes - 0.2)
+  #expect(abs(try hand("elin.shore", 8.6).wrist.z - eyes) < 0.05)
+  #expect(try hand("elin.lookup", 1.3).wrist.z < eyes - 0.2)
 }
 private struct Rest: Decodable { let rest: [SIMD3<Float>] }
 private struct Company: Decodable { let people: [String: Rest] }

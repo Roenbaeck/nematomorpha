@@ -76,7 +76,7 @@ It's been more than half a minute. The woman shouts for help.
 
 The woman reaches down beside the white board. Her hands come up empty. Elin looks under the pier from the other side. A man wades out from the sand to join them. From above, the whole patch of water is opaque with silt.
 
-Cut ahead. Several minutes have elapsed on the call timer. Someone shouts, “We've got him.” As the three of them bring him in, Elin falls a pace behind. For a moment she holds one hand out in front of her, fingers apart.
+Cut ahead. Several minutes have elapsed on the call timer. Someone shouts, “We've got him.” As the three of them bring him in, Elin falls a pace behind. One of her hands has stayed closed. She raises it, supports it with the other, and opens it. She starts back, shakes it hard and brushes it off. Then for a moment she looks at it again, fingers apart.
 
 You stay on the boards. From here the surface reflects the sky. You cannot see what she sees.
 

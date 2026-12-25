@@ -24,14 +24,20 @@ def read(path):
 SHALLOWS = ('wade', 'listen', 'under', 'wait', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
 
 
-def group(frame, place='kitchen'):
+def stretches(report):
+    """Reports of the scene before it had `wait`, builds 26 to 28, end with a lower number."""
+    last = max((int(f['scene']//100) for f in report['frames']), default=0)
+    return SHALLOWS if last >= SHALLOWS.index('end') else tuple(s for s in SHALLOWS if s != 'wait')
+
+
+def group(frame, place='kitchen', names=SHALLOWS):
     t = frame['scene']
     if place == 'pier':
         return ('pier' if t < 0 else 'hatch' if t < 6 else 'jump' if t < 10.9
                 else 'splash' if t < 12 else 'surfacing')
     if place == 'shallows':
         # The benchmark writes the stretch's number in whole hundreds and the time within it after that.
-        return SHALLOWS[min(int(t//100), len(SHALLOWS)-1)]
+        return names[min(int(t//100), len(names)-1)]
     if frame['choice']:
         return 'choice'
     if frame['focus'] > .02:
@@ -51,6 +57,7 @@ def group(frame, place='kitchen'):
 
 def frames(report):
     previous = None
+    place, names = report.get('place', 'kitchen'), stretches(report)
     for f in report['frames']:
         start, end = f.get('gpuStart', 0), f.get('gpuEnd', 0)
         valid = not f['gpuFailed'] and end > start > 0
@@ -58,7 +65,7 @@ def frames(report):
         interval = (stamp-previous)*1000 if stamp > 0 and previous else None
         if stamp > 0:
             previous = stamp
-        yield dict(scene=f['scene'], part=group(f, report.get('place', 'kitchen')), focus=f['focus'], thermal=f['thermal'],
+        yield dict(scene=f['scene'], part=group(f, place, names), focus=f['focus'], thermal=f['thermal'],
                    interval=interval, gpu=(end-start)*1000 if valid else None,
                    wait=(f['acquired']-f['draw'])*1000,
                    cpu=(f['commit']-f['acquired'])*1000,

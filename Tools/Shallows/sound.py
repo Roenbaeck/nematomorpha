@@ -349,6 +349,12 @@ def found():
         panting(b,start+.3,13.4,(1.12,.9),(.34,.62),lung,pan*.9)
     # Elin behind them, until she stops.
     for i,f in enumerate([(.67,1.67),(1.80,2.77),(2.90,3.80),(3.90,4.83),(4.93,6.27),(6.47,7.33)]):stride(b,f,.33,.85,-.05,-.5*(-1)**i)
+    # She starts back from her own hand (acts_elin.py: FLINCH), shakes it and brushes it off. The drops reach the lake a moment after each throw.
+    b.lay(breath(.30,False,1.25,'woman'),9.98,1,.2);b.lay(breath(.62,True,.62,'woman'),10.55,1,.2);b.lay(breath(.40,False,.6,'woman'),11.6,1,.2);b.lay(breath(.8,True,.5,'woman'),12.05,1,.2)
+    for a,g in [(10.43,.98),(10.75,.85),(11.08,.67),(11.44,.41)]:
+        for _ in range(int(3+6*g)):b.lay(drop('water',g*rng.uniform(.45,1.15)),a+rng.uniform(.14,.40),1.25,.2+rng.uniform(-.12,.12))
+    for a in (12.26,12.70):
+        q=times(.24);b.lay(fade(noise(.24,700,5200)*np.sin(np.pi*q/.24)**1.5*.16,.01,.04),a,1,.2)
     for a,g in [(10.15,.6),(11.0,.7),(12.35,.75)]:                  # wet weight on wet sand
         q=times(.5);y=band(texture(.5,.8),120,1500)*np.sin(np.pi*q/.5)**1.4*.55+noise(.5,500,3000)*np.sin(np.pi*q/.5)**2*.10*(.4+.6*drift(.5,50));b.lay(fade(y,.02,.1),a,g,.02)
         b.lay(np.sin(2*np.pi*(66*q-40*q*q))*np.exp(-q*17)*.16,a+.04,g)

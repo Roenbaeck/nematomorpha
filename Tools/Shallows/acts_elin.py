@@ -148,28 +148,59 @@ def enter():
     return out.after(peer(),.5,0).into(search(),.9)
 
 ALONE=np.array([-2.0,3.8]);INWARD=-.12          # where she stops, and faces the shore
-PALM=np.array([.035,-.425,1.195])               # her right hand in front of her, counted from her chest and mirrored by itself
+PALM=np.array([.040,-.395,1.120])               # her right hand, held in front of her, counted from her chest and mirrored by itself
+FREE=LOOSE+.62                                  # he is pulled away from her, and what she held on to comes with her hand
+RAISE,OPEN,FLINCH,SHAKE,CLEAN,BRUSH=7.0,8.05,9.95,10.38,11.65,12.2   # her closed hand comes up, opens, is thrust away, shaken, still again, and brushed
+SHUT=.80                                        # as far as the fingers bend. Beyond that the little finger breaks out of the fist.
 def beheld(t,still=1.):
-    """Goals for a hand held out in front of her. It turns a little, and the fingers never quite close."""
+    """Goals for her right hand, open in front of her. It turns a little, and the fingers never quite close."""
     p=2*pi*np.asarray(t,float)/8;turn=.16*np.sin(p)+.07*np.sin(3*p+1);n=len(p)
-    finger=np.c_[.30-.10*np.sin(p+.7),-.66+0*p,.60+.08*np.sin(2*p)];palm=np.c_[.25-turn,.62+.10*np.sin(p+2),.74+0*p]
-    return dict(side=-1,frame='chest',at=PALM+np.c_[.008*np.sin(2*p+1),.006*np.sin(p),.010*np.sin(p+.4)+.004*np.sin(3*p)],finger=finger,palm=palm,touch='palm',curl=-.05+.06*np.sin(p-.6)+.03*np.sin(3*p),reach=None,elbow=[.35,.25,-1.])
+    finger=np.c_[.10-.10*np.sin(p+.7),-.86+0*p,.34+.08*np.sin(2*p)];palm=np.c_[-.25-turn,.42+.10*np.sin(p+2),.84+0*p]
+    return dict(side=-1,frame='chest',at=PALM+np.c_[.008*np.sin(2*p+1),.006*np.sin(p),.010*np.sin(p+.4)+.004*np.sin(3*p)],finger=finger,palm=palm,touch='palm',curl=.02+.06*np.sin(p-.6)+.03*np.sin(3*p),reach=None,elbow=[.35,.25,-1.])
+def held(right,**more):
+    """Goals for the left hand under the right one, round its wrist. `right` holds goals for the right hand."""
+    at=np.asarray(right['at'],float);wrist=at-unit(np.asarray(right['finger'],float))*.095
+    return dict(dict(side=1,frame='chest',at=wrist*[-1,1,1]+[.012,.006,-.045],finger=[-.86,-.42,.10],palm=[.10,-.12,.95],touch='palm',curl=.62,reach=None,elbow=[.6,.2,-.9]),**more)
+def caught(t):
+    """Goals for her right hand from the moment he is gone. Something has stayed in it. She lifts it
+    closed, opens it slowly, feels it move, flings it away and shakes it. Nothing is there."""
+    t=np.asarray(t,float);n=len(t);k=ease(FLINCH,FLINCH+.34,t);q=np.clip((t-SHAKE)/(CLEAN-SHAKE),0,1)
+    # Four throws from the elbow, each weaker than the one before. Down is quicker than up.
+    turn=2*pi*3.75*q**.92;throw=np.sin(turn+.45*np.sin(turn))*(1-q)**.5*ease(SHAKE-.06,SHAKE+.08,t)*(1-ease(CLEAN-.12,CLEAN,t))
+    close=np.array([.035,-.330,1.190]);out=np.array([.200,-.455,.955])
+    lift=ease(RAISE,RAISE+1.05,t);near_=ease(OPEN+.6,OPEN+1.6,t);wince=gate(FLINCH-.13,FLINCH-.04,FLINCH,FLINCH+.12,t)
+    at=close+np.outer(1-lift,[.08,-.08,-.36])+np.outer(near_,[0,.015,.015])+np.outer(wince,[0,.02,.012]);at=mix(at,out,k[:,None])+np.outer(throw,[.03,-.045,-.165])
+    # The palm turns down by way of the midline, with the thumb on top, the only way a wrist goes.
+    over=ease(FLINCH+.16,FLINCH+.52,t);row=lambda v:np.tile(np.array(v,float),(n,1));three=lambda a,b,c:mix(mix(row(a),row(b),k[:,None]),row(c),over[:,None])
+    finger=three([-.02,-.92,.30],[-.05,-.90,-.20],[-.06,-.72,-.62])+np.outer(throw,[.04,.30,-.80])
+    palm=three([-.35,.36,.84],[-.95,.05,.10],[-.50,.35,-.65])+np.outer(throw,[0,-.55,-.10])
+    # The closed hand comes up with the knuckles on top, and turns over as it opens.
+    shut=(1-ease(OPEN+.30,OPEN+1.35,t))[:,None];finger=mix(finger,np.array([-.30,-.94,.10]),shut);palm=mix(palm,np.array([-.45,.10,-.86]),shut)
+    curl=curve(t,(OPEN,SHUT),(OPEN+.45,.66),(OPEN+.72,.62),(OPEN+1.45,.24),(OPEN+1.65,.16),(FLINCH-.13,.14),(FLINCH-.03,.46),(FLINCH+.20,-.10),(SHAKE,0),(CLEAN,.04))+.10*np.maximum(0,-throw)
+    return dict(side=-1,frame='chest',at=at,finger=finger,palm=palm,touch='palm',curl=curl,reach=None,elbow=[.45,.25,-1.])
+def brushing(t,right):
+    """The left hand sweeps over the right palm, from the wrist and out over the fingers, twice."""
+    t=np.asarray(t,float);s=ease(BRUSH+.05,BRUSH+.27,t)-ease(BRUSH+.30,BRUSH+.48,t)+ease(BRUSH+.50,BRUSH+.74,t);off=gate(BRUSH+.25,BRUSH+.33,BRUSH+.42,BRUSH+.50,t)
+    ahead=unit(np.asarray(right['finger'],float))*[-1,1,1];at=np.asarray(right['at'],float)*[-1,1,1]+ahead*(-.045+.155*s)[:,None]+np.outer(1+1.6*off,[.012,0,.030])
+    return dict(side=1,frame='chest',weight=gate(BRUSH-.40,BRUSH,BRUSH+.72,BRUSH+1.0,t),at=at,finger=[-.88,-.42,-.10],palm=[-.10,.05,-.95],touch='palm',curl=.12,reach=None,elbow=[.8,.2,-.6])
 def alone(t,frame=0):
     """Knee-deep, with the weight on one leg. She breathes hard at first."""
     her=Actor('elin');a=her.waiting(t,ALONE,INWARD,frame=frame,wide=1.25,sway=.6).steady();a.bow(.05,hips=.3);return a
 GAZE=dict(weight=.95,smooth=4,live=.3)
 def palm_of(a_hand,t):
     """Where that hand is, for her eyes, close enough before she is settled."""
-    f=way(INWARD);l=way(INWARD+pi/2);z=float(Bed.height(*ALONE));return np.r_[ALONE,z]+f*.47-l*.03+Z*1.14
+    f=way(INWARD);l=way(INWARD+pi/2);z=float(Bed.height(*ALONE));x,y,h=np.moveaxis(np.asarray(a_hand if np.ndim(a_hand) else PALM,float),-1,0)
+    return np.r_[ALONE,z]+np.multiply.outer(.045-y,f)-np.multiply.outer(x,l)+np.multiply.outer(h-.055,Z)
 @cache
 def hand():
-    """She looks at her hand. Nothing else moves her."""
+    """She has hold of her own wrist and looks at that hand. Nothing else moves her."""
     t=clock(8)[:240];a=alone(clock(9.5)).looped(240);a.breathe(t,.020,.375)
-    return a.settle(stage(),still=True,wrap=True,hands=[dict(beheld(t),weight=1.)],look=dict(at=palm_of(0,t),**GAZE))
+    mine=beheld(t);return a.settle(stage(),still=True,wrap=True,hands=[dict(mine,weight=1.),held(mine,weight=1.)],look=dict(at=palm_of(0,t),**GAZE))
 
 def fallback():
     """She pushes at his feet. They slip away from her, she wades on, slows down and stops, and forgets
-    the others. Then she lifts one hand out of the water, with the fingers apart, and looks at it."""
+    the others. Her right hand has stayed closed around something. She raises it, opens it, starts
+    back, shakes it and brushes it off, but the hand still feels it."""
     her=Actor('elin');t=clock(FOUND);n=len(t);l,r=feet(t);mid=.5*(l+r);xy,h=hips(t);back_=-way(h)[:,:2];gone=LOOSE+.25
     # Her way is that of his feet, a step behind, until she loses them.
     push=mid[:,:2]+back_*.52;i=round(gone*RATE);v=np.linalg.norm(np.diff(push[:i],axis=0),axis=1).mean()*RATE
@@ -184,44 +215,66 @@ def fallback():
     hands=[]
     for s_,foot,late in((1,l,.40),(-1,r,0.)):
         # Under his heels. One hand loses hold before the other, and they come after him empty.
-        grip=foot+np.c_[back_*.045,np.full(n,-.055)];off=1-ease(LOOSE+late-.12,LOOSE+late+.35,t)
-        hands.append(dict(side=s_,weight=off,at=grip,touch='palm',curl=.55,reach=None))
+        # The right one is drawn after him a little longer, closed, and then comes free.
+        tow=ease(LOOSE-.15,LOOSE+.35,t)*(s_<0);grip=foot+np.c_[back_*(.045+.13*tow)[:,None],-.055+.02*tow];off=1-(ease(LOOSE+late-.12,LOOSE+late+.35,t) if s_>0 else ease(FREE-.03,FREE+.30,t))
+        hands.append(dict(side=s_,weight=off,at=grip,touch='palm',curl=.55 if s_>0 else .55+(SHUT-.55)*ease(LOOSE-.7,LOOSE,t),reach=None))
         # Wading, the hands lie out on the water.
-        z=np.maximum(deep+.03,.75);w=(1-off)*(1-ease(7.4,8.3,t) if s_>0 else 1-ease(7.9,8.7,t))
-        hands.append(dict(side=s_,weight=w,frame='heading',at=np.c_[.33+.03*np.sin(2.6*t),-.26+.07*np.sin(3.1*t+s_*1.3),z],touch='palm',curl=.25,reach=None))
-    show=ease(8.35,9.75,t);held=beheld(t-FOUND);rise=np.c_[.05*(1-show),.05*(1-show),-.30*(1-show)]
-    hands.append(dict(held,at=held['at']+rise,curl=held['curl']+.35*(1-ease(8.9,10.2,t)),weight=ease(8.05,8.95,t)))
-    down=np.r_[ALONE+way(INWARD)[:2]*.40-way(INWARD+pi/2)[:2]*.10,-.02]
-    eyes=mix(mid,point(carried(),'chest',t),.35*ease(1,3,t)[:,None]);eyes=mix(eyes,down,ease(5.6,7.4,t)[:,None]);eyes=mix(eyes,palm_of(0,t),ease(8.3,9.7,t)[:,None])
+        z=np.maximum(deep+.03,.75);w=(1-off)*(1-ease(RAISE+.15,RAISE+.95,t) if s_>0 else 1-ease(RAISE,RAISE+.7,t))
+        # The right one stays closed, held low in front of her.
+        hands.append(dict(side=s_,weight=w,frame='heading',at=np.c_[.33+.03*np.sin(2.6*t),-.26+.07*np.sin(3.1*t+s_*1.3),z] if s_>0 else np.c_[.36+.02*np.sin(2.6*t),-.22+.04*np.sin(3.1*t-1.3),deep+.12],touch='palm',curl=.25 if s_>0 else SHUT,reach=None,**({} if s_>0 else dict(finger=[-.12,-.62,-.78],palm=[-.35,.70,-.60]))))
+    mine=caught(t);after=beheld(t-FOUND);last_=ease(CLEAN-.05,CLEAN+.45,t);hands.append(dict(mine,weight=ease(RAISE,RAISE+.7,t)*(1-last_)));hands.append(dict(after,weight=last_))
+    hands.append(held(mine,weight=ease(RAISE+.2,RAISE+1.05,t)*(1-ease(FLINCH-.02,FLINCH+.22,t))));hands.append(brushing(t,after));hands.append(held(after,weight=ease(BRUSH+.72,BRUSH+1.15,t)))
+    # What she held on to gives way, and she sways back. Later she starts back from her own hand, and the other arm goes out for balance.
+    give=gate(FREE,FREE+.22,FREE+.30,FREE+1.1,t);start=ease(FLINCH+.02,FLINCH+.42,t)*(1-.8*ease(FLINCH+.6,CLEAN+.3,t));lean=ease(OPEN+.2,OPEN+1.5,t)*(1-ease(FLINCH-.02,FLINCH+.25,t))
+    a.bow(.13*lean-.19*start-.07*give,hips=.35);a.turn('chest+',yaw(.20*start));a.root[:,:2]+=back_[-1]*(.080*soft(start,2)+.03*soft(give,2))[:,None]
+    hands.append(dict(side=1,weight=.8*start*(1-ease(BRUSH-.5,BRUSH-.1,t)),frame='chest',at=[.40,-.18,.98],touch='palm',curl=.12,reach=None))
+    # Her eyes: his feet, then after him, her closed hand, what lies in it, him again up on the sand, and her hand.
+    him=point(carried(),'chest',t);eyes=mix(mid,him,(.35*ease(1,3,t)+.65*ease(LOOSE+.2,LOOSE+1.1,t))[:,None]);eyes=mix(eyes,palm_of(mix(mine['at'],after['at'],last_[:,None]),t),ease(RAISE-.25,RAISE+.65,t)[:,None])
+    eyes=mix(eyes,him,gate(CLEAN-.30,CLEAN+.05,CLEAN+.40,CLEAN+.75,t)[:,None])
     out=a.settle(stage(),hands=hands,hips=.55,look=dict(at=eyes,**{**GAZE,'live':mix(.8,.3,ease(6,8,t))}),drop=.05*soft_+.05*low+.10*dip,pins=hand().pins(0,n-1))
-    return out.into(hand(),1.2)
+    return out.into(hand(),.9)
 
 SHORE=np.array([-2.75,1.75]);ASTRAY=1.20         # at the edge of the lake, away from the others, facing the pier
 YOU=(-.60,2.20,1.85)
+def busy(t):return 1-gate(3.5,4.3,8.5,9.5,np.asarray(t,float)%10)
 def rubbing(t):
-    """Her thumb goes over the fingers, as if something were still there. Then it stops, and she looks."""
-    p=2*pi*np.asarray(t,float)/10;busy=1-gate(5.6,6.3,8.0,8.8,np.asarray(t,float)%10);n=len(p);rub=np.sin(2*pi*1.3*np.asarray(t,float))*busy
-    finger=np.c_[-.52+.05*np.sin(p),-.62+0*p,.36+.05*np.sin(2*p)+.03*rub];palm=np.c_[-.42+.10*np.sin(p+1)+.05*rub,.35+0*p,.82-.18*busy]
-    return dict(side=-1,frame='chest',at=np.array([.05,-.30,1.165])+np.c_[.006*np.sin(p),.004*np.sin(2*p)+.004*rub,.008*np.sin(p+2)],finger=finger,palm=palm,touch='palm',curl=.10+.36*busy+.10*rub,reach=None,elbow=[.35,.25,-1.])
+    """Her right hand, open in front of her."""
+    p=2*pi*np.asarray(t,float)/10
+    return dict(side=-1,frame='chest',at=np.array([.035,-.315,1.135])+np.c_[.006*np.sin(p),.004*np.sin(2*p),.008*np.sin(p+2)],finger=np.c_[-.20+.05*np.sin(p),-.88+0*p,.28+.05*np.sin(2*p)],
+        palm=np.c_[-.30+.10*np.sin(p+1),.36+0*p,.84+0*p],touch='palm',curl=.12+.06*np.sin(p-.6),reach=None,elbow=[.35,.25,-1.])
+def stroking(t,right):
+    """The left hand rubs the palm of the right one, nine times in ten seconds, as if something were still there."""
+    s_=np.sin(2*pi*.9*np.asarray(t,float));ahead=unit(np.asarray(right['finger'],float))*[-1,1,1]
+    at=np.asarray(right['at'],float)*[-1,1,1]+ahead*(.035+.042*s_)[:,None]+[.010,0,.030]
+    return dict(side=1,frame='chest',at=at,finger=[-.88,-.42,-.10],palm=[-.10,.05,-.95],touch='palm',curl=.12+.06*s_,reach=None,elbow=[.8,.2,-.6])
+def wiping(t):
+    """Twice, hard, down her thigh. When she looks again it is still there."""
+    t=np.asarray(t,float)%10;down=ease(5.75,6.20,t)-ease(6.24,6.52,t)+ease(6.55,7.05,t);off=gate(6.20,6.34,6.42,6.55,t)
+    return dict(side=-1,weight=gate(5.15,5.72,7.1,8.0,t),frame='pelvis',at=thigh(down,off),finger=[.02,-.12,-.99],palm=[-.35,.92,-.05],touch='palm',curl=.0,reach=.985,face=0,elbow=[.8,.5,-.4])
+def thigh(down,off=0.):
+    """Where the palm lies on her right thigh, from the hip (0) and down (1)."""
+    down=np.asarray(down,float);return np.c_[.145+.010*down+.02*off,-.118-.012*down-.045*off,.850-.185*down]
 def ashore(t,look,palm=1.,frame=0):
     """Dripping at the edge of the lake, her left arm round herself."""
     her=Actor('elin');n=len(t);a=her.waiting(t,SHORE,ASTRAY,start=3.1,frame=frame,wide=.9,sway=.8).steady();a.bow(.07,hips=.2)
     round_=dict(side=1,weight=1.,frame='chest',at=[-.075,-.135,1.045],finger=[-.95,.05,.12],palm=[.05,1,.05],touch='palm',curl=.22,reach=None,elbow=[.8,.1,-.7])
-    return a,[dict(rubbing(t),weight=palm),round_]
+    rub,wipe=rubbing(t),wiping(t);w=busy(t);return a,[dict(rub,weight=palm*(1-wipe['weight'])),wipe,dict(round_,weight=1-w),dict(stroking(t,rub),weight=w)]
 @cache
 def shore():
-    """By herself, with her back to the others, and her hand again."""
+    """By herself, with her back to the others. She rubs her hand, looks, wipes it on her leg and looks again."""
     t=clock(10)[:300];p=2*pi*t/10;a,hands=ashore(clock(11.5),None);a=a.looped(300);_,hands=ashore(t,None);a.breathe(t,.022,.4)
     # A shiver goes through her now and then.
     a.turn('chest+',yaw(.012*np.sin(2*pi*7*t)*gate(4.3,4.6,5.0,5.5,t)))
     z=float(Bed.height(*SHORE));mine=np.r_[SHORE,z]+way(ASTRAY)*.36-way(ASTRAY+pi/2)*.04+Z*1.12
-    return a.settle(stage(),still=True,wrap=True,hands=hands,look=dict(at=mine,weight=.95,smooth=4,live=.3))
+    leg=np.r_[SHORE,z]+way(ASTRAY)*.24-way(ASTRAY+pi/2)*.16+Z*.75;a.bow(.10*hands[1]['weight'],hips=.6)
+    return a.settle(stage(),still=True,wrap=True,hands=hands,look=dict(at=mix(np.tile(mine,(300,1)),leg,.7*gate(5.35,5.9,6.9,7.6,t)[:,None]),weight=.95,smooth=4,live=.3))
 def lookup():
-    """She hears her name. The fingers stop first, and then she looks up."""
-    t=clock(3);still=np.minimum(t,.35+.25*np.tanh(np.maximum(0,t-.35)/.25));a,_=ashore(t,None);_,hands=ashore(still,None);k=ease(1.2,2.5,t);a.breathe(t,.022,.4)
-    hands[0]['curl']=hands[0]['curl']+.22*k;hands[0]['at']=hands[0]['at']+np.outer(k,[0,.05,-.05]);a.turn('chest+',yaw(.14*ease(.8,2.2,t)))
-    z=float(Bed.height(*SHORE));mine=np.r_[SHORE,z]+way(ASTRAY)*.36-way(ASTRAY+pi/2)*.04+Z*1.12
-    first=shore();return a.settle(stage(),still=True,hands=hands,look=dict(at=passing(t,(0,mine),(1.95,YOU),time=1.25,arc=(0,0,.0)),weight=.95,smooth=3,live=.3),pins=first.pins(0,0)).after(first,.7,0)
+    """She wipes the hand on her leg once more, hears her name and stops with it pressed there. Then she looks up."""
+    t=clock(3);still=np.minimum(t,.35+.25*np.tanh(np.maximum(0,t-.35)/.25));a,_=ashore(t,None);_,hands=ashore(still,None);a.breathe(t,.022,.4)
+    down=ease(.62,1.12,t);on=ease(.05,.62,t);wipe=dict(wiping(t),weight=on);wipe['at']=thigh(.9*down);wipe['curl']=.0;hands[2]['weight']=np.maximum(hands[2]['weight'],on);hands[3]['weight']=hands[3]['weight']*(1-on)
+    hands[0]['weight']=1-on;hands[1]=wipe;a.bow(.10*on*(1-.6*ease(1.3,2.4,t)),hips=.6);a.turn('chest+',yaw(.14*ease(.9,2.2,t)))
+    z=float(Bed.height(*SHORE));mine=np.r_[SHORE,z]+way(ASTRAY)*.36-way(ASTRAY+pi/2)*.04+Z*1.12;leg=np.r_[SHORE,z]+way(ASTRAY)*.24-way(ASTRAY+pi/2)*.16+Z*.75
+    first=shore();return a.settle(stage(),still=True,hands=hands,look=dict(at=passing(t,(0,mine),(.55,mix(mine,leg,.7)),(2.0,YOU),time=1.1,arc=(0,0,.0)),weight=.95,smooth=3,live=.3),pins=first.pins(0,0)).after(first,.4,0)
 
 ACTS={'elin.climb':(False,climb),'elin.watch':(True,watch),'elin.edge':(False,edge),'elin.peer':(True,peer),'elin.enter':(False,enter),'elin.search':(True,search),
     'elin.fallback':(False,fallback),'elin.hand':(True,hand),'elin.shore':(True,shore),'elin.lookup':(False,lookup)}
