@@ -12,7 +12,7 @@ enum PierAction {
   case seek(Int)
   case look(SIMD2<Float>)
   case zoom(SIMD2<Float>)
-  case center, captions, kitchen, onward, rejoin, evening
+  case center, captions, kitchen, onward, rejoin, evening, morning
 }
 
 /// A saved film points into an immutable, versioned 30 Hz performance, independent

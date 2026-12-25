@@ -87,6 +87,7 @@ struct PierOverlay: View {
         control("After the ambulance", "moon.haze", .evening)
       }
       control("Kitchen scene", "cup.and.saucer", .kitchen)
+      control("The painted sun", "sun.max", .morning)
     }
     .onChange(of: phase) { _, _ in options = false }
   }
@@ -299,7 +300,7 @@ struct PierOverlay: View {
 
 /// The scenes of the chapter, one after another. They share the beach, which takes a moment to load.
 public struct ChapterOneView: View {
-  private enum Place { case opening, shallows, evening, kitchen }
+  private enum Place { case opening, shallows, evening, kitchen, morning }
   @State private var place: Place
   @State private var beach: PierRenderer?
   @State private var restarts = 0
@@ -312,13 +313,27 @@ public struct ChapterOneView: View {
       || args.contains { $0.hasPrefix("--kitchen-benchmark-") }
     let shallows = args.contains { $0.hasPrefix("--shallows") }
     let evening = args.contains { $0.hasPrefix("--evening") }
+    let morning = args.contains { $0.hasPrefix("--morning") }
     _place = State(
-      initialValue: direct ? .kitchen : evening ? .evening : shallows ? .shallows : .opening)
+      initialValue: direct ? .kitchen : morning ? .morning : evening ? .evening : shallows ? .shallows : .opening)
   }
   public var body: some View {
     switch place {
+    case .morning:
+      MorningView(entry: entry) { next in
+        switch next {
+        case .again:
+          entry = .again
+          restarts += 1
+        case .opening: place = .opening
+        case .kitchen: cook()
+        }
+      }.id(restarts)
     case .kitchen:
-      KitchenView()
+      KitchenView {
+        entry = .fresh
+        place = .morning
+      }
         .overlay(alignment: .leading) {
           if !direct {
             Button {
@@ -358,6 +373,12 @@ public struct ChapterOneView: View {
     case .opening:
       OpeningView(beach: beach) { action, renderer in
         if case .kitchen = action { return cook() }
+        if case .morning = action {
+          beach = nil
+          entry = .resumed
+          place = .morning
+          return
+        }
         beach = renderer
         if case .onward = action { entry = .fresh } else { entry = .resumed }
         if case .evening = action { place = .evening } else { place = .shallows }
@@ -388,7 +409,7 @@ private struct OpeningView: View {
       } else {
         PierOverlay(model: player.sequence, captions: player.captioned) { action in
           switch action {
-          case .kitchen, .onward, .rejoin, .evening: leave(action, player.renderer)
+          case .kitchen, .onward, .rejoin, .evening, .morning: leave(action, player.renderer)
           default: player.perform(action)
           }
         }

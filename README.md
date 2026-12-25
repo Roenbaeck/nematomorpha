@@ -39,7 +39,7 @@ The scene ends with the walk home and leads to the kitchen. See the [shooting sc
 
 Friday, 22:15. Elin has come home from the lake. Across the kitchen table, she tries to tell you what she was still holding when they got him onto the sand.
 
-This part of [Chapter One, scene 4](PLOT.md#4--what-stayed-in-her-hand) opens with the news from the lake. You watch the jump with Elin, then talk about the rescue. The morning plans come later in the script.
+This part of [Chapter One, scene 4](PLOT.md#4--what-stayed-in-her-hand) opens with the news from the lake. You watch the jump with Elin, then talk about the rescue. After the title, Elin asks how to spend Saturday morning.
 
 ### Play
 
@@ -56,11 +56,24 @@ swift run -c release KitchenPreview
 * After Elin asks about Maj, **Listen again** replays the whole recording. Drag the filmstrip or step a frame at a time. **Enlarge shore** lets you drag around the picture. **Put phone down** returns to the conversation. These controls leave your saved still untouched.
 * When Elin raises her fingers, **Her hand** lets you lean in. **Look up** returns to her face.
 * Ask **What did you do with it?** or **Sit with her**. Take your time. The refrigerator will keep running.
-* At the title, choose **Play again** to try the other reply.
+* At the title, choose **Before bed** to continue or **Play again** to try the other reply.
 
 SwiftUI hosts a Metal view on both platforms. Elin moves in real time against a fixed kitchen rendered in Blender. Two synthetic English voices play from bundled lossless audio. No model downloads, sibling repositories or network access are needed to play.
 
-### Check the scene
+## The painted sun
+
+Saturday, 09:10 at Talluddsbadet. Choose **Before bed** at the kitchen title, pick **The painted sun** from the opening menu, or launch with `--morning`. The menu resumes the most recent checkpoint. **Start again** in the morning menu returns to the conversation at the cottage.
+
+* Ask Elin to come with you or stay behind to call Sara and Johan.
+* Swipe to look around. The kiosk and pier are open in either order. The walk onto the boards is optional.
+* At the white board, look over the edge. Step down to the landing, then tap the moving strands. You can also wait for **Follow the strands**.
+* Drag the yellow hatch up. When it sticks, let go and push again. The buttons work too.
+* Ask Maj about the man, the question or the hatch. After she tells you what happened, you can get the phone out. Play or scrub the original recording and use **Show Maj** on any frame. Return to her with **Back to Maj**.
+* Collect the chairs. If Elin stayed home, answer her call at the landing or as you leave. The scene ends at the card for **Before the splash**.
+
+The [production notes](Tools/Morning/README.md) cover the Saturday props, characters, sound, replay and capture commands.
+
+### Check the scenes
 
 ```sh
 swift test -c release
@@ -69,13 +82,13 @@ mkdir -p work
 .build/release/KitchenPreview --still work/Elin.png 32.4
 ```
 
-The package tests play the beach through with and without the player’s help. They also cover both replies in the kitchen, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. One more test needs iOS. It takes the sound away as a phone call does, and checks that the lake returns. Run them all in a simulator with:
+The package tests play the beach through with and without the player’s help. They also cover both replies in the kitchen, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. One more test needs iOS. It takes the sound away as a phone call does, and checks that the lake returns. Run them all in a simulator using the package scheme.
 
 ```sh
 xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
 ```
 
-In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, and the kitchen. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, the kitchen and the return to the kiosk. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** exports the original uninterrupted 48-second face performance for comparisons. It moves in on her fingers automatically. The interactive [kitchen review](Tools/Review/README.md) runs in the app.
 

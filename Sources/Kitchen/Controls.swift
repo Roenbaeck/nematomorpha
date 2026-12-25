@@ -137,10 +137,11 @@ struct SceneMenu<Ways: View>: View {
   var body: some View {
     ZStack {
       Color.black.opacity(0.72).onTapGesture(perform: close)
-      // A telephone on its side has room for four rows, or for five that stand closer.
+      // The chapter menu grows as more scenes become available.
       ViewThatFits(in: .vertical) {
         rows(12, 23)
         rows(6, 12)
+        ScrollView { rows(6, 12) }.frame(maxWidth: 350)
       }
     }
   }

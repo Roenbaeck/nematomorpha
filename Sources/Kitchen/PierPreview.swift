@@ -180,6 +180,89 @@
     }
   }
 
+  @MainActor public struct MorningPreview: ScenePreview {
+    private var model: MorningSequence
+    private let calls, kioskFirst, skipPier: Bool
+    private var waiting: Double?
+    private var shown = false
+    private var rewind: Double?
+    public var shot: PierShot { model.shot }
+    public var place: (String, Double) { (model.beat.rawValue, model.elapsed) }
+
+    public init(calls: Bool, kioskFirst: Bool, skipPier: Bool) throws {
+      model = MorningSequence(script: try Line.load("Morning/Lines.json"))
+      self.calls = calls
+      self.kioskFirst = kioskFirst
+      self.skipPier = skipPier
+    }
+    public mutating func advance(to time: Double) {
+      while model.now < time - 1e-6 {
+        let options = model.options
+        if let first = options.first {
+          if waiting == nil { waiting = model.now }
+          let wait = model.now - (waiting ?? model.now)
+          if wait >= 1.25 {
+            var choice: MorningChoice? = first
+            switch model.beat {
+            case .bed: choice = calls ? .calls : .walk
+            case .shore: choice = kioskFirst || skipPier ? .kiosk : .pier
+            case .landing:
+              choice = wait > 3.05 && model.strand(at: .init(0.1, -0.22), aspect: 2.16) ? .trace :
+                (wait > 6.7 ? .trace : nil)
+            case .lift:
+              let k = Float((wait - 1.25) / (model.stuck ? 0.53 : 1.35))
+              choice = .lift(min(k, 1), released: k >= 1)
+            case .ask:
+              if options.contains(.hatch) { choice = .hatch }
+              else if !shown && options.contains(.phone) { choice = .phone }
+              else if options.contains(.chairs) { choice = .chairs }
+            case .film:
+              // Hear both catches first, then pull the strip back to the moving panel.
+              if shown { choice = .back }
+              else if let rewind {
+                let t = model.now - rewind
+                if t < 1.65 {
+                  let drag = PierCue.ease(0.35, 1.55, t)
+                  choice = .seek(203 - Int((drag * 52).rounded()))
+                } else if t > 2.45 {
+                  choice = .show
+                  shown = true
+                } else { choice = nil }
+              } else if !model.playing { choice = .play }
+              else if model.frame >= 203 {
+                rewind = model.now
+                choice = .seek(203)
+              } else { choice = nil }
+            case .chairs: choice = skipPier ? .leave : first
+            default: break
+            }
+            if let choice {
+              model.act(choice)
+              switch choice {
+              case .lift(_, false), .seek: break
+              default: waiting = nil
+              }
+            }
+          }
+        } else { waiting = nil }
+        model.advance(by: min(1 / 30.0, time - model.now))
+      }
+    }
+    public func overlay(_ bytes: inout Data, width: Int, height: Int) {
+      let hud = MorningOverlay(model: model, captions: true, send: { _ in })
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+
+    /// One row per audible source at the current exposure, for the offline mix.
+    public var soundtrack: [String] {
+      model.heard.compactMap { voice in
+        let key = MorningSequence.sounds[voice.name] ?? "Morning/" + voice.name
+        let loop = MorningSequence.loops.contains(voice.name) ? 1 : 0
+        return "\(model.now) \(key) \(voice.since) \(model.level(voice.name)) \(loop)"
+      }
+    }
+  }
+
   @MainActor private func lay(_ hud: some View, over bytes: inout Data, width: Int, height: Int) {
     let scale = CGFloat(height) / 485
     let renderer = ImageRenderer(
