@@ -22,8 +22,9 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   let tour = args.contains("--tour")
   let shallows = args.contains("--shallows")
   let evening = args.contains("--evening")
-  let opening = args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
-  let pier = opening ? try PierRenderer() : nil
+  let morning = args.contains("--morning")
+  let opening = morning || args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
+  let pier = opening ? try PierRenderer(morning: morning) : nil
   let r = opening ? nil : try KitchenRenderer()
   let device = pier?.device ?? r!.device
   let movie = args.contains("--frames")
@@ -47,15 +48,26 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // --still a.png seconds
   // Any place, with a sheet that says who is there: --stage sheet.json --still a.png seconds
   // Several stills at once: --still a%d.png 1,2.5,7. A film: --frames [--start s] [--length s].
-  if shallows || evening || option("--stage") != nil, let pier {
+  // Scene 5: --morning [--calls] [--kiosk-first] [--skip-pier] [--score]
+  if morning || shallows || evening || option("--stage") != nil, let pier {
     let patient = args.contains("--patient")
     var scene: (any ScenePreview)? =
-      shallows
-      ? try ShallowsPreview(pier, from: option("--from"), patient: patient)
+      morning
+      ? try MorningPreview(calls: args.contains("--calls"), kioskFirst: args.contains("--kiosk-first"),
+                           skipPier: args.contains("--skip-pier"))
+      : shallows ? try ShallowsPreview(pier, from: option("--from"), patient: patient)
       : evening ? try EveningPreview(
           pier, from: option("--from"), patient: patient, straight: args.contains("--straight")) : nil
     let stage = try option("--stage").map { try StagePreview($0) }
     let start = Double(option("--start") ?? "0")!
+    if args.contains("--score"), var visit = scene as? MorningPreview {
+      for frame in 0..<18000 {
+        visit.advance(to: Double(frame) / fps)
+        for sound in visit.soundtrack { print(sound) }
+        if visit.place.0 == "end" { print("end", frame); return }
+      }
+      throw CocoaError(.fileReadCorruptFile)
+    }
     let times =
       movie
       ? (0..<Int(Double(option("--length") ?? "150")! * fps)).map { start + Double($0) / fps }
@@ -130,7 +142,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   }
 }
 let arguments = CommandLine.arguments
-if arguments.contains("--still") || arguments.contains("--frames") {
+if arguments.contains("--still") || arguments.contains("--frames") || arguments.contains("--score") {
   do { try capture(arguments) } catch {
     FileHandle.standardError.write(Data(error.localizedDescription.utf8))
     exit(1)

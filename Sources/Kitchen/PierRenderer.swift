@@ -79,7 +79,9 @@ public struct PierShot: Sendable, Equatable {
 
   /// Real time stops here when the take is paused or the filmstrip is touched.
   var time: Float { Float(take >= 0 ? take : clock) }
+  var panel: Float?
   var hatch: Float {
+    if let panel { return panel }
     func ease(_ a: Float, _ b: Float) -> Float {
       let x = min(1, max(0, (Float(take) - a) / (b - a)))
       return x * x * (3 - 2 * x)
@@ -218,10 +220,10 @@ struct PierMesh {
   let layout: Layout
   let buffer: MTLBuffer
   let offset: Int
-  init(_ device: MTLDevice, name: String, stride: Int) throws {
-    let data = try Data(contentsOf: Resources.url("Pier/\(name).bin"))
+  init(_ device: MTLDevice, name: String, stride: Int, directory: String = "Pier") throws {
+    let data = try Data(contentsOf: Resources.url("\(directory)/\(name).bin"))
     layout = try JSONDecoder().decode(
-      Layout.self, from: Data(contentsOf: Resources.url("Pier/\(name).json")))
+      Layout.self, from: Data(contentsOf: Resources.url("\(directory)/\(name).json")))
     offset = stride * layout.vertices
     guard data.count == offset + layout.indices * 4,
       let resource = data.withUnsafeBytes({
@@ -346,6 +348,8 @@ public final class PierRenderer {
   /// Everybody else, and what everybody does after the jump.
   let cast: Cast
   let acts: Acts
+  private let morningActs: Acts?
+  private let morningObjects: PierMesh?
   private let speech: Speech
   /// Pipelines for the half-size reflection and for the multisampled view.
   private struct Look {
@@ -400,7 +404,7 @@ public final class PierRenderer {
   /// Contact shading reads the resolved depth, which some simulators cannot provide.
   private let resolvesDepth: Bool
 
-  public init() throws {
+  public init(morning: Bool = false) throws {
     typealias Failure = KitchenRenderer.Failure
     guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else {
       throw Failure("Metal is unavailable on this device.")
@@ -425,6 +429,17 @@ public final class PierRenderer {
     acts = try Acts(
       Data(contentsOf: Resources.url("Pier/Acts.bin")),
       index: Data(contentsOf: Resources.url("Pier/Acts.json")))
+    if morning {
+      morningActs = try Acts(
+        Data(contentsOf: Resources.url("Morning/Acts.bin")),
+        index: Data(contentsOf: Resources.url("Morning/Acts.json")))
+      let objects = try PierMesh(dev, name: "Objects", stride: 48, directory: "Morning")
+      guard objects.layout.parts?.count == 2 else { throw CocoaError(.fileReadCorruptFile) }
+      morningObjects = objects
+    } else {
+      morningActs = nil
+      morningObjects = nil
+    }
     sweatshirt = try SleeveDrawing(dev)
     speech = try JSONDecoder().decode(
       Speech.self, from: Data(contentsOf: Resources.url("Pier/Speech.json")))
@@ -562,7 +577,7 @@ public final class PierRenderer {
   private static func dry(_ places: [SIMD3<Float>]) -> Bool {
     places.allSatisfy { $0.z > 0.2 }
   }
-  private func company(_ shot: PierShot) -> [Company] {
+  private func company(_ shot: PierShot, acts: Acts) -> [Company] {
     shot.people.compactMap { person in
       guard let member = cast.members[person.id] else { return nil }
       // Elin's own body is drawn by itself. Here she only gets what she has put on since.
@@ -664,6 +679,10 @@ public final class PierRenderer {
     let dusk = shot.hour == .dusk
     var u = shot.parameters(aspect: Float(w) / Float(h), pivot: hinge, facing: facing, mouth: speech.mouth(shot))
     u.dimensions = .init(Float(w), Float(h), 1, 0)
+    // The movie on the phone uses last night's beach and performances, even at the kiosk.
+    let objects = shot.take < 0 ? morningObjects : nil
+    let acts = objects == nil ? self.acts : morningActs ?? self.acts
+    if objects != nil { u.hour.z = 1 }
     let elin = shot.people.first { $0.id == "elin" }
     let pose =
       elin.flatMap { acts.pose($0.acts, on: Skeleton(rest: performance.rest)) }
@@ -674,7 +693,7 @@ public final class PierRenderer {
     let joints = Skeleton(rest: performance.rest).places(pose)
     let dry = Self.dry(joints)
     u.focus = body(pose, shot)
-    let others = company(shot)
+    let others = company(shot, acts: acts)
     var lake = shot.stir
     // Eight at most, those who stir it most.
     lake.waders += shot.people.compactMap(\.acts.last).flatMap(acts.waders)
@@ -778,6 +797,10 @@ public final class PierRenderer {
       if pass != .portrait || dusk {
         enc.setRenderPipelineState(shadow ? light.pierShadow : look.pier)
         pier.draw(enc, part: land[0], where: seen)
+        if let objects, let props = objects.layout.parts {
+          objects.draw(enc, part: props[0], where: seen)
+          if !world { objects.draw(enc, part: props[1], where: seen) }
+        }
         // The lawn is too fine to matter in shadow or reflection. The reeds are in both.
         if world { pier.draw(enc, part: land[2], where: seen) }
       }
@@ -849,6 +872,12 @@ public final class PierRenderer {
         enc.setRenderPipelineState(light.water)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.setDepthStencilState(depth)
+        // The strands break the surface. Keep their colour through the thin layer of water,
+        // with the board and its beam still occluding the knot from above.
+        if let objects, let props = objects.layout.parts {
+          enc.setRenderPipelineState(look.pier)
+          objects.draw(enc, part: props[1], where: seen)
+        }
       }
       // Under the surface she has no reflection, only what shows through the water.
       let mapped = !dusk ? pass != .sun : pass == .sun ? above.sees(low, high) : pass != .portrait || hers

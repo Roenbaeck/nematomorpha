@@ -269,7 +269,8 @@ float3 grade(float3 rgb,float2 xy,constant Shot& s,float under=1.) {
     float grain=hash(floor(xy*s.dimensions.xy)+floor(s.lens.w*24))-.5;
     float lum=dot(rgb,float3(.24,.65,.11));
     rgb=mix(float3(lum),rgb,.86);
-    rgb=rgb*float3(1.035,1.,.959)+float3(.016,.023,.036);
+    if(s.hour.z>.5)rgb=rgb*float3(1.01,1.068,1.126)+float3(.022,.031,.042);
+    else rgb=rgb*float3(1.035,1.,.959)+float3(.016,.023,.036);
     if(s.take.y>.5) {
         rgb=mix(rgb,float3(lum),.23)*float3(1.,.95,.847)+float3(.089,.043,.045);
         rgb+=.055*grain;
@@ -345,13 +346,18 @@ vertex Built beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer
         p=s.hinge.xyz+tilt(p-s.hinge.xyz,s.hinge.w,s.take.z);
         n=tilt(n,s.hinge.w,s.take.z);
     }
+    if(m==17) {
+        float a=saturate((-p.x-.975)*1.6),t=s.lens.w;
+        p.y+=a*(.042*sin(1.94*t+p.x*9.)+.024*sin(2.23*t+p.y*30.));
+        p.z+=a*.013*sin(t*3.1+p.y*15.+p.x*7.);
+    }
     if(m==8)p.z+=.021*sin(s.lens.w*2.+p.x+p.y*.42);
     if(m==16)p.xy+=v.n.w*v.n.w*(.012*sin(1.9*s.lens.w+p.x*2.3+p.y*1.7)+.006*sin(5.3*s.lens.w+p.x*9.))*float2(1.,.4);
     if(m==10)p.x+=.048*sin(1.71*s.lens.w+p.z*.7+p.y);
     // What lies on the ground today shades it, but not in the childhood picture.
     float mark=v.n.w;
     if(m==5&&s.take.y<.5)mark*=1.-v.c.a/.45;
-    return {project(p,s),p,half3(n),half3(v.c.rgb),float2(v.p.w,mark),s.take.w<.5?1.:p.z};
+    return {project(p,s),p,half3(n),half3(v.c.rgb),float2(v.p.w,mark),s.take.w<.5||(m==17&&s.take.w>1.5)?1.:p.z};
 }
 
 #ifdef DUSK
@@ -469,6 +475,11 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     float3 n=normalize(float3(i.n)),c=float3(i.tint),view=normalize(s.eye.xyz-p);
     float occ=1.,gloss=.038,variation=i.mark.y;
     float dist=length(s.eye.xyz-p);
+    if(m==17) {
+        float glint=.5+.5*sin(p.x*39.+p.y*19.+s.lens.w*4.);
+        float3 wet=c*(.74+.28*n.z+.46*glint);
+        return record(mix(wet,float3(.055,.185,.193),.25),i.clip,s);
+    }
     float2 st=float2((i.mark.x-m)/.8+.5,variation);
     if(m==12||m==14) {
         // Inside the kiosk the light is already part of the colour.
@@ -1706,9 +1717,15 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     // People stand close to the player and talk. A face at arm's length is sharp.
     float close=smoothstep(.20,.50,d);
 #else
-    float close=smoothstep(.50,1.35,d);
+    // On Saturday we lean far enough in to see the rope and speak to Elin at arm's length.
+    float close=s.hour.z>.5?smoothstep(.14,.43,d):smoothstep(.50,1.35,d);
 #endif
     float circle=max(smoothstep(focus+1.,focus+15.,d),6.*(1.-close)*(1.-s.performance.w));
+    if(s.hour.z>.5) {
+        float nearPier=1.-smoothstep(1.2,3.8,abs(s.eye.y-5.8));
+        float nearCounter=1.-smoothstep(.28,1.27,length(s.eye.xy-float2(-7.49,-4.14)));
+        circle=max(circle,2.1*max(nearPier,nearCounter)*smoothstep(2.45,5.2,d));
+    }
     // While the player holds something up, what lies behind it is softer.
     circle=max(circle,2.6*s.performance.w*smoothstep(.75,2.6,d));
     float2 texel=1./size;

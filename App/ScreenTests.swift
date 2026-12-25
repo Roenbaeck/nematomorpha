@@ -2,6 +2,84 @@ import XCTest
 
 final class ScreenTests: XCTestCase {
     @MainActor
+    func testMorning() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--morning-test", "--morning-walk"]
+        app.launch()
+        func button(_ title: String, _ timeout: Double = 25) -> XCUIElement {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: timeout), title)
+            return item
+        }
+        func lift(from: Double, to: Double) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+                .press(forDuration: 0.08, thenDragTo: app.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.5, dy: to)), withVelocity: .slow,
+                    thenHoldForDuration: 0.1)
+        }
+        func capture(_ title: String) {
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = title
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        button("Face the lake", 45).tap()
+        button("Go to the kiosk").tap()
+        _ = button("Lift the hatch")
+        capture("The painted sun")
+        lift(from: 0.69, to: 0.21)
+        _ = button("Push again")
+        capture("A second push")
+        lift(from: 0.46, to: 0.15)
+        button("The hatch").tap()
+        button("Take out phone", 45).tap()
+        let strip = app.descendants(matching: .any)["Filmstrip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 8))
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5)).tap()
+        capture("What Maj remembers")
+        button("Show Maj").tap()
+        let back = button("Back to Maj")
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: back)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 15), .completed)
+        back.tap()
+        XCTAssertTrue(button("The man").isEnabled)
+    }
+
+    @MainActor
+    func testMorningCallAndResume() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--morning-test"]
+        app.launch()
+        func tap(_ title: String, _ timeout: Double = 22) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: timeout), title)
+            item.tap()
+        }
+        tap("Call the swimmers", 54)
+        tap("Face the lake")
+        tap("Walk out on the pier")
+        tap("Look over the edge")
+        tap("Step down to the landing")
+        XCTAssertTrue(app.staticTexts["Tap the strands under the board."].waitForExistence(timeout: 20))
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "The lower landing"
+        image.lifetime = .keepAlways
+        add(image)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.61)).tap()
+        tap("Answer Elin")
+        tap("Play Sara’s message")
+        XCTAssertTrue(app.buttons["Go to the kiosk"].waitForExistence(timeout: 20))
+        app.terminate()
+        app.launchArguments.append("--keep")
+        app.launch()
+        XCTAssertTrue(app.buttons["Go to the kiosk"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.buttons["Walk out on the pier"].exists)
+        app.terminate()
+    }
+
+    @MainActor
     func testKitchen() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -49,6 +127,7 @@ final class ScreenTests: XCTestCase {
         tap("Sit with her")
         XCTAssertTrue(app.staticTexts["It was moving."].waitForExistence(timeout: 7))
         capture("Moving")
+        XCTAssertTrue(app.buttons["Before bed"].waitForExistence(timeout: 12))
         tap("Play again")
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 4))
         app.terminate()

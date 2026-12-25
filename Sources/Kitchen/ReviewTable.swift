@@ -147,30 +147,40 @@ struct ReviewTable: View {
       control(scene.playing ? "Pause recording" : "Play recording",
               scene.playing ? "pause.fill" : "play.fill", .toggle, icon: true)
       control("Previous frame", "chevron.left", .seek(scene.frame - 1), icon: true)
-      GeometryReader { box in
-        let last = CGFloat(PierFilm.count - 1)
-        let w = box.size.width
-        Album.strip.resizable()
-          .clipShape(RoundedRectangle(cornerRadius: 6))
-          .overlay {
-            RoundedRectangle(cornerRadius: 2)
-              .fill(Palette.brass).frame(width: 4, height: 48)
-              .shadow(color: .black, radius: 2)
-              .position(x: w * CGFloat(scene.frame) / last, y: 22)
-          }
-          .contentShape(Rectangle())
-          .gesture(DragGesture(minimumDistance: 0).onChanged {
-            send(.seek(Int(($0.location.x / max(1, w) * last).rounded())))
-          })
-          .accessibilityElement()
-          .accessibilityLabel("Filmstrip")
-          .accessibilityValue(stamp)
-          .accessibilityAdjustableAction {
-            send(.seek(scene.frame + ($0 == .increment ? 1 : -1)))
-          }
-      }.frame(height: 44)
+      JumpStrip(frame: scene.frame, stamp: stamp) { send(.seek($0)) }
       control("Next frame", "chevron.right", .seek(scene.frame + 1), icon: true)
       control("Listen again", "arrow.counterclockwise", .listen, primary: true)
     }
+  }
+}
+
+/// Frame-accurate seeking at the kitchen table and in front of Maj.
+struct JumpStrip: View {
+  let frame: Int
+  let stamp: String
+  let seek: (Int) -> Void
+  var body: some View {
+    GeometryReader { box in
+      let last = CGFloat(PierFilm.count - 1)
+      let w = box.size.width
+      Album.strip.resizable()
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay {
+          RoundedRectangle(cornerRadius: 2)
+            .fill(Palette.brass).frame(width: 4, height: 48)
+            .shadow(color: .black, radius: 2)
+            .position(x: w * CGFloat(frame) / last, y: 22)
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged {
+          seek(Int(($0.location.x / max(1, w) * last).rounded()))
+        })
+        .accessibilityElement()
+        .accessibilityLabel("Filmstrip")
+        .accessibilityValue(stamp)
+        .accessibilityAdjustableAction {
+          seek(frame + ($0 == .increment ? 1 : -1))
+        }
+    }.frame(height: 44)
   }
 }

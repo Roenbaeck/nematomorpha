@@ -33,7 +33,8 @@ public struct KitchenView: View {
   @AppStorage("kitchen.captions") private var captions = true
 
   private let brass = Color(red: 0.96, green: 0.81, blue: 0.56)
-  public init() {}
+  private let onward: (() -> Void)?
+  public init(onward: (() -> Void)? = nil) { self.onward = onward }
 
   public var body: some View {
     GeometryReader { geo in
@@ -193,10 +194,15 @@ public struct KitchenView: View {
         .font(.system(size: 38, design: .serif))
         .tracking(7).foregroundStyle(brass)
         .lineLimit(1).minimumScaleFactor(0.5)
-      Button(action: player.play) {
-        Label("Play again", systemImage: "arrow.counterclockwise").padding()
+      HStack(spacing: 20) {
+        Button(action: player.play) {
+          Label("Play again", systemImage: "arrow.counterclockwise").padding()
+        }
+        if let onward {
+          PillButton("Before bed", "chevron.right", primary: true, action: onward)
+            .buttonStyle(.plain).keyboardShortcut(.defaultAction)
+        }
       }
-      .keyboardShortcut(.defaultAction)
     }
   }
 }
