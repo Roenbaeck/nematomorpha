@@ -19,7 +19,7 @@ sys.path.insert(0,str(studio/'Tools/Audio'))
 os.environ['HF_HUB_OFFLINE']='1';os.environ['TRANSFORMERS_OFFLINE']='1'
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter,sosfilt,fftconvolve
+from scipy.signal import butter,sosfilt,fftconvolve,resample_poly
 from generate_audition import synthesise,model_path,digest,save_json
 from check_transcripts import word_errors
 cast=root/'Tools/Audio/voices';work=root/'work/shallows/voice';stage=root/'Sources/Kitchen/Stage/Shallows'
@@ -222,11 +222,39 @@ def limit(x,top=.86):
 def trim(x):
     x=sosfilt(butter(2,75,fs=hz,output='sos',btype='highpass'),x);l,_=level(x);i=np.flatnonzero(l>l.max()-38);a=int(i[0]*240-.04*hz);b=int((i[-1]+2)*240+.12*hz)
     x=np.pad(x,(max(0,-a),max(0,b-len(x))))[max(0,a):max(0,a)+b-a];n=int(.012*hz);m=int(.09*hz);x[:n]*=np.linspace(0,1,n);x[-m:]*=np.linspace(1,0,m)**1.5;return x
+def bell(x,frequency,q,db):
+    """Peaking EQ for the phone's speaker and enclosure."""
+    w=2*np.pi*frequency/hz
+    a=10**(db/40)
+    alpha=np.sin(w)/(2*q)
+    b=-2*np.cos(w)
+    d=1+alpha/a
+    return sosfilt([[(1+alpha*a)/d,b/d,(1-alpha*a)/d,1,b/d,(1-alpha/a)/d]],x)
+
 def telephone(x,seed):
-    """An ear away from the small speaker of a phone: narrow, pressed together, a trace of line noise."""
-    e=np.sqrt(np.maximum(1e-9,sosfilt(butter(1,14,fs=hz,output='sos'),x*x)));x=x*(np.maximum(e,.012)/.1)**-.38
-    x=sosfilt(butter(4,[300,3400],fs=hz,output='sos',btype='bandpass'),x);x=x+.35*sosfilt(butter(2,[1100,2300],fs=hz,output='sos',btype='bandpass'),x);x*=.12/np.sqrt(np.mean(x*x));x=np.tanh(x*1.6)/1.6
-    hum=sosfilt(butter(2,[350,3000],fs=hz,output='sos',btype='bandpass'),np.random.default_rng(seed).normal(size=len(x)));return x+hum/np.std(hum)*.0011
+    """112 only. A narrowband call played on speakerphone, heard above the water."""
+    # Level the headset signal before transmission. Leave breaths and pauses quiet.
+    x=sosfilt(butter(4,295,fs=hz,output='sos',btype='highpass'),x)
+    power=sosfilt(butter(1,11,fs=hz,output='sos'),x*x)
+    x=x*(np.maximum(power,.009**2)/.10**2)**-.26
+    x=sosfilt(butter(6,3330,fs=hz,output='sos'),x)
+
+    # An 8 kHz round trip with mu-law quantization. Return exactly as many
+    # samples as we received so the caller, captions and tap windows stay in sync.
+    phone=resample_poly(x,1,3)
+    phone=np.tanh(.235*phone/max(1e-8,np.sqrt(np.mean(phone**2))))
+    code=np.rint(127*np.sign(phone)*np.log1p(255*abs(phone))/np.log(256))
+    decoded=np.sign(code)*np.expm1(abs(code)*np.log(256)/127)/255
+    x=resample_poly(decoded,3,1)[:len(x)]
+
+    # Keep consonants clear on a second small speaker when the game runs on a phone.
+    x+=np.random.default_rng(seed).normal(0,.003,len(x))
+    x=sosfilt(butter(4,[490,3020],fs=hz,output='sos',btype='bandpass'),x)
+    x=bell(x,850,1.35,-3.5)
+    x=bell(x,1710,1.25,4.8)
+    x=bell(x,2460,2.1,5.1)
+    x=np.tanh(.275*x/max(1e-8,np.sqrt(np.mean(x*x))))
+    return sosfilt(butter(6,[455,3180],fs=hz,output='sos',btype='bandpass'),x)
 def outdoors(x,metres,seed=0):
     """One bounce off the water and the faint, late answer of the trees. Further away means duller and wetter."""
     if metres>=4:

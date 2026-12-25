@@ -108,7 +108,7 @@ One act is one person's movement in one stretch, in world coordinates. Loops clo
 
 ## Lines
 
-Recorded in English. The operator is heard through the phone.
+Recorded in English. Only the seven lines spoken by the 112 operator go through `telephone()` in `voices.py`. During `pack`, it levels the headset recording, simulates an 8 kHz call with μ-law quantization, then colours the voice for a small speaker. The result is centred and keeps the original sample count at 24 kHz. The player’s replies stay in the open air. To check the contrast, listen to `what`, `gone` and `where` with the lake ambience playing.
 
 | Id | Who | Text |
 | --- | --- | --- |
