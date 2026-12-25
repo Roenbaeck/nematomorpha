@@ -40,13 +40,94 @@
     }
   }
 
-  /// Scene 2 as somebody plays it who knows the way. Moves on in the same steps as the phone.
-  @MainActor public struct ShallowsPreview {
+  /// Any place on the beach with anybody in it, described in a small file. The builders of a scene
+  /// look at their own work with it before the scene itself can be played.
+  @MainActor public struct StagePreview {
+    private struct Sheet: Decodable {
+      struct Actor: Decodable {
+        let id, act: String
+        var time: Double?
+        var wears, sheds: [String]?
+        var soaked, mouth: Float?
+      }
+      let eye, aim: [Float]
+      var reach: Float?
+      var hour: String?
+      var later, bare: Bool?
+      var props, gone: [String]?
+      var gloom: Float?
+      /// Where the lamp is held and where it points: x, y, z, x, y, z.
+      var torch: [Float]?
+      var people: [Actor]?
+      /// The sweatshirt in the player's hands: left and right sleeve, how far it is held up, and the
+      /// seconds since the sleeves were let go.
+      var sleeves: [Float]?
+    }
+    private let sheet: Sheet
+    public init(_ file: String) throws {
+      sheet = try JSONDecoder().decode(Sheet.self, from: Data(contentsOf: URL(fileURLWithPath: file)))
+      guard sheet.eye.count == 3, sheet.aim.count == 3 else { throw CocoaError(.fileReadCorruptFile) }
+    }
+    public func shot(at time: Double) -> PierShot {
+      var shot = PierShot(clock: time)
+      let eye = SIMD3(sheet.eye[0], sheet.eye[1], sheet.eye[2])
+      let d = SIMD3(sheet.aim[0], sheet.aim[1], sheet.aim[2]) - eye
+      shot.view = PierView(
+        eye: eye, yaw: atan2(d.x, d.y), pitch: atan2(d.z, (d.x * d.x + d.y * d.y).squareRoot()),
+        reach: sheet.reach ?? 0.332)
+      shot.hour = sheet.hour.flatMap(Hour.init(rawValue:)) ?? .evening
+      shot.gloom = sheet.gloom ?? 0
+      if let t = sheet.torch, t.count == 6 {
+        shot.torch = Torch(from: .init(t[0], t[1], t[2]), to: .init(t[3], t[4], t[5]))
+      }
+      shot.later = sheet.later ?? false
+      shot.props = Set(sheet.props ?? [])
+      shot.gone = Set(sheet.gone ?? [])
+      shot.stir.bare = sheet.bare ?? false
+      if let q = sheet.sleeves, q.count >= 3 {
+        let swing: Float = q.count > 3 ? q[3] + Float(time) : -1
+        shot.sleeves = Sleeves(
+          turned: SIMD2(q[0], q[1]), swing: SIMD2(swing, swing), time: Float(time), rise: q[2])
+      }
+      shot.people = (sheet.people ?? []).map {
+        Person(
+          id: $0.id, acts: [ActCue(act: $0.act, time: ($0.time ?? 0) + time)], mouth: $0.mouth ?? 0,
+          soaked: $0.soaked ?? 0, wears: Set($0.wears ?? []), sheds: Set($0.sheds ?? []))
+      }
+      return shot
+    }
+  }
+
+  /// A scene as somebody plays it who knows the way. Moves on in the same steps as the phone.
+  @MainActor public protocol ScenePreview {
+    var shot: PierShot { get }
+    /// The stretch the scene is in, and the seconds since it began.
+    var place: (String, Double) { get }
+    mutating func advance(to time: Double)
+    func overlay(_ bytes: inout Data, width: Int, height: Int)
+  }
+  extension ScenePreview {
+    /// Looks at one place, to inspect it from where the player stands or from anywhere else.
+    public func shot(at aim: SIMD3<Float>, reach: Float, from eye: SIMD3<Float>? = nil) -> PierShot {
+      var shot = shot
+      if var view = shot.view {
+        view.eye = eye ?? view.eye
+        let d = aim - view.eye
+        view.yaw = atan2(d.x, d.y)
+        view.pitch = atan2(d.z, (d.x * d.x + d.y * d.y).squareRoot())
+        view.reach = reach
+        view.breadth = 0
+        shot.view = view
+      }
+      return shot
+    }
+  }
+
+  @MainActor public struct ShallowsPreview: ScenePreview {
     private var model: ShallowsSequence
     private let photo: CGImage?
     private let explores: Bool
     public var shot: PierShot { model.shot }
-    /// The stretch the scene is in, and the seconds since it began.
     public var place: (String, Double) { (model.stretch.rawValue, model.elapsed) }
     /// With `patient` the player does nothing, so the others have to help.
     public init(_ renderer: PierRenderer, from start: String?, patient: Bool = false) throws {
@@ -62,21 +143,39 @@
         model.advance(by: min(1 / 30.0, time - model.now))
       }
     }
-    /// Looks at one place, to inspect it from where the player stands.
-    public func shot(at aim: SIMD3<Float>, reach: Float) -> PierShot {
-      var shot = model.shot
-      if var view = shot.view {
-        let d = aim - view.eye
-        view.yaw = atan2(d.x, d.y)
-        view.pitch = atan2(d.z, (d.x * d.x + d.y * d.y).squareRoot())
-        view.reach = reach
-        view.breadth = 0
-        shot.view = view
-      }
-      return shot
-    }
     public func overlay(_ bytes: inout Data, width: Int, height: Int) {
       let hud = ShallowsOverlay(model: model, captions: true, photo: photo, send: { _ in })
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+  }
+
+  @MainActor public struct EveningPreview: ScenePreview {
+    private var model: EveningSequence
+    private let explores: Bool, straight: Bool
+    public var shot: PierShot { model.shot }
+    public var place: (String, Double) { (model.stretch.rawValue, model.elapsed) }
+    /// With `patient` the player does nothing, and the scene has to find its own way. With `straight`
+    /// they go to Elin without talking to anybody else.
+    public init(
+      _ renderer: PierRenderer, from start: String?, patient: Bool = false, straight: Bool = false
+    ) throws {
+      try renderer.prepare(.dusk)
+      model = EveningSequence(
+        script: try Line.load("Evening/Lines.json"),
+        from: .init(stretch: start.flatMap(EveningStretch.init(rawValue:)) ?? .music))
+      explores = !patient
+      self.straight = straight
+    }
+    public mutating func advance(to time: Double) {
+      while model.now < time - 1e-6 {
+        if explores, let choice = model.suggestion {
+          model.act(straight && model.stretch == .beach ? .target(.elin) : choice)
+        }
+        model.advance(by: min(1 / 30.0, time - model.now))
+      }
+    }
+    public func overlay(_ bytes: inout Data, width: Int, height: Int) {
+      let hud = EveningOverlay(model: model, captions: true, send: { _ in })
       lay(hud, over: &bytes, width: width, height: height)
     }
   }

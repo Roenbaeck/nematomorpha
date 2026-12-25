@@ -175,7 +175,7 @@ PY=../GitHub/unmakemyday/.build/voice-audition/venv/bin/python
 swift build -c release
 ```
 
-`ambulance.py` builds the ambulance and the crew’s things. It runs as part of `Tools/Opening/pier.py`.
+`ambulance.py` builds the ambulance and the crew’s things. It runs as part of `Tools/Opening/pier.py`. Its body, wheels and panels are also the base of the two vans in `Tools/Evening/vans.py`. `form()` sets another shape for as long as they are being built.
 
 `acts.py` takes the names of single acts, so one can be corrected in seconds. It prints how far a planted foot slides, how far a hand misses its place, and what sinks into the ground. Sara’s blanket is draped on her pose in `sara.shiver`, so run `cast.py` again if that act changes. `sound.py feet` lists when the feet lift and land. Compare it with the times in `sound.py` after changing an act with steps.
 

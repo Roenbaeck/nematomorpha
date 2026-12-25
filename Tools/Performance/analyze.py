@@ -21,11 +21,14 @@ def read(path):
     return report
 
 
+EVENING = ('music', 'camp', 'beach', 'sara', 'hatch', 'wall', 'told', 'numbers', 'leave', 'road', 'end')
 SHALLOWS = ('wade', 'listen', 'under', 'wait', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
 
 
 def stretches(report):
     """Reports of the scene before it had `wait`, builds 26 to 28, end with a lower number."""
+    if report.get('place') == 'evening':
+        return EVENING
     last = max((int(f['scene']//100) for f in report['frames']), default=0)
     return SHALLOWS if last >= SHALLOWS.index('end') else tuple(s for s in SHALLOWS if s != 'wait')
 
@@ -35,7 +38,7 @@ def group(frame, place='kitchen', names=SHALLOWS):
     if place == 'pier':
         return ('pier' if t < 0 else 'hatch' if t < 6 else 'jump' if t < 10.9
                 else 'splash' if t < 12 else 'surfacing')
-    if place == 'shallows':
+    if place in ('shallows', 'evening'):
         # The benchmark writes the stretch's number in whole hundreds and the time within it after that.
         return names[min(int(t//100), len(names)-1)]
     if frame['choice']:

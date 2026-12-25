@@ -43,6 +43,8 @@ final class Sounds: @unchecked Sendable {
   private let looping: Set<String>
   /// Belongs to the queue.
   private var level: Float = 1
+  /// How loud each sound is on its own, for one that lies near or far. Belongs to the queue.
+  private var gains: [String: Float] = [:]
   private let clocks: OSAllocatedUnfairLock<[String: Clock]>
   private let log = OSAllocatedUnfairLock(initialState: [Start]())
   private let logging: Bool
@@ -102,7 +104,17 @@ final class Sounds: @unchecked Sendable {
   func volume(_ level: Float) {
     queue.async { [self] in
       self.level = level
-      for player in players.values { player.volume = level }
+      for (name, player) in players { player.volume = full(name) }
+    }
+  }
+  private func full(_ name: String) -> Float { level * (gains[name] ?? 1) }
+
+  /// Moves a sound nearer or further away. One that is dying away goes on doing so.
+  func gain(_ name: String, _ gain: Float) {
+    queue.async { [self] in
+      gains[name] = gain
+      let state = clocks.withLock { $0[name]?.state }
+      if state != .idle { players[name]?.setVolume(full(name), fadeDuration: 0.12) }
     }
   }
 
@@ -137,7 +149,7 @@ final class Sounds: @unchecked Sendable {
         return done(.started)
       }
       // It may have been on its way out.
-      player.setVolume(level, fadeDuration: 0)
+      player.setVolume(full(name), fadeDuration: 0)
       if looping.contains(name) {
         player.currentTime = picture().truncatingRemainder(dividingBy: player.duration)
       } else {
@@ -174,7 +186,7 @@ final class Sounds: @unchecked Sendable {
       guard let player = players[name], isCurrent(name, order) else { return }
       if !player.isPlaying {
         claimSession(activate: true)
-        player.setVolume(level, fadeDuration: 0)
+        player.setVolume(full(name), fadeDuration: 0)
         player.play()
       }
       look(at: name, order: order)
@@ -203,7 +215,7 @@ final class Sounds: @unchecked Sendable {
       queue.asyncAfter(deadline: .now() + seconds) { [self] in
         guard let player = players[name], isCurrent(name, order) else { return }
         player.pause()
-        player.setVolume(level, fadeDuration: 0)
+        player.setVolume(full(name), fadeDuration: 0)
       }
     }
   }

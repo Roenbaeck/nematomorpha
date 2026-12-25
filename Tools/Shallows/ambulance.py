@@ -6,6 +6,7 @@ anything that is there at other times. Each thing brings a piece of the ground i
 its own shade baked in, and the game shows it all together. LATER in furniture.py lists them.
 """
 import math
+from contextlib import contextmanager
 from math import sin, cos, pi
 import numpy as np
 from mathutils import Vector
@@ -31,6 +32,15 @@ NOSE=curve([(.27,2.70),(.36,2.765),(.48,2.80),(.72,2.80),(.90,2.775),(.99,2.72),
 TAIL=curve([(.27,-2.75),(.42,-2.79),(1.2,-2.79),(2.2,-2.755),(2.42,-2.72),(2.51,-2.65),(2.57,-2.46),(2.60,-2.1)])
 CORNER=curve([(.27,.42),(1.0,.43),(1.25,.46),(1.45,.42),(2.2,.38),(2.60,.42)],.03)
 Q=2.7;AXLES=(1.80,-1.48);WHEEL=.350;ARCH=.425
+# The heights at which the shell is cut, and the places along its sides beside the arches.
+LEVELS=(.27,.31,.36,.43,.54,.68,.82,.92,.99,1.02,1.05,1.09,1.13,1.17,1.21,1.24,1.262,1.285,1.31,1.36,1.50,1.70,1.92,2.08,2.17,2.24,2.31,2.37,2.42,2.46,2.495,2.525,2.55,2.57,2.585,2.595,2.60)
+STATIONS=(-2.66,-2.45,-2.2,-2.0,-.85,-.60,-.30,0,.3,.6,.9,1.15)
+@contextmanager
+def form(**shape):
+    """Another van: everything here follows the shape given in place of the one above."""
+    old={k:globals()[k] for k in shape};globals().update(shape)
+    yield
+    globals().update(old)
 def bow(x,z):return NOSE(z)-CORNER(z)*(1-(1-np.clip(np.abs(x)/np.maximum(WIDE(z),1e-6),0,1)**Q)**(1/Q))
 def stern(x,z):return TAIL(z)+.10*(1-(1-np.clip(np.abs(x)/np.maximum(WIDE(z),1e-6),0,1)**3)**(1/3))
 def flank(y,z):
@@ -80,14 +90,14 @@ def lathe(o,s,profile,c,m=PLAIN,steps=32):
     q=np.linspace(0,2*pi,steps,endpoint=False)
     pts=np.array([[(o[0]+s*h,o[1]+r*cos(t),o[2]+r*sin(t)) for t in q] for h,r in profile])
     mesh.sheet(pts,c,m,0,wrap=True,flip=s<0)
-def shell():
-    """The painted body, open where the wheels are."""
-    low=.27;top=.99;edge=float((NOSE(np.linspace(low,top,30))-CORNER(np.linspace(low,top,30))).min())-.004
+def shell(paint=LEMON,top=.99,floor=((0,-.02,.33),(1.62,5.1,.10))):
+    """The painted body, open where the wheels are. Below `top` its rows bend up over the arches."""
+    low=LEVELS[0];edge=float((NOSE(np.linspace(low,top,30))-CORNER(np.linspace(low,top,30))).min())-.004
     arches=[a+ARCH*q for a in AXLES for q in (-1.003,*np.cos(np.linspace(pi-.10,.10,12)),1.003)]
-    ys=np.array(sorted([-2.66,-2.45,-2.2,-2.0,*arches,-.85,-.60,-.30,0,.3,.6,.9,1.15,edge]));base=TAIL(top)+.10
+    ys=np.array(sorted([*STATIONS,*arches,edge]));base=TAIL(top)+.10
     rise=np.max([np.where(np.abs(ys-a)<ARCH*1.001,WHEEL+np.sqrt(np.maximum(0,ARCH**2-(ys-a)**2)),low) for a in AXLES],0);rise=np.maximum(rise,low)
     rows=[]
-    for z in (.27,.31,.36,.43,.54,.68,.82,.92,.99,1.02,1.05,1.09,1.13,1.17,1.21,1.24,1.262,1.285,1.31,1.36,1.50,1.70,1.92,2.08,2.17,2.24,2.31,2.37,2.42,2.46,2.495,2.525,2.55,2.57,2.585,2.595,2.60):
+    for z in LEVELS:
         w=float(WIDE(z));half=[(w*q,float(stern(w*q,z)),z) for q in (0,.3,.6,.80,.92,.975)]
         # Along the sides the rows bend up over the arches, and shift with the slope of the screen.
         yc=float(NOSE(z)-CORNER(z));y0=float(TAIL(z))+.10;y=ys if z<=top else y0+(ys-base)*(yc-.004-y0)/(edge-base)
@@ -96,27 +106,30 @@ def shell():
         turn=np.array([.07,.14,.22,.30,.38,.47,.56,.66,.77,.88,1.])*pi/2
         half+=[(w*cos(q)**(2/Q) if q<pi/2-1e-6 else 0.,yc+float(CORNER(z))*sin(q)**(2/Q),z) for q in turn]
         rows.append(half+[(-x,b,c) for x,b,c in half[-2:0:-1]])
-    mesh.sheet(np.array(rows),LEMON,PLAIN,0,wrap=True)
+    mesh.sheet(np.array(rows),paint,PLAIN,0,wrap=True)
     # A dark floor. The road under a van gets no sky.
-    box((0,-.02,.33),(1.62,5.1,.10),(.05,.05,.05))
-def wheels():
+    box(*floor,(.05,.05,.05))
+def steel(o,s):
+    """A plain rim with eight holes."""
+    lathe(o,s,[(.094,.220),(.090,.210),(.050,.198),(.040,.165),(.062,.120),(.074,.085),(.078,.060)],SILVER,METAL);rod((o[0]+s*.06,*o[1:]),(o[0]+s*.092,*o[1:]),.060,(.42,.44,.45),METAL,18,.052)
+    for k in range(8):t=k*pi/4+.2;c=np.array([o[0]+s*.052,o[1]+.162*cos(t),o[2]+.162*sin(t)]);rod(c,c+[s*.004,0,0],.027,(.03,.03,.03),PLAIN,10)
+    for k in range(6):t=k*pi/3;c=np.array([o[0]+s*.070,o[1]+.088*cos(t),o[2]+.088*sin(t)]);rod(c,c+[s*.012,0,0],.009,(.35,.36,.37),METAL,6)
+def wheels(track=.835,rim=steel):
     for y in AXLES:
         for s in (-1,1):
             # The housing, and a plastic lip round the arch.
             q=np.linspace(-.18,pi+.18,17);r=ARCH-.004
-            pts=np.array([[(s*x,y+r*cos(t),WHEEL+r*sin(t)) for t in q] for x in (.975,.58)]);mesh.sheet(pts,(.035,.035,.036),PLAIN,0,flip=s<0)
+            pts=np.array([[(s*x,y+r*cos(t),WHEEL+r*sin(t)) for t in q] for x in (track+.14,.58)]);mesh.sheet(pts,(.035,.035,.036),PLAIN,0,flip=s<0)
             box((s*.575,y,.55),(.02,.86,.56),(.03,.03,.031))
             q=np.linspace(-.17,pi+.17,25);a=y+(ARCH+.004)*np.cos(q);z=WHEEL+(ARCH+.004)*np.sin(q)
             pipe([(s*(float(flank(b,c))-.004),b,c) for b,c in zip(a,z)],.022,BLACK,PLAIN,7)
-            first=len(vtx);o=(s*.835,y,WHEEL)
+            first=len(vtx);o=(s*track,y,WHEEL)
             lathe(o,s,[(-.10,.20),(-.108,.27),(-.10,.325),(-.075,WHEEL),(.075,WHEEL),(.10,.328),(.112,.285),(.106,.222),(.092,.214)],(.050,.050,.053))
             for h in (-.04,0,.04):lathe(o,s,[(h-.005,WHEEL+.0015),(h+.005,WHEEL+.0015)],(.02,.02,.02))
-            lathe(o,s,[(.094,.220),(.090,.210),(.050,.198),(.040,.165),(.062,.120),(.074,.085),(.078,.060)],SILVER,METAL);rod((o[0]+s*.06,y,WHEEL),(o[0]+s*.092,y,WHEEL),.060,(.42,.44,.45),METAL,18,.052)
-            for k in range(8):t=k*pi/4+.2;c=np.array([o[0]+s*.052,y+.162*cos(t),WHEEL+.162*sin(t)]);rod(c,c+[s*.004,0,0],.027,(.03,.03,.03),PLAIN,10)
-            for k in range(6):t=k*pi/3;c=np.array([o[0]+s*.070,y+.088*cos(t),WHEEL+.088*sin(t)]);rod(c,c+[s*.012,0,0],.009,(.35,.36,.37),METAL,6)
+            rim(o,s)
             # The driver left the wheel turned a little.
             if y>0:mesh.spin(first,(o[0],y,WHEEL),(0,0,1),.16)
-            box((s*.86,y-ARCH-.02,.30),(.20,.012,.24),(.045,.045,.047))
+            box((s*(track+.025),y-ARCH-.02,.30),(.20,.012,.24),(.045,.045,.047))
 def livery():
     """Two rows of blue and yellow-green along the sides and round the back, name and star."""
     for face in ('left','right'):

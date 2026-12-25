@@ -1,11 +1,12 @@
-"""Everybody's performances in scene 2, for the game: Stage/Pier/Acts.bin and Acts.json.
+"""Everybody's performances in scenes 2 and 3, for the game: Stage/Pier/Acts.bin and Acts.json.
 
     blender --background --python Tools/Shallows/acts.py -- [name ...] [--dry] [--out folder]
 
-Without names every act is made anew. A name makes that act alone and keeps the others as they
+Without names every act of both scenes is made anew. A name makes that act alone and keeps the others as they
 are in the files: 'elin.climb', or 'elin' or 'johan.*' for several. --dry only prints the numbers.
 
-The acts are in acts_elin.py, acts_tomas.py and acts_others.py beside this file. Each has
+The acts of scene 2 are in acts_elin.py, acts_tomas.py and acts_others.py beside this file, those of
+scene 3 in evening_family.py and evening_others.py in Tools/Evening. Each has
 
     ACTS = {'elin.climb': (False, climb), 'elin.watch': (True, watch)}
 
@@ -18,7 +19,8 @@ from importlib import import_module
 from pathlib import Path
 import time, traceback
 here=Path(__file__).resolve().parent
-sys.path[:0]=[str(here),str(here.parent/'Cast')]
+evening=here.parent/'Evening'
+sys.path[:0]=[str(here),str(evening),str(here.parent/'Cast')]
 import numpy as np
 import acting
 
@@ -33,8 +35,8 @@ def frames(who,made,loop):
 
 def main(names,out,dry):
     listed={};broken=[];missing=False
-    for part in('acts_elin','acts_tomas','acts_others'):
-        if not (here/(part+'.py')).exists():print('no %s.py yet'%part);missing=True;continue
+    for part in('acts_elin','acts_tomas','acts_others','evening_family','evening_others'):
+        if not any((where/(part+'.py')).exists() for where in(here,evening)):print('no %s.py yet'%part);missing=True;continue
         try:listed.update(import_module(part).ACTS)
         except Exception:traceback.print_exc();broken.append(part)
     wanted=[k for k in listed if not names or any(k==n or k.split('.')[0]==n or fnmatch(k,n) for n in names)]

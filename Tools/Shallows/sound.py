@@ -7,15 +7,17 @@ so whatever runs past the end carries on at the start.
 
     python sound.py [name ...]        writes Stage/Shallows/<name>.m4a and prints its level
     python sound.py feet              when the feet lift and land in the acts, to compare with the lists below
+
+The recordings are looked for in the author's other games, in ../GitHub or where GAMES says.
 """
 from pathlib import Path
-import json,math,re,subprocess,sys
+import json,math,os,re,subprocess,sys
 import numpy as np
 import soundfile as sf
 from scipy.signal import butter,sosfilt,sosfiltfilt,resample_poly,fftconvolve,lfilter
 root=Path(__file__).resolve().parents[2]
 work=root/'work/shallows';stage=root/'Sources/Kitchen/Stage/Shallows'
-games=root.parent/'GitHub';isles=games/'eyetheisles/AudioSources'
+games=Path(os.environ.get('GAMES',root.parent/'GitHub'));isles=games/'eyetheisles/AudioSources'
 hz=24000
 rng=np.random.default_rng(1852)
 

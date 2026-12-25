@@ -177,7 +177,7 @@ def lawn(rng,keep):
         for j in range(n):
             a=U(0,2*pi);q=r*U(.92,1.25)
             tuft(x+q*cos(a),y+q*sin(a),h*U(.6,1.2),9,.0035,.9)
-sprays=[]
+sprays=[];ROUND=1.
 def spray(p,d,crown,c,rng,flat=.3,fine=1.):
     U=rng.uniform
     p=np.asarray(p,float);out_=p-np.asarray(crown,float)
@@ -187,7 +187,7 @@ def spray(p,d,crown,c,rng,flat=.3,fine=1.):
     b=np.cross(n,t)
     sprays.append((p,t*d,b*d*U(.62,.95),out_*.75+n*.25+[0,0,.25],c,rng.randrange(1,60)))
 def trunk(points,radii,c,steps=12,m=BARK):
-    pts=[np.asarray(p,float) for p in points];a=np.linspace(0,2*pi,steps,endpoint=False)
+    pts=[np.asarray(p,float) for p in points];a=np.linspace(0,2*pi,int(steps*ROUND),endpoint=False)
     ring=np.stack([np.cos(a),np.sin(a),0*a],-1)
     mesh.sheet(np.stack([p+ring*r for p,r in zip(pts,radii)]),c,m,0,wrap=True)
 def crest(at,h,x,y,c,low,wide,n,flat):

@@ -17,6 +17,10 @@ struct Line: Decodable, Sendable {
   }
 }
 
+/// How a scene begins: where the player left off, or from the start. Only somebody who asks to start
+/// again gives up the saved place at once.
+enum SceneEntry { case resumed, fresh, again }
+
 /// Something that can be heard, and the moment on the scene's clock when it began.
 struct Voice: Sendable, Equatable {
   let name: String
@@ -36,8 +40,17 @@ protocol Drama: Equatable {
   var shot: PierShot { get }
   /// All that sounds at this moment. The player starts and stops the recordings to match.
   var heard: [Voice] { get }
+  /// How loud one of them is where the player stands, from 0 to 1.
+  func level(_ name: String) -> Float
+  /// How long a sound that ends before its time takes to die away.
+  func fading(_ name: String) -> Double
   mutating func advance(by seconds: Double)
   mutating func act(_ choice: Choice)
+}
+
+extension Drama {
+  func level(_ name: String) -> Float { 1 }
+  func fading(_ name: String) -> Double { 0.45 }
 }
 
 /// Runs a scene: moves its clock, draws its picture and keeps its sounds in step.
@@ -56,7 +69,10 @@ protocol Drama: Equatable {
   private var lost = false
   private var last = CACurrentMediaTime()
   private var lastShot: PierShot?
+  /// The picture of the end has been drawn.
+  private var ended = false
   private var playing: [Voice] = []
+  private var levels: [String: Float] = [:]
   /// Called after every step, to save progress.
   var onChange: ((Scene) -> Void)?
   #if os(iOS)
@@ -100,8 +116,14 @@ protocol Drama: Equatable {
     let heard = running ? scene.heard : []
     for voice in playing where !heard.contains(voice) {
       if scene.now - voice.since < sounds.duration(voice.name) || sounds.loops(voice.name) {
-        sounds.fade(voice.name, over: 0.45)
+        sounds.fade(voice.name, over: scene.fading(voice.name))
       }
+    }
+    for name in Set(heard.map(\.name)) {
+      let level = scene.level(name)
+      guard abs(level - (levels[name] ?? 1)) > 0.015 else { continue }
+      levels[name] = level
+      sounds.gain(name, level)
     }
     for voice in heard where !playing.contains(voice) {
       sounds.start(voice.name, from: max(0, scene.now - voice.since), joining: true)
@@ -138,6 +160,8 @@ protocol Drama: Equatable {
       if scene != before { onChange?(scene) }
       listen()
     }
+    // Behind the black picture at the end nothing has to be drawn again.
+    if scene.finished, ended, lastShot != nil { return }
     let shot = scene.shot
     guard shot != lastShot, let drawable = view.currentDrawable else { return }
     #if os(iOS)
@@ -154,6 +178,7 @@ protocol Drama: Equatable {
     do {
       try renderer.render(into: drawable.texture, shot: shot, drawable: drawable)
       lastShot = shot
+      ended = scene.finished
     } catch { self.error = error.localizedDescription }
   }
 
@@ -167,7 +192,7 @@ protocol Drama: Equatable {
       }
       if let choice = guide?(scene) { perform(choice) }
       let done = scene.finished
-      guard done || now - start > 215 else { return }
+      guard done || now - start > 300 else { return }
       benchmark = nil
       run.restore(view)
       Task {
@@ -181,4 +206,29 @@ protocol Drama: Equatable {
       }
     }
   #endif
+}
+
+/// The picture of a scene with its controls on top. It rests while the app is in the background.
+struct SceneFrame<Scene: Drama, Overlay: View>: View {
+  @ObservedObject var player: ScenePlayer<Scene>
+  @ViewBuilder let overlay: Overlay
+  @Environment(\.scenePhase) private var phase
+  var body: some View {
+    ZStack {
+      Color.black
+      SceneStage(device: player.renderer.device, delegate: player).allowsHitTesting(false)
+      if let error = player.error {
+        Text(error).padding(28).foregroundStyle(.white)
+      } else {
+        overlay
+      }
+    }
+    .ignoresSafeArea()
+    .onChange(of: phase) { _, value in player.activity(value == .active) }
+    .onDisappear { player.activity(false) }
+    #if os(iOS)
+      .statusBarHidden()
+      .persistentSystemOverlays(.hidden)
+    #endif
+  }
 }

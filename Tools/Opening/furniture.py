@@ -1,14 +1,28 @@
 """Things people use on the beach, each with a reason to stand where it does."""
 import math, random
+from contextlib import contextmanager
+from pathlib import Path
 from math import sin, cos, pi
 import numpy as np
+from mathutils import Vector
+from mathutils.kdtree import KDTree
 import mesh
 from mesh import *
 from shore import ground, place
 STEEL=(.10,.12,.12);ZINC=(.62,.65,.65);PINE=(1.22,1.14,1.0);OILED=(1.05,.86,.66)
 # Triangles that belong to this day only, those that come with the ambulance, those that are gone by
-# then, and the weave shared by bags and sweatshirt.
-GATE=(2.55,-19.6,.38);TODAY=[];LATER=[];EARLIER=[];WEAVE=(1792,1792,256,256)
+# then, and the weave of the bags.
+GATE=(2.55,-19.6,.38);TODAY=[];LATER=[];EARLIER=[];BLANKET=[];WEAVE=(1792,1792,256,256)
+# The colour of Elin's sweatshirt, matched to the one she wears in Cast.bin.
+GREY=(.765,.755,.735)
+# Things with a name, which the game can take away, or show if they are extra: whether they are, and
+# their stretches of triangles. A thing with a name can belong to today as well.
+PROPS={}
+@contextmanager
+def named(name,extra=False):
+    """Everything built inside belongs to the thing called `name`."""
+    first=len(tri);yield
+    PROPS.setdefault(name,(extra,[]))[1].append((first,len(tri)))
 def on(x,y,a=0.,z=0.):
     """Stand on the ground at x, y. The front of a thing looks along its own y axis."""
     transform(x,y,float(ground(x,y))+z,a)
@@ -108,20 +122,66 @@ def cloth(rng,x,y,a,w,d,rect,thick=.012,fold=None,ruck=.022):
     i,j=np.meshgrid(np.linspace(0,1,nx+1),np.linspace(0,1,ny+1));u=(i-.5)*w;v=(j-.5)*d
     v=v+.030*np.sin(i*7+seed)+.012*np.sin(i*17+seed*2);u=u+.022*np.sin(j*6+seed*1.3)
     lift=thick+ruck*np.maximum(0,fbm(u*4.6+seed,v*3.2,0,seed))*1.6+.010*np.sin(u*9+v*5+seed)**2
-    if fold:
-        # The corner beyond a slanting line lies on top of the rest.
-        n=np.array([cos(fold[0]),sin(fold[0])]);q=u*n[0]+v*n[1]-fold[1];back=q>0
-        u=np.where(back,u-2*q*n[0],u);v=np.where(back,v-2*q*n[1],v);lift=np.where(back,lift+.020+.012*np.exp(-q*30),lift)
-    X=x+u*cos(a)-v*sin(a);Y=y+u*sin(a)+v*cos(a)
+    def lay(u,v,lift):
+        X=x+u*cos(a)-v*sin(a);Y=y+u*sin(a)+v*cos(a);return np.stack([X,Y,ground(X,Y)+lift],-1)
     transform(0,0,0)
-    Z=ground(X,Y)+lift
     r=np.array(rect)/2048.
-    pts=np.stack([X,Y,Z],-1)
-    base=len(vtx);mesh.sheet(pts,(1,1,1),SIGN,0)
+    base,start=len(vtx),len(tri);mesh.sheet(lay(u,v,lift),(1,1,1),SIGN,0)
     s=(r[0]+r[2]*i).ravel();t=(r[1]+r[3]*j).ravel()
     for k in range(len(s)):
         q=vtx[base+k];up=1 if q[6]>0 else -1
         vtx[base+k]=(*q[:3],uv(SIGN,s[k]),q[4]*up,q[5]*up,q[6]*up,t[k],*q[8:])
+    if fold:
+        # The corner beyond a slanting line lies on top of the rest.
+        n=np.array([cos(fold[0]),sin(fold[0])]);turn(base,start,np.stack([u,v],-1).reshape(-1,2),n,fold[1],lay)
+def turn(base,start,flat,n,line,lay):
+    """Cuts a cloth along a line, so far from its middle in the direction n, and turns what lies beyond
+    it over, on top of the rest."""
+    q=flat@n-line;own=tri[start:];del tri[start:];cut={};over=[]
+    def at(i,j):
+        # The same new point for both triangles that share an edge.
+        k=(min(i,j),max(i,j))
+        if k not in cut:
+            i,j=k;f=q[i]/(q[i]-q[j]);cut[k]=len(vtx);vtx.append(tuple(np.array(vtx[base+i])*(1-f)+np.array(vtx[base+j])*f));places.append(flat[i]*(1-f)+flat[j]*f)
+        return cut[k]
+    places=list(flat)
+    for t in own:
+        far=[q[i-base]>0 for i in t]
+        for side,to in ((False,tri),(True,over)):
+            ring=[]
+            for k in range(3):
+                i,j=t[k]-base,t[(k+1)%3]-base
+                if far[k]==side:ring.append(i+base)
+                if far[k]!=far[(k+1)%3]:ring.append(at(i,j))
+            to.extend([ring[0],ring[k],ring[k+1]] for k in range(1,len(ring)-1))
+    # What is turned over gets points of its own, cut finer, so that it can follow what it lies on.
+    under=solid(((start,len(tri)),));new={};places=np.array(places)
+    def point(w):
+        k=tuple(sorted((i,round(f,4)) for i,f in w if f>0))
+        if k not in new:new[k]=(len(new),sum(places[i-base]*f for i,f in w),sum(np.array(vtx[i])*f for i,f in w))
+        return new[k][0]
+    fine=3;faces=[]
+    for t in over:
+        g={(i,j):point(((t[0],(fine-i-j)/fine),(t[1],i/fine),(t[2],j/fine))) for i in range(fine+1) for j in range(fine+1-i)}
+        faces+=[(g[i,j],g[i+1,j],g[i,j+1]) for i in range(fine) for j in range(fine-i)]+[(g[i+1,j],g[i+1,j+1],g[i,j+1]) for i in range(fine) for j in range(fine-i-1)]
+    _,p,rows=zip(*new.values());p=np.array(p);rows=np.array(rows);f=np.array(faces)
+    beyond=np.maximum(0,p@n-line);u,v=(p-2*beyond[:,None]*n).T;P=lay(u,v,0*u)
+    # A soft roll along the fold, and then its own weight on every wrinkle below.
+    def height(X,Y):
+        hit=under.ray_cast(Vector((X,Y,9.)),Vector((0,0,-1.)))[0];return hit[2] if hit else None
+    # Felt for a little inside the fold, since a ray along the very edge may miss.
+    below=np.array([h if (h:=height(*q)) is not None else z+.012 for *q,z in lay(u-.004*n[0],v-.004*n[1],0*u)]);links=np.unique(np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),1),axis=0)
+    rest=below-P[:,2];soft=rest.copy()
+    for pass_ in range(9):
+        total,count=soft.copy(),np.ones(len(soft))
+        for k in (0,1):np.add.at(total,links[:,k],soft[links[:,1-k]]);np.add.at(count,links[:,k],1)
+        # Up onto the wrinkles first, then even.
+        soft=np.maximum(rest,total/count) if pass_<5 else total/count
+    P[:,2]+=rest+(soft-rest)*smooth(0,.05,beyond)+.017*(1-np.exp(-beyond/.05))
+    N=np.zeros_like(P);c=np.cross(P[f[:,1]]-P[f[:,0]],P[f[:,2]]-P[f[:,0]]);c*=np.sign(c[:,2:]+1e-12)
+    for k in range(3):np.add.at(N,f[:,k],c)
+    N/=np.maximum(1e-12,np.linalg.norm(N,axis=1,keepdims=True));first=len(vtx);rows[:,:3]=P;rows[:,4:7]=N
+    vtx.extend(map(tuple,rows.tolist()));tri.extend((f+first).tolist())
 def hang(rng):
     """A towel over the wall by the yard, to dry."""
     place(-3.44,.95);r=np.array((0,1792,512,256))/2048.;nx,ny=34,12
@@ -177,35 +237,129 @@ def chair(rng,x,y,a,rect):
         vtx[base+k]=(*q[:3],uv(SIGN,r[0]+r[2]*i/8),q[4]*up,q[5]*up,q[6]*up,r[1]+r[3]*j/7,*q[8:])
     # All four feet rest on the sloping sand.
     front,back=[float(ground(*V((0,q,0))[:2])) for q in (.42,-.46)];mesh.spin(first,(0,0,0),(1,0,0),math.atan2(front-back,.88))
+CAMP=(3.55,-.55);CHAIRS=((CAMP[0]+1.45,CAMP[1]+.42,-.10),(CAMP[0]+2.40,CAMP[1]+.30,.14))
+def shaded(count):
+    """Shades the siblings' blanket as if the sweatshirt were not on it. What the sweatshirt takes
+    from it is in a copy of the cloth there, which goes away together with it. The blanket itself
+    lies 2 mm lower under that copy."""
+    (v,t,v_,t_),=BLANKET;heap=PROPS['sweatshirt'][1][0];raw=vtx[v:v_]
+    def bake(tree):
+        vtx[v:v_]=raw;occlude(v,v_,tree,count);return vtx[v:v_]
+    dark=bake(solid());light=bake(solid(((0,heap[0]),(heap[1],None))));part=[q for q in tri[t:t_] if min(dark[i-v][8]/light[i-v][8] for i in q)<.99]
+    rim={i for q in tri[t:t_] if q not in part for i in q}
+    def lay():
+        first,name=len(tri),{}
+        with named('sweatshirt'):
+            for q in part:
+                for i in q:
+                    if i not in name:name[i]=len(vtx);p=dark[i-v];vtx.append(p)
+                tri.append([name[i] for i in q])
+        for i in name:
+            if i not in rim:p=vtx[i];vtx[i]=(*(p[k]-.002*p[k+4]*(1 if p[6]>0 else -1) for k in range(3)),*p[3:])
+        TODAY.append((first,len(tri)))
+        soften(heap,((t,t_),heap))
+    return lay
+def soften(heap,around,reach=.16,count=72,floor=.30):
+    """Gives a soft thing with fine folds its own shade again, from short rays that start close to the
+    cloth, and spreads it over a finger's breadth, so that no speckle is left of the few rays."""
+    tree=solid(around);own=np.unique(np.array(tri[heap[0]:heap[1]]));v=np.array([vtx[i] for i in own]);p,n=v[:,:3],v[:,4:7];fan=rays(count);open_=np.zeros(len(v))
+    for i in range(len(v)):
+        o=Vector(p[i]+n[i]*.0035)
+        for d in fan@frame(n[i]).T:hit=tree.ray_cast(o,Vector(d),reach)[3];open_[i]+=1. if hit is None else .75*(hit/reach)**1.2
+    open_/=count;near=KDTree(len(v));[near.insert(q,i) for i,q in enumerate(p)];near.balance();even=np.zeros(len(v))
+    for i in range(len(v)):
+        j,d=zip(*((j,d) for _,j,d in near.find_range(p[i],.011)));j=np.array(j);w=np.exp(-(np.array(d)/.006)**2)*np.maximum(.001,n[j]@n[i])**2;even[i]=w@open_[j]/w.sum()
+    for i,q,a in zip(own,v,even):
+        bare=PLAINLY[tuple(np.round(q[:3],5))];s=math.sqrt(floor+(1-floor)*a);vtx[i]=(*vtx[i][:8],*(c*s for c in bare),vtx[i][11])
+PLAINLY={}
+def between(n,t):
+    """Weights that read a smooth curve through n points at the places t."""
+    t=np.clip(np.asarray(t,float),0,n-1);i=np.minimum(t.astype(int),n-2);f=t-i;W=np.zeros((len(t),n));k=np.arange(len(t))
+    for o,w in zip((-1,0,1,2),((-f+2*f*f-f**3)/2,(2-5*f*f+3*f**3)/2,(f+4*f*f-3*f**3)/2,(f**3-f*f)/2)):
+        j=i+o;np.add.at(W,(k,np.clip(j,0,n-1)),w*np.where(j<0,2,np.where(j>n-1,2,1)))
+        # Beyond the ends the curve runs straight on.
+        np.add.at(W,(k,np.where(j<0,1,np.where(j>n-1,n-2,0))),np.where((j<0)|(j>n-1),-w,0))
+    return W
+def sweatshirt(x,y,a):
+    """Elin's, as heap.py has let it fall, on its back with the hood towards a. One sleeve is drawn
+    halfway into itself and the other all the way in, so that only its armhole is left."""
+    (_,t,_,t_),=BLANKET;under=solid(((t,t_),))
+    lies=np.load(Path(__file__).with_name('heap.npz'));up=np.array([cos(a),sin(a)]);side=np.array([-up[1],up[0]])
+    def place(q):
+        q=q/20000.;o=np.array([x,y])+(q[...,1:2]-.40)*up+q[...,:1]*side;z=np.array([under.ray_cast(Vector((*k,9.)),Vector((0,0,-1.)))[0][2] for k in o.reshape(-1,2)]).reshape(q.shape[:2])
+        return np.concatenate([o,(z+q[...,2]+.002)[...,None]],-1)
+    front,back,hood=[place(lies[k].astype(float)) for k in ('front','back','hood')];sleeves=[[place(q) for q in s] for s in lies['sleeves'].astype(float)]
+    transform(0,0,0);start,first=len(tri),len(vtx);grey=np.array(GREY);low=4
+    def at(G,r,c):return np.einsum('ki,ijv,kj->kv',between(len(G),r),G,between(G.shape[1],c))
+    def facing(G,way,r,c,e=.12):
+        n=np.cross(at(G,np.asarray(r)+e,c)-at(G,np.asarray(r)-e,c),at(G,r,np.asarray(c)+e)-at(G,r,np.asarray(c)-e))*way;return n/np.maximum(1e-12,np.linalg.norm(n,axis=1,keepdims=True))
+    def piece(G,way,r,c,lift=0.,rib=False,inside=True,tone=1.):
+        """Part of a panel, finer than it was sewn, and the wrong side of the cloth behind it."""
+        q=np.einsum('ri,ijv,cj->rcv',between(len(G),r),G,between(G.shape[1],c));du=np.gradient(q,axis=1);dv=np.gradient(q,axis=0);n=np.cross(dv,du)*way;m=np.linalg.norm(n,axis=2)
+        # Where the cloth is folded to nothing, the points around tell which way it faces.
+        for j,i in np.argwhere(m<1e-3*np.median(m)):n[j,i]=n[max(0,j-1):j+2,max(0,i-1):i+2].sum((0,1))
+        n/=np.maximum(1e-12,np.linalg.norm(n,axis=2,keepdims=True))
+        k=1+.09*(noise(np.asarray(c)[None]*2.9,np.asarray(r)[:,None]*2.9,0,way+5)-.5)+.10*(noise(np.asarray(c)[None]*.5,np.asarray(r)[:,None]*.5,3,way+5)-.5);out=n;q=q+n*np.asarray(lift)[...,None]
+        if rib:
+            # Three cords of knit to every two cells, with deep valleys between them.
+            w=np.asarray(c)*3*pi;d=du/np.maximum(1e-9,np.linalg.norm(du,axis=2,keepdims=True));k=k*(.86+.15*np.cos(w));out=n+d*(np.sin(w)*.45)[None,:,None];out/=np.linalg.norm(out,axis=2,keepdims=True);q=q+n*(np.cos(w)*.0010)[None,:,None]
+        mesh.grid(q,out,grey*(k*tone)[...,None],PLAIN,0)
+        if inside:mesh.grid(q-n*.0030,-n,grey*(k*tone*1.03)[...,None],PLAIN,0)
+    def steps(a,b,fine):return np.linspace(a,b,round((b-a)*fine)+1)
+    def seam(G,way,r,c,R=.0011,tone=.62,lift=.0004,n=3):pipe(at(G,r,c)+facing(G,way,r,c)*lift,R,tuple(grey*tone),PLAIN,n)
+    rows,cols=front.shape[0]-1,front.shape[1]-1
+    for G,way in ((front,1),(back,-1)):
+        piece(G,way,steps(0,low,1),steps(0,cols,6),rib=True);piece(G,way,steps(low,rows,1.5),steps(0,cols,1.5))
+        c=steps(0,cols,1);seam(G,way,0*c,c,.0024,.92,-.0015,5);seam(G,way,0*c+low,c,.0016,.55,.0002)
+    for k,s in enumerate(sleeves):
+        for G,way in zip(s,((-1,1) if k==0 else (1,-1))):
+            r,c=G.shape[0]-1,G.shape[1]-1;piece(G,way,steps(0,r,1.5),steps(0,c,1.5),inside=False);q=steps(0,r,1);seam(G,way,q,0*q+.05,.0016,.55,.0002);seam(G,way,q,0*q+.75,.0009,.72)
+    r,c=hood.shape[0]-1,hood.shape[1]-1;piece(hood,1,steps(0,r,2),steps(0,c,2));q=steps(0,r,2)
+    for e,m in ((0,1.35),(c,c-1.35)):seam(hood,1,q,0*q+e,.0034,1.,-.0015,6);seam(hood,1,q,0*q+m,.0010,.66)
+    # The pocket on the front, with its two slanting openings.
+    r=np.linspace(low+.6,low+11.4,23);half=np.interp(r,(low+.6,low+4.2,low+11.4),(10.6,10.6,6.6));mid=cols/2;u=np.linspace(-1,1,41)
+    R=np.repeat(r[:,None],41,1);C=mid+half[:,None]*u[None];q=at(front,R.ravel(),C.ravel());n=facing(front,1,R.ravel(),C.ravel());rim=np.minimum(np.minimum((1-abs(u))[None]*half[:,None],R-r[0]),r[-1]-R);q=(q+n*(.0012+.0050*smooth(0,.7,rim.ravel()))[:,None]).reshape(23,41,3)
+    d=np.cross(np.gradient(q,axis=0),np.gradient(q,axis=1));d/=np.linalg.norm(d,axis=2,keepdims=True);mesh.grid(q,d,grey*(1.02-.30*(1-smooth(0,.5,rim)))[...,None],PLAIN,0)
+    for s in (-1,1):q=np.linspace(low+4.2,low+11.4,17);seam(front,1,q,mid+s*(np.interp(q,(low+4.2,low+11.4),(10.6,6.6))+.12),.0022,.42,.0006);seam(front,1,q,mid+s*(np.interp(q,(low+4.2,low+11.4),(10.6,6.6))-1.5),.0009,.70,.0062)
+    # The cord comes out of the hem of the hood on both sides.
+    for s,far,out in ((-1,9.6,2.6),(1,12.4,.8)):
+        q=np.linspace(0,1,22);R=rows-.2-far*q;C=mid+s*(.9+out*q+.55*np.sin(q*7+s));p=at(front,R,C)+facing(front,1,R,C)*(.0036+.0052*(R<low+11.4))[:,None];pipe(p,.0025,tuple(grey*1.08),PLAIN,6);ball(p[-1],(.0040,.0040,.0040),tuple(grey*.95),PLAIN,8,5)
+    seen(start,first)
+def seen(start,first):
+    """Leaves out what no eye above the ground can see of what was built last."""
+    tree=solid(((start,len(tri)),));f=np.array(tri[start:]);v=np.array([q[:7] for q in vtx[first:]]);n=v[:,4:7];look=[d for d in rays(90) if d[2]>.14];free=np.zeros(len(v),bool)
+    for i in range(len(v)):
+        o=v[i,:3]+n[i]*.0015
+        for d in look:
+            if d@n[i]>.02 and tree.ray_cast(Vector(o+d*.0008),Vector(d),1.)[0] is None:free[i]=True;break
+    keep=free[f-first].any(1);print('sweatshirt',len(f),'triangles,',int(keep.sum()),'to be seen')
+    used,back=np.unique(f[keep],return_inverse=True);rows=[vtx[i] for i in used];del vtx[first:];del tri[start:]
+    vtx.extend(rows);tri.extend((back.reshape(-1,3)+first).tolist());PLAINLY.update({tuple(np.round(q[:3],5)):q[8:11] for q in rows})
 def camp(rng):
     """Where the player and Elin have their things: blanket, chairs, speaker, sweatshirt."""
-    x,y,a=3.55,-.55,.16
-    cloth(rng,x,y,a,2.0,1.6,(1536,1216,512,512),.014,(-2.4,.86),.030)
-    chair(rng,x+1.45,y+.42,-.10,(1024,1792,512,256));chair(rng,x+2.40,y+.30,.14,(1024,1792,512,256))
-    on(x-.45,y+.28,.5,.03)
-    # Bluetooth speaker, a rounded cylinder with a cloth grille.
-    rod((-.10,0,.045),(.10,0,.045),.044,(.13,.26,.30),PLAIN,18)
-    for s in (-1,1):rod((s*.10,0,.045),(s*.112,0,.045),.044,(.86,.36,.12),PLAIN,18,.036)
-    pipe([(-.09,.0,.088),(-.05,.02,.11),(.05,.02,.11),(.09,0,.088)],.005,(.86,.36,.12),PLAIN,5)
-    # Elin's sweatshirt in a heap, sleeves inside out.
-    on(x+.42,y-.30,.9,.02);n=26;q=np.linspace(0,2*pi,n,endpoint=False);rows=[]
-    for k,(h,g) in enumerate(((0,1.),(.05,1.02),(.09,.86),(.105,.62),(.085,.36),(.10,.14),(.098,.01))):
-        w=1+.16*np.sin(q*3+k*.9)+.09*np.sin(q*7+k*2.1)
-        rows.append(np.stack([.27*g*w*np.cos(q),.20*g*w*np.sin(q),h*(1+.35*np.sin(q*4+k*1.4))*np.ones(n)],-1))
-    first=len(vtx);mesh.sheet(np.array(rows),(.74,.71,.66),SIGN,0,wrap=True);mesh.clad(first,n,WEAVE,6)
-    # The sleeves lie flat, and end in ribbed cuffs.
-    for path,end in (([(.16,.04,.075),(.25,.11,.075),(.33,.135,.07),(.40,.10,.065),(.45,.02,.06)],(.475,-.035,.055)),([(-.14,-.08,.08),(-.22,-.16,.075),(-.28,-.22,.07),(-.27,-.30,.065)],(-.245,-.355,.06))):
-        first=len(vtx);pipe(path,.056,(.72,.69,.64),SIGN,12);mesh.clad(first,12,WEAVE,3)
-        cuff=len(vtx);pipe([path[-1],end],.043,(.52,.50,.47),PLAIN,14)
-        for k in range(first,len(vtx)):v=vtx[k];vtx[k]=(*v[:2],mesh.P[2]+(v[2]-mesh.P[2])*.55,*v[3:])
-    bag(rng,x-1.30,y-.62,.4,(.20,.30,.36))
-    sandal(x-1.25,y+.35,.3,(.24,.38,.44),1);sandal(x-1.12,y+.38,.1,(.24,.38,.44),-1)
+    (x,y),a=CAMP,.16
+    with named('camp'):
+        first=len(vtx),len(tri);cloth(rng,x,y,a,2.0,1.6,(1536,1216,512,512),.014,(-2.4,.86),.030);BLANKET.append((*first,len(vtx),len(tri)))
+    with named('chairs'):
+        for x_,y_,a_ in CHAIRS:chair(rng,x_,y_,a_,(1024,1792,512,256))
+    with named('camp'):
+        on(x-.45,y+.28,.5,.03)
+        # Bluetooth speaker, a rounded cylinder with a cloth grille.
+        rod((-.10,0,.045),(.10,0,.045),.044,(.13,.26,.30),PLAIN,18)
+        for s in (-1,1):rod((s*.10,0,.045),(s*.112,0,.045),.044,(.86,.36,.12),PLAIN,18,.036)
+        pipe([(-.09,.0,.088),(-.05,.02,.11),(.05,.02,.11),(.09,0,.088)],.005,(.86,.36,.12),PLAIN,5)
+    with named('sweatshirt'):sweatshirt(x+.42,y-.30,.62)
+    with named('camp'):
+        bag(rng,x-1.30,y-.62,.4,(.20,.30,.36))
+        sandal(x-1.25,y+.35,.3,(.24,.38,.44),1);sandal(x-1.12,y+.38,.1,(.24,.38,.44),-1)
 def barrier(rng,x,y,a):
     """The gate on the road in: a counterweighted steel bar."""
     on(x,y,a)
     for s in (-1.9,1.9):
         h=float(ground(*V((s,0,0))[:2]))-mesh.P[2];box((s,0,h+.48),(.12,.12,1.1),(.30,.33,.33));rod((s,0,h-.05),(s,0,h+.05),.18,(.5,.49,.46),GRANITE,14)
-    first=len(tri);bar();EARLIER.append((first,len(tri)))
+    first=len(tri)
+    with named('bar'):bar()
+    EARLIER.append((first,len(tri)))
 def bar():
     """Closed until somebody runs up to meet the ambulance. ambulance.py builds it once more, raised."""
     for k in range(9):rod((-1.9+k*.4222,0,.95),(-1.9+(k+1)*.4222,0,.95),.045,(.90,.74,.12) if k%2 else (.12,.12,.12),PLAIN,12)
@@ -248,10 +402,13 @@ def build(rng):
     from kiosk import bin
     on(1.35,-3.0);bin(rng)
     # Towels where bathers left them a moment ago.
-    first=len(tri);leftovers(rng,-8.1,-9.1,.30)
-    cloth(rng,-4.75,-.35,.34,1.55,.78,(0,1792,512,256),.012,(.9,.72));bag(rng,-4.80,-.10,1.0,(.80,.62,.30));sandal(-5.55,-.62,.7,(.72,.24,.18),1);sandal(-5.42,-.72,.5,(.72,.24,.18),-1)
-    cloth(rng,-2.75,-.55,1.22,1.5,.75,(512,1792,512,256),.012,(2.2,.70))
+    first=len(tri)
+    with named('towels'):leftovers(rng,-8.1,-9.1,.30)
+    with named('towels'):towels(rng)
     hang(rng)
     camp(rng)
     TODAY.append((first,len(tri)))
     barrier(rng,*GATE);hut(rng,9.2,-8.2,-.12)
+def towels(rng):
+    cloth(rng,-4.75,-.35,.34,1.55,.78,(0,1792,512,256),.012,(.9,.72));bag(rng,-4.80,-.10,1.0,(.80,.62,.30));sandal(-5.55,-.62,.7,(.72,.24,.18),1);sandal(-5.42,-.72,.5,(.72,.24,.18),-1)
+    cloth(rng,-2.75,-.55,1.22,1.5,.75,(512,1792,512,256),.012,(2.2,.70))

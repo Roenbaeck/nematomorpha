@@ -4,9 +4,9 @@ import math, os, random, json, struct, sys, time, zlib, bpy
 from math import sin, cos, pi
 import numpy as np
 root=Path(__file__).resolve().parents[2]
-sys.path[:0]=[str(Path(__file__).parent),str(root/'Tools/Shallows')]
+sys.path[:0]=[str(Path(__file__).parent),str(root/'Tools/Shallows'),str(root/'Tools/Evening')]
 sys.dont_write_bytecode=True
-import mesh, shore, kiosk, furniture, ambulance
+import mesh, shore, kiosk, furniture, ambulance, things
 from mesh import *
 out=root/'Sources/Kitchen/Stage/Pier'
 out.mkdir(parents=True,exist_ok=True)
@@ -129,16 +129,20 @@ print('built',len(vtx),round(time.time()-start,1))
 kiosk.light(first,last,tree)
 # Today's things get shade from everything, but leave none on what is also in the childhood picture.
 (a,b),=furniture.TODAY;always=solid(((0,a),(b,None)));today=[min(map(min,tri[a:b])),max(map(max,tri[a:b]))+1]
-for i,j,t in ((first,today[0],always),(*today,tree),(today[1],last,always)):occlude(i,j,t,8 if os.environ.get('QUICK') else 20)
+lay=furniture.shaded(8 if os.environ.get('QUICK') else 20);cloth=furniture.BLANKET[0]
+for i,j,t in ((first,today[0],always),(today[0],cloth[0],tree),(cloth[2],today[1],tree),(today[1],last,always)):occlude(i,j,t,8 if os.environ.get('QUICK') else 20)
 shore.stones(random.Random(31));shore.reeds(random.Random(8))
 print('stones and reeds',len(vtx),round(time.time()-start,1))
 shore.woods(random.Random(2206))
 mesh.settle(*terrain,solid(((0,a),(b,None))),solid(((a,b),)),10 if os.environ.get('QUICK') else 24)
+lay()
 # The ambulance arrives when everything else has its shade, and so leaves none behind.
 ambulance.build(random.Random(112),soil,bool(os.environ.get('QUICK')))
+# What has changed by the evening, which leaves no shade behind either.
+things.build(random.Random(1942),soil,bool(os.environ.get('QUICK')))
 # Everything after this is cut from the sheet of leaves, or grass that casts no shadow.
 ground=len(tri)
-shore.leaves()
+shore.leaves();things.roadside.leaves(ground)
 foliage=len(tri)
 transform(0,0,0)
 shore.lawn(random.Random(64),[(-1.75,-2.3,.75,.22,60),(1.35,-3.0,.26,.18,26),(3.2,-14.2,.32,.2,30),(-6.6,-10.6,.36,.2,40),(-13.9,-9.4,.34,.2,40),
@@ -170,9 +174,12 @@ def png(path,rgb):
     path.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+
                      chunk(b'IDAT',zlib.compress(lines,8))+chunk(b'IEND',b''))
 png(out/'Leaves.png',leaflets())
+def sheet(tall=2560):
+    """Everything painted is placed as if the sheet were square. signs.swift has made it taller since."""
+    data[np.isin(np.floor(data[:,3]+.5).astype(int),(SIGN,INSIDE)),7]*=2048/tall
 shore.place(0,0)
 hinge=V(kiosk.HINGE)
-data=np.array(vtx,dtype='<f4');indices=np.asarray(tri,dtype='<u4')
+data=np.array(vtx,dtype='<f4');sheet();indices=np.asarray(tri,dtype='<u4')
 def extent(data,indices):
     """How long the piece is that each triangle belongs to."""
     label=np.arange(len(data))
@@ -196,25 +203,27 @@ def blocks(data,indices,bounds):
     ring=np.digitize(r,(13,22,34))
     cell=np.where(ring>0,sector*10+ring,1000+np.floor((x+18)/6).astype(int)*10+np.floor((y+18)/6).astype(int))
     hatch_=(data[indices][:,:,11]>.5).any(1);cell[hatch_]=2000;role[hatch_]=0
-    # What people have brought today is not there in the childhood picture.
-    for a,b in furniture.TODAY:cell[a:b]=3000
-    # What comes with the ambulance is there in the last stretch only, each thing by itself.
-    for k,(a,b) in enumerate(furniture.LATER):cell[a:b]=4000+k
-    # By then the bar across the road has been opened.
-    for a,b in furniture.EARLIER:cell[a:b]=3500
+    # Some stretches of triangles are only there at times. Each is a block by itself, with the reason.
+    labels=[]
+    def label(stretches,**why):
+        for a,b in stretches:
+            first=cell[a]-3000;cell[a:b]=3000+len(labels);labels.append({**(labels[first] if 0<=first<len(labels) else {}),**why})
+    # What people have brought today is not there in the childhood picture. What comes with the
+    # ambulance is there in the last stretch only, and by then the bar across the road is open.
+    label(furniture.TODAY,today=True);label(furniture.LATER,later=True);label(furniture.EARLIER,earlier=True)
+    for name,(extra,stretches) in furniture.PROPS.items():label(stretches,prop=name,**({'extra':True} if extra else {}))
     order=[];parts=[];at=0
     for name,(a,b) in bounds.items():
         t=np.arange(a,b);keys=[cell[t],role[t]]
         # Leaves are cut out of their cards, so the nearest to the pier are drawn first and hide the rest.
-        if name=='foliage':cell[t]=sector[t];keys=[r[t],cell[t],role[t]]
+        if name=='foliage':cell[t]=np.where(cell[t]<3000,sector[t],cell[t]);keys=[r[t],cell[t],role[t]]
         t=t[np.lexsort(keys)];mark=role[t]*10000+cell[t]
         edges=[0,*(np.flatnonzero(np.diff(mark))+1),len(t)];found=[]
         for i,j in zip(edges,edges[1:]):
             q=data[indices[t[i:j]]][:,:,:3].reshape(-1,3);low,high=q.min(0)-.1,q.max(0)+.1
             if mark[i]%10000==2000:low,high=np.array(hinge)-1.95,np.array(hinge)+1.95
-            found.append(dict(first=int(at+i)*3,count=int(j-i)*3,low=low.round(3).tolist(),high=high.round(3).tolist(),role=int(role[t[i]]),today=bool(mark[i]%10000==3000)))
-            if mark[i]%10000>=4000:found[-1]['later']=True
-            if mark[i]%10000==3500:found[-1]['earlier']=True
+            why=labels[mark[i]%10000-3000] if mark[i]%10000>=3000 else {}
+            found.append({**dict(first=int(at+i)*3,count=int(j-i)*3,low=low.round(3).tolist(),high=high.round(3).tolist(),role=int(role[t[i]]),today=False),**why})
         parts.append(dict(name=name,first=int(at)*3,count=len(t)*3,blocks=found));order.append(t);at+=len(t)
     indices=indices[np.concatenate(order)]
     # Vertices follow in the order they are used.

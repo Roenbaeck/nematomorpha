@@ -566,7 +566,7 @@ class Actor(Moves):
                 r=size.get(b[:-2] if b[-2:] in('_r','_l') else b)
                 out[i]=self.rest[i]+ball*(r or .03)
             return out
-        keep=np.unique(np.concatenate([t.ravel() for name,t in m['parts'] if not any(w in name for w in('hair','groom','goggles','lens','features','blanket'))]))
+        keep=np.unique(np.concatenate([t.ravel() for name,t in m['parts'] if not any(w in name for w in('hair','groom','goggles','lens','features','blanket','apron','notebook','tee','watch','unfastened','pole','lamp'))]))
         p,joint=m['p'][keep],m['joint'][keep][np.arange(len(keep)),m['weight'][keep].argmax(1)];ball=self.sphere(150);out={}
         for i in range(27):
             q=p[joint==i]

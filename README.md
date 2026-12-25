@@ -22,7 +22,18 @@ Friday, 18:52. A man in a shirt and trousers walks into the shallows and stands 
 * If you hesitate, somebody else on the beach steps in. The scene cannot be failed, and nothing you do changes what happens to him.
 * Your place is saved as the scene moves on. After a break, open **…** and choose **The man in the shirt** to go on from there.
 
-The scene leads to the kitchen. What happens on the road home, scene 3, is still in the script. See the [shooting script and production notes](Tools/Shallows/README.md), and [Making the next scene](Tools/README.md) for the order of work.
+See the [shooting script and production notes](Tools/Shallows/README.md).
+
+## After the ambulance
+
+Friday, 19:42. The ambulance has driven off with the man, and music is still playing from the speaker on your blanket. This is [Chapter One, scene 3](PLOT.md#3--who-else-was-in-the-water).
+
+* Follow the music, turn it off and take Elin’s sweatshirt. She is sitting on the wall by the kiosk.
+* On the way you can stop by the woman from the shallows and by the kiosk, or go straight to Elin. Whatever you choose, you hear what the man asked, and the officer hears what you saw and what Elin called out.
+* Pull each sleeve of the sweatshirt out through its armhole, or tap it.
+* If you do nothing, the scene goes on by itself after a while. Your place is saved. Choose **After the ambulance** in the **…** menu to go on from there.
+
+The scene ends with the walk home and leads to the kitchen. See the [shooting script and production notes](Tools/Evening/README.md), and [Making the next scene](Tools/README.md) for the order of work.
 
 ## The kitchen
 
@@ -62,7 +73,7 @@ The package tests play the beach through with and without the player’s help. T
 xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
 ```
 
-In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the man in the shirt and the kitchen. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, and the kitchen. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** uses Python 3 and FFmpeg to export a 1080p movie of the asking path with optional English subtitles. The export moves in on her fingers automatically and omits the game controls.
 

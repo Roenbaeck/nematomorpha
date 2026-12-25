@@ -54,7 +54,7 @@ import UIKit
 
 @MainActor
 final class SceneBenchmark {
-  enum Scene: String { case kitchen, pier, shallows }
+  enum Scene: String { case kitchen, pier, shallows, evening }
   struct Report: Encodable {
     let place, run, status, gpu, os, build: String
     let targetFPS, scalePercent, msaa, maxFPS: Int

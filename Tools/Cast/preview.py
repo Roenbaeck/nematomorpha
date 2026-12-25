@@ -10,10 +10,11 @@ Several acts appear together at the same time of their stretch. Loops go round.
     --zoom 1.5         closer; --fixed keeps the camera still, --follow act keeps
                        to one of them, --size 300x340, --columns 6
     --acts folder      where Acts.bin and Acts.json are, otherwise the folder of the game
+    --wears a,b        extra parts of Cast.json to draw, instead of those an act usually has (WORN)
     --bones            capsules along the joints instead of the bodies, --dry leaves out the lake
 """
 from pathlib import Path
-import math, subprocess, sys, tempfile
+import json, math, subprocess, sys, tempfile
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import bpy
@@ -24,10 +25,26 @@ from acting import Actor, Bed, B, BONES, DECK, RATE, mul, way
 
 COLOURS=dict(skin=(.80,.58,.47),face=(.80,.58,.47),features=(.9,.88,.85),top=(.62,.70,.74),goggles=(.1,.35,.5),groom=(.62,.48,.30),hair=(.35,.28,.22),
              eyes=(.85,.85,.85),shoes=(.28,.17,.10),boots=(.05,.05,.05),shirt=(.74,.78,.80),trousers=(.17,.17,.19),swimsuit=(.05,.08,.22),tshirt=(.80,.58,.12),
-             jeans=(.16,.24,.40),jacket=(.80,.84,.10))
-WEAR=dict(tomas=(.74,.78,.80),sara=(.05,.08,.22),johan=(.55,.14,.08),anders=(.36,.48,.62),nour=(.80,.58,.12),medic=(.80,.84,.10),vera=(.90,.90,.88))
+             jeans=(.16,.24,.40),jacket=(.80,.84,.10),
+             sweatshirt=(.72,.71,.69),pocket=(.74,.73,.71),cuffs=(.70,.69,.67),throw=(.52,.53,.55),blanket=(.52,.53,.55),phone=(.10,.11,.14),
+             apron=(.10,.30,.20),notebook=(.92,.91,.86),watch=(.30,.22,.16),unfastened=(.30,.22,.16),pole=(.85,.84,.80),lamp=(.85,.70,.10))
+WEAR=dict(tomas=(.74,.78,.80),sara=(.05,.08,.22),johan=(.55,.14,.08),anders=(.36,.48,.62),nour=(.80,.58,.12),medic=(.80,.84,.10),vera=(.90,.90,.88),maj=(.70,.76,.84),police=(.62,.70,.12),rescue=(.80,.25,.12))
 SHORTS=dict(elin=(.12,.16,.28),johan=(.55,.14,.08),anders=(.36,.48,.62),vera=(.72,.62,.44))
+TEES=dict(johan=(.28,.33,.44),anders=(.80,.78,.72))
+# The extra parts that belong to an act, or to all acts of somebody that begin like it.
+WORN={'sara.shiver':['blanket'],'sara.answer':['blanket'],'sara.watch':['openblanket','unfastened'],'sara.hold':['openblanket','unfastened'],'sara.thank':['openblanket','watch'],'sara.numbers':['openblanket','watch'],'sara.names':['openblanket','watch'],'sara.leave':['openblanket','watch'],
+      'johan.numbers':['tee'],'johan.bench':['tee'],'anders.bench':['tee'],'rescue.wade':['pole'],'rescue.pier':['lamp'],
+      'elin.sit':['throw'],'elin.up':['throw'],'elin.beside':['throw'],'elin.wait':['throw'],'elin.pull':['throw'],'elin.warm':['sweatshirt','cuffs'],'elin.type':['sweatshirt','phone'],'elin.show':['sweatshirt','phone'],
+      'elin.ready':['sweatshirt'],'elin.road':['sweatshirt','pocket']}
+def extras(who,wears):
+    """The names of somebody's extra parts, and those that are worn, as acting.mesh gives a body."""
+    info=json.loads((acting.folder/'Cast.json').read_text());parts=[p for p in info['people'].get(who,{}).get('parts',()) if p.get('extra')];use=[p for p in parts if p['name'] in wears]
+    if not use:return [p['name'] for p in parts],None
+    n=info['vertices'];raw=np.memmap(acting.folder/'Cast.bin','<u4','r');index=raw[n*24:];tris=[(p['name'],np.array(index[p['first']:p['first']+p['count']])) for p in use]
+    used,inverse=np.unique(np.concatenate([t for _,t in tris]),return_inverse=True);v=np.array(raw[:n*24].reshape(n,24)[used]);shift=np.array([0,8,16,24],'<u4');first=np.cumsum([0]+[t.size for _,t in tris])
+    return [p['name'] for p in parts],dict(p=v[:,:3].copy().view('<f4').astype(float),joint=(v[:,20:21]>>shift&255).astype(int),weight=(v[:,21:22]>>shift&255)/255.,parts=[(name,inverse[a:b].reshape(-1,3)) for (name,_),a,b in zip(tris,first,first[1:])])
 def colour(who,name):
+    if name=='tee':return TEES[who]
     if name=='body':return COLOURS['skin']
     if name=='clothes':return WEAR.get(who,(.5,.5,.52))
     if 'shorts' in name:return SHORTS.get(who,(.3,.3,.35))
@@ -75,15 +92,18 @@ def beach(at,reach):
 
 class Body:
     """One person's skin on a mesh whose points move from frame to frame."""
-    def __init__(self,who,bones=False,blanket=False):
+    def __init__(self,who,bones=False,wears=()):
         self.who=who;self.actor=Actor(who)
         try:
             if bones:raise OSError
-            m=acting.mesh(who);faces=[];kinds=[]
+            m=acting.mesh(who);faces=[];kinds=[];spare,more=extras(who,wears)
             for name,t in m['parts']:
-                if name=='lens' or name=='blanket' and not blanket:continue
+                if name=='lens' or name in spare or name=='top' and 'sweatshirt' in wears:continue
                 if name=='groom' and who=='elin':t=t[:131520//3]
                 faces.append(t);kinds+=[name]*len(t)
+            if more:
+                n=len(m['p']);m={**m,**{k:np.concatenate([m[k],more[k]]) for k in('p','joint','weight')}}
+                for name,t in more['parts']:faces.append(t+n);kinds+=[name]*len(t)
         except (OSError,KeyError):m=None
         if m is None:
             ball=Actor.sphere(24);v=[];w=[];faces=[];kinds=[];size=dict(pelvis=.12,spine=.115,chest=.13,neck=.06,head=.10,upper=.05,fore=.042,hand=.035,fingers=.022,thigh=.075,calf=.055,foot=.042,clavicle=.06)
@@ -112,7 +132,7 @@ class Body:
             w=self.weight[:,k];on=np.flatnonzero(w>0);out[on]+=w[on,None]*np.einsum('vab,vb->va',m[self.joint[on,k],:3],h[on])
         self.mesh.vertices.foreach_set('co',out.astype('f4').ravel());self.mesh.update()
 
-def sheet(out,acts,names,times,views=('side',),eye=None,zoom=1.,fixed=False,follow=None,size=(300,340),columns=None,bones=False,dry=False):
+def sheet(out,acts,names,times,views=('side',),eye=None,zoom=1.,fixed=False,follow=None,size=(300,340),columns=None,bones=False,dry=False,wears=None):
     """Render frames of some of the acts side by side into one picture."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene;scene.render.engine='BLENDER_WORKBENCH';s=scene.display.shading
@@ -125,7 +145,7 @@ def sheet(out,acts,names,times,views=('side',),eye=None,zoom=1.,fixed=False,foll
     pier();beach(middle,5.5+np.ptp(where[...,:2],axis=(0,1)).max()/2)
     if not dry:solid('water',[(middle[0]+x,middle[1]+y,0) for x,y in((-9,-9),(9,-9),(9,9),(-9,9))],[[0,1,2,3]],(.35,.60,.66),.32)
     text=bpy.data.curves.new('label','FONT');text.size=.05;label=bpy.data.objects.new('label',text);label.parent=camera;scene.collection.objects.link(label);text.materials.append(material('ink',(.02,.02,.02)))
-    bodies=[Body(a.who,bones,n in('sara.shiver','sara.answer')) for n,a in zip(names,use)];pictures=[];folder=Path(tempfile.mkdtemp());count=0;palettes={}
+    bodies=[Body(a.who,bones,WORN.get(n,()) if wears is None else wears) for n,a in zip(names,use)];pictures=[];folder=Path(tempfile.mkdtemp());count=0;palettes={}
     spread=0 if follow else np.linalg.norm(where-where.mean(1,keepdims=True),axis=2).max()
     # One direction for the whole sheet, from where the first of them faces halfway through.
     lead=use[names.index(follow) if follow else 0];facing=lead.face(index(lead,times[len(times)//2]))
@@ -167,4 +187,4 @@ if __name__=='__main__':
     a,b=[float(x) for x in opt['span'].split(',')] if 'span' in opt else (0,length)
     times=[float(x) for x in opt['times'].split(',')] if 'times' in opt else np.arange(a,b+1e-6,float(opt['every'])) if 'every' in opt else np.linspace(a,b,int(opt.get('count',12)))
     sheet(out,acts,names,list(times),opt.get('view','side').split(','),[float(x) for x in opt['from'].split(',')] if 'from' in opt else None,float(opt.get('zoom',1)),'fixed' in opt,opt.get('follow'),
-          tuple(int(x) for x in opt.get('size','300x340').split('x')),int(opt['columns']) if 'columns' in opt else None,'bones' in opt,'dry' in opt)
+          tuple(int(x) for x in opt.get('size','300x340').split('x')),int(opt['columns']) if 'columns' in opt else None,'bones' in opt,'dry' in opt,opt['wears'].split(',') if 'wears' in opt else None)

@@ -1,9 +1,14 @@
 #include <metal_stdlib>
 using namespace metal;
-// take.w is the pass: 0 sun map, 1 reflection, 2 view, 3 close shadow map around Elin.
+// take.w is the pass: 0 sun map, 1 reflection, 2 view, 3 close shadow map around Elin,
+// at dusk the one from the lamp in the hatch.
 // dimensions.z is the number of samples. expression is smile, eyelids, gaze, wetness.
+// performance.w is how much the lens attends to something in the player's hands.
 // hinge is where the serving hatch hangs and how far it is open. take.z is the kiosk's turn.
-struct Shot { float4 eye, lens, take, hinge, dimensions, performance, expression, focus; };
+// The rest is only read at dusk. torch is a lamp in somebody's hand and its strength, beam the place it
+// points at. above is the middle of the map seen from the sky. hour is how far the gloom has come and
+// whether anybody stands in the light from the hatch.
+struct Shot { float4 eye, lens, take, hinge, dimensions, performance, expression, focus, torch, beam, above, hour; };
 struct BeachVertex {float4 p, n, c;};
 // Position and material, normal and occlusion, texture lanes, jaw, smile, packed joints
 // and weights, eyelids. Hair keeps its tangent and strand data in the jaw and smile lanes.
@@ -70,16 +75,53 @@ float3x3 basis(constant Shot& s) {
     float3 r=float3(cos(a),-sin(a),0), f=float3(sin(a)*cos(p),cos(a)*cos(p),sin(p));
     return float3x3(r,cross(r,f),f);
 }
+#ifdef DUSK
+// The sun has gone behind the woods. What is left comes from the sky, most of it from where the sky is
+// open: over the lake and towards the west. This file is compiled a second time for that hour.
+float3 sun() {return float3(.3714,.2971,.8797);}
+constant float3 WEST=float3(.9285,-.3714,0.);
+constant float3 HAZE=float3(.335,.392,.478);
+#else
 float3 sun() {return normalize(float3(.81,-.33,.60));}
+constant float3 HAZE=float3(.532,.642,.692);
+#endif
 // The sun map reaches from the end of the pier to the wall behind the kiosk. Seen from the sun
 // that stretch is wider than it is tall.
 constant float2 SUNMAP=float2(13.6,9.2);
+#ifdef DUSK
+// At dusk a map looks straight down the light instead, and travels with the player. It only has to
+// say what covers a place from the sky. The same numbers as PierSight.sky.
+constant float OVERHEAD=14.;
+float4 lightClip(float3 p,constant Shot& s) {
+    float3 right=normalize(cross(float3(0,0,1),sun()));
+    float3 up=cross(sun(),right);
+    float3 q=p-s.above.xyz;
+    return float4(dot(q,right)/OVERHEAD,dot(q,up)/OVERHEAD,.50-dot(q,sun())/55.,1);
+}
+// The kiosk's own axes: x to the south, y out through the hatch, z up from the yard. The numbers are
+// those of place() in shore.py and of the hatch and the lamps in kiosk.py.
+float3 yard(float3 p) {
+    float2 d=p.xy-float2(-9.2,-4.5);
+    return float3(d.x*.20791-d.y*.97815,d.x*.97815+d.y*.20791,p.z-.62);
+}
+constant float3 LAMPS[2]={float3(-.62,-1.15,2.17),float3(.78,-1.45,2.17)};
+constant float3 BETWEEN=float3(.08,-1.30,2.17);
+constant float3 LAMPLIGHT=float3(1.,.53,.205);
+// What the lamps see through the hatch: a second map, for the shadows of those who stand before it.
+constant float NEAREST=1.31,FURTHEST=17.;
+float4 lampClip(float3 p) {
+    float3 q=yard(p)-BETWEEN;
+    float w=q.y;
+    return float4(q.x/1.75,(q.z+.40*w)/.66,(w/NEAREST-1.)/(1./NEAREST-1./FURTHEST),w);
+}
+#else
 float4 lightClip(float3 p) {
     float3 right=normalize(cross(float3(0,0,1),sun()));
     float3 up=cross(sun(),right);
     float3 q=p-float3(-3.7,3.0,1);
     return float4(dot(q,right)/SUNMAP.x,dot(q,up)/SUNMAP.y,.50-dot(q,sun())/55.,1);
 }
+#endif
 // Where the lake begins. The same line as in Tools/Opening/shore.py.
 float shore(float x) {
     float w=(x+29.)/14.,e=(x-27.)/10.5;
@@ -98,6 +140,81 @@ float2 spiral(int i,float count,float turn) {
     float a=i*2.39996323+turn*6.2831853;
     return float2(cos(a),sin(a))*sqrt((i+.5)/count);
 }
+#ifdef DUSK
+// Pixels are worked out four at a time. Each of the four looks in other directions, and all of them get the
+// mean, so that a few samples do for a shade without grain. Only where all four come past.
+float even(float v,float2 pixel) {
+    float2 side=1.-2.*fmod(floor(pixel),2.);
+    v+=.5*side.x*dfdx(v);
+    return v+.5*side.y*dfdy(v);
+}
+// What each of the four texels that gather() gives has to say about a place between them.
+float4 shares(float2 at) {
+    float2 f=fract(at-.5);
+    return float4((1.-f.x)*f.y,f.x*f.y,f.x*(1.-f.y),(1.-f.x)*(1.-f.y));
+}
+// How much of the sky a place still sees. Dark where something touches it, and gone an arm's length on.
+// The lake asks for each pixel alone, since its waves break up any grain.
+float shadow(depth2d<float> depth,depth2d<float> portrait,float3 p,float3 n,float2 pixel,constant Shot& s,bool alone=false) {
+    // The waves break up what the lake shows of this.
+    if(s.take.w<1.5)return 1.;
+    #define EVEN(v) (alone?(v):even(v,pixel))
+    float3 coords=lightClip(p+n*.02,s).xyz;
+    float k=smoothstep(.88,1.,max(abs(coords.x),abs(coords.y)));
+    if(EVEN(k<1.?1.:0.)<.1)return 1.;
+    int own=int(fmod(pixel.x,2.))+2*int(fmod(pixel.y,2.));
+    float turn=alone?dither(pixel):0.;
+    // The map fills a tenth of its sheet. That is fine enough here, and quicker to read.
+    float2 uv=coords.xy*float2(.15625,-.15625)+.15625;
+    float found=0,sum=0;
+    for(int i=0;i<2;i++) {
+        // Four neighbours in the map at once, so that its squares do not show on a smooth wall.
+        float2 at=uv+spiral(i*4+own,8,turn)*(.42*.15625/OVERHEAD);
+        float4 d=coords.z-depth.gather(nearest,at);
+        // Branches and wires high above take nothing away.
+        float4 w=smoothstep(.0006,.0017,d)*step(d,.085)*shares(at*2048.);
+        found+=dot(w,1.);sum+=dot(w,d);
+    }
+    found=EVEN(found);sum=EVEN(sum);
+    if(found<.02)return 1.;
+    float reach=sum/found*55.;
+    float radius=clamp(reach*.42,.035,.55)*.15625/OVERHEAD;
+    float a=0;
+    for(int i=0;i<6;i++)a+=depth.sample_compare(pcf,uv+spiral(i*4+own,24,turn)*radius,coords.z-.0011-radius*.32);
+    a=EVEN(a);
+    #undef EVEN
+    // The higher the cover, the more light finds its way in under it.
+    float open=.10+.62*smoothstep(.25,3.2,reach);
+    return mix(1.,mix(open,1.,a/6.),(1.-k)*saturate(found*7.));
+}
+// Whether anybody stands between a place and the lamps in the kiosk.
+float shaded(depth2d<float> lamps,float3 p,float2 pixel,constant Shot& s) {
+    if(s.hour.y<.5||s.take.w<1.5)return 1.;
+    float4 c=lampClip(p);
+    float3 q=c.xyz/c.w;
+    float lit=c.w<1.5||max(abs(q.x),abs(q.y))>.99||q.z>1.?0.:1.;
+    if(even(lit,pixel)<.1)return 1.;
+    int own=int(fmod(pixel.x,2.))+2*int(fmod(pixel.y,2.));
+    float2 uv=q.xy*float2(.5,-.5)+.5;
+    const float span=1./NEAREST-1./FURTHEST;
+    float found=0,sum=0;
+    for(int i=0;i<2;i++) {
+        float2 at=uv+spiral(i*4+own,8,0.)*.045;
+        float4 away=1./(1./NEAREST-lamps.gather(nearest,at)*span);
+        float4 w=smoothstep(c.w-.03,c.w-.08,away)*shares(at*1024.)*lit;
+        found+=dot(w,1.);sum+=dot(w,away);
+    }
+    found=even(found,pixel);sum=even(sum,pixel);
+    if(found<.02)return 1.;
+    float before=sum/found;
+    // Two lamps and a lit room behind them make a wide source.
+    float radius=clamp((c.w-before)/before*.34/(2.*1.75),.002,.07);
+    float bias=.03/(c.w*c.w*span);
+    float a=0;
+    for(int i=0;i<8;i++)a+=lamps.sample_compare(pcf,uv+spiral(i*4+own,32,0.)*radius,q.z-bias);
+    return mix(1.,even(a,pixel)/8.,lit*saturate(found*7.));
+}
+#else
 // The world casts a soft-edged shadow. Hers sharpens towards whatever it touches.
 float shadow(depth2d<float> depth,depth2d<float> portrait,float3 p,float3 n,float2 pixel,constant Shot& s) {
     float turn=dither(pixel)+.13*grain(pixel);
@@ -123,15 +240,30 @@ float shadow(depth2d<float> depth,depth2d<float> portrait,float3 p,float3 n,floa
     for(int i=0;i<16;i++) a+=portrait.sample_compare(pcf,uv+spiral(i,16,turn)*radius,q.z-.00055-radius*.030);
     return min(world,a/16.);
 }
+#endif
 float4 project(float3 p,constant Shot& s) {
+#ifdef DUSK
+    if(s.take.w<.5) return lightClip(p,s);
+    if(s.take.w>2.5) return lampClip(p);
+#else
     if(s.take.w<.5) return lightClip(p);
     if(s.take.w>2.5) return portraitClip(p,s);
+#endif
     if(s.take.w<1.5)p.z=-p.z;
     float3 c=(p-s.eye.xyz)*basis(s);
     return float4(c.xy/(s.lens.y*float2(s.lens.z,1)),c.z-.043,c.z);
 }
-float3 grade(float3 rgb,float2 xy,constant Shot& s) {
+// under is how much of the gloom reaches a place: all of it below the trees, little in the open.
+float3 grade(float3 rgb,float2 xy,constant Shot& s,float under=1.) {
     if(s.take.w<1.5)return rgb;
+#ifdef DUSK
+    // Colours sink towards blue as the light goes. Later, under the trees, hardly any are left.
+    float seen=dot(rgb,float3(.24,.65,.11)),gloom=s.hour.x*under;
+    rgb=mix(float3(seen),rgb,mix(.90,.46,gloom));
+    rgb*=mix(float3(1.),float3(.53,.60,.73)*(.80+.45*seen),gloom);
+    rgb=rgb*float3(.975,1.,1.03)+mix(float3(.012,.018,.032),float3(.010,.016,.030),gloom);
+    return max(rgb*(1.-.20*smoothstep(.27,.79,length(xy-.5))),0.);
+#endif
     float d=length(xy-.5);
     float vignette=1.-.24*smoothstep(.27,.79,d);
     float grain=hash(floor(xy*s.dimensions.xy)+floor(s.lens.w*24))-.5;
@@ -146,19 +278,59 @@ float3 grade(float3 rgb,float2 xy,constant Shot& s) {
     // Highlights stay above one here. The lens pass rolls them off.
     return max(rgb*vignette+.013*grain,0.);
 }
+#ifdef DUSK
+// The beach, the yard and the lake lie open to the sky. The woods begin behind them.
+float wooded(float y) {return smoothstep(-5.,-14.,y);}
+#endif
 // Distance along the lens travels in alpha for focus and contact shading.
 float4 record(float3 rgb,float4 clip,constant Shot& s) {
-    return float4(grade(rgb,clip.xy/s.dimensions.xy,s),s.take.w<1.5?1.:1./clip.w);
+    float2 xy=clip.xy/s.dimensions.xy;
+#ifdef DUSK
+    float3 ray=float3((xy*2.-1.)*float2(s.lens.z,-1.)*s.lens.y,1.);
+    float under=wooded(s.eye.y+(basis(s)*ray).y/clip.w);
+    return float4(grade(rgb,xy,s,under),s.take.w<1.5?1.:1./clip.w);
+#endif
+    return float4(grade(rgb,xy,s),s.take.w<1.5?1.:1./clip.w);
 }
+#ifdef DUSK
+// How far a ray points towards the place where the sun went down, and the clear sky there.
+float westward(float3 ray) {
+    float w=.5+.5*dot(ray.xy,WEST.xy)/max(.001,length(ray.xy));
+    return w*w*w;
+}
+float3 heavens(float up,float glow) {
+    float3 c=mix(float3(.360,.475,.665),float3(.755,.830,.915),exp(-up*1.7));
+    return mix(c,mix(float3(.830,.810,.840),float3(1.240,.985,.730),glow),exp(-up*mix(4.6,2.6,glow)));
+}
+#endif
 // The far shore and the sky, all the way round and up to straight overhead. The numbers are those
 // at the top of panorama.py.
-float3 landscape(texture2d<float> env,float3 ray,float blur=0.) {
+// Alpha says at dusk how much of it is open sky.
+float4 surroundings(texture2d<float> env,float3 ray,float blur) {
     float2 uv=float2(.5+.5*atan2(ray.x,ray.y)/M_PI_F,(1308.-832.6*asin(min(abs(ray.z),1.)))/1368.);
     float3 c=env.sample(horizon,uv,level(blur)).rgb;
+#ifdef DUSK
+    // The painting gives the trees and the shapes of the clouds. Leaves hold almost no blue, which
+    // tells them from the sky, and the sky's own colours are new.
+    float up=(1308.-1368.*uv.y)/832.6;
+    float open=smoothstep(.36-.035*blur,.56+.045*blur,c.b);
+    float glow=westward(ray);
+    float3 heaven=heavens(up,glow);
+    // Clouds have lost the sun. Those towards the west still have a little rose underneath.
+    float cloud=smoothstep(.04,.36,c.r/max(.01,c.b)-(up<.3?1.02:.62+.40/(1.+3.3*(up-.3)*(1.+up))))*open;
+    float3 grey=mix(float3(.600,.625,.730),float3(1.140,.820,.720),.16+.70*glow/(1.+1.6*up))*(.62+.50*dot(c,float3(.3,.5,.2)));
+    heaven=mix(heaven,grey,cloud*.72);
+    float shape=dot(c,float3(.35,.45,.20));
+    float3 trees=mix(float3(shape),c,.40)*float3(.42,.52,.58)+float3(.030,.044,.064);
+    c=mix(trees,heaven,open);
+    if(ray.z<0.)c*=float3(.60,.67,.70);
+    return float4(mix(c,mix(float3(.440,.480,.570),float3(.70,.60,.55),glow),.16*saturate(1.-3.5*up)),open);
+#endif
     // Just below the horizon the far shore stands on its own reflection.
     if(ray.z<0.)c*=float3(.60,.67,.70);
-    return mix(c,float3(.53,.655,.718),.14*exp(-4.3*abs(ray.z)));
+    return float4(mix(c,float3(.53,.655,.718),.14*exp(-4.3*abs(ray.z))),0.);
 }
+float3 landscape(texture2d<float> env,float3 ray,float blur=0.) {return surroundings(env,ray,blur).rgb;}
 float3 tilt(float3 p,float a,float turn) {
     float2 side=float2(-sin(turn),cos(turn));
     float v=dot(p.xy,side);
@@ -182,6 +354,54 @@ vertex Built beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer
     return {project(p,s),p,half3(n),half3(v.c.rgb),float2(v.p.w,mark),s.take.w<.5?1.:p.z};
 }
 
+#ifdef DUSK
+// What reaches a surface from the sky, by the way it faces.
+float3 skylight(float3 n,float3 p) {
+    // The woods stand close behind the beach and shut out the south.
+    float inland=smoothstep(-7.,-15.,p.y);
+    float3 up=float3(.440,.522,.660)*mix(1.,.80,inland);
+    float3 side=mix(float3(.105,.132,.146),float3(.319,.376,.470),smoothstep(-.8,.9,n.y))*mix(1.,.62,inland);
+    side+=float3(.225,.140,.080)*pow(saturate(.5+.5*dot(n,WEST)),2.)*mix(1.,.45,inland);
+    float3 below=mix(float3(.105,.102,.096),float3(.095,.122,.150),smoothstep(-.5,1.5,p.y-1.2));
+    return n.z>0.?mix(side,up,n.z):mix(side,below,-n.z);
+}
+// The lamps in the kiosk, as far as they shine out through the open hatch, and the lit room itself.
+// round is how far the light creeps round an edge: further on skin and cloth than on stone.
+float3 hatchlight(float3 n,float3 p,float cast,float round=.12) {
+    float3 q=yard(p);
+    if(q.y<.02||q.y>11.||abs(q.x)>2.+2.2*q.y)return 0.;
+    float3 m=float3(n.x*.20791-n.y*.97815,n.x*.97815+n.y*.20791,n.z);
+    float sum=0.;
+    for(int k=0;k<2;k++) {
+        float3 d=LAMPS[k]-q;float r2=dot(d,d),r=sqrt(r2);d/=r;
+        // Where the ray passes the opening, and the edge of the counter before it.
+        float3 at=q+d*((q.y-.03)/max(.01,-d.y));
+        float soft=.05+.02*q.y;
+        float through=smoothstep(-soft,soft,1.27-abs(at.x))*smoothstep(-soft,soft,2.36-at.z)*smoothstep(-soft,soft,at.z-1.04);
+        if(q.y>.5)through*=smoothstep(-soft,soft,q.z+d.z*((q.y-.5)/max(.01,-d.y))-1.045);
+        // The shades above the lamps keep the light below them.
+        sum+=through*smoothstep(-.02,.16,d.z)*saturate((dot(m,d)+round)/(1.+round))/(r2+2.);
+    }
+    float3 d=float3(clamp(q.x,-1.,1.)*.6,-.05,1.72)-q;float r2=dot(d,d);d/=sqrt(r2);
+    float room=saturate(-d.y*1.1)*saturate((dot(m,d)+.30)/1.30)/(r2+.9);
+    sum=sum*26.*cast+room*6.*mix(cast,1.,.45);
+    return LAMPLIGHT*sum/(1.+.20*sum)*smoothstep(11.,7.,q.y);
+}
+// The lamp that somebody points at the lake.
+float3 torchlight(float3 n,float3 p,constant Shot& s) {
+    if(s.torch.w<=0.)return 0.;
+    float3 d=s.torch.xyz-p;float r2=dot(d,d);d/=sqrt(r2);
+    float aim=dot(-d,normalize(s.beam.xyz-s.torch.xyz));
+    float spot=smoothstep(.955,.992,aim)+.10*smoothstep(.70,.96,aim);
+    return float3(.80,.93,1.)*spot*s.torch.w*saturate((dot(n,d)+.1)/1.1)/(r2+.25);
+}
+float3 shade(float3 c,float3 n,float3 view,float occlusion,float cast,float gloss,float3 p,float lamps,constant Shot& s) {
+    float3 l=c*c*(skylight(n,p)*mix(.55,1.,cast)*cast*occlusion+hatchlight(n,p,lamps)*(.4+.6*occlusion)+torchlight(n,p,s));
+    float3 h=normalize(view+sun());
+    l+=pow(saturate(dot(n,h)),24.)*gloss*cast*float3(.12,.15,.20);
+    return sqrt(max(l,float3(.0006))/(1.+.21*l));
+}
+#endif
 float3 shade(float3 c,float3 n, float3 view,float occlusion,float cast,float gloss) {
     float light=saturate(dot(n,sun()));
     float3 sky=mix(float3(.169,.146,.119),float3(.243,.309,.397),.5+.5*n.z);
@@ -196,8 +416,50 @@ float3 flash(float3 p,float3 n,constant Stir& q) {
     float3 d=q.beacon.xyz-p;float r=length(d);
     return float3(.045,.20,1.)*q.beacon.w*(.25+.75*saturate(dot(n,d/r)))*exp(-r*.055)/(1.+r*.16);
 }
+#ifdef DUSK
+// The stones in gravel. Each has a place, a size and a grey of its own. Gives how the nearest of them
+// leans, how much of it is there and its grey. wide is how many places are searched each way. With
+// two of them the rows would show, unless larger stones lie on top.
+float4 pebbles(float2 p,int wide) {
+    float2 b=floor(p-.5*(3-wide));
+    float4 best=float4(0.,0.,0.,.5);
+    float top=0.;
+    for(int y=2-wide;y<2;y++)for(int x=2-wide;x<2;x++) {
+        float2 c=b+float2(x,y);
+        float3 v=fract(c.xyx*float3(.1031,.1030,.0973));
+        v+=dot(v,v.yxz+33.33);v=fract((v.xxy+v.yzz)*v.zyx);
+        float2 d=p-c-.5-(wide>2?.70:.36)*(v.xy-.5);
+        // Longer one way than the other.
+        d=float2(d.x+d.y*(v.z-.5),d.y*(.8+.5*v.x));
+        float r=.26+.36*v.z*v.z,h=1.-dot(d,d)/(r*r);
+        if(h*r>top){top=h*r;best=float4(d/r,h,fract(v.x*7.+v.y*3.));}
+    }
+    return best;
+}
+#endif
 // Trodden sand: broad dimples with smaller ones inside.
 float trodden(float2 p) {return noise(p*3.3)*.034+noise(p*8.1+17.)*.016;}
+float3 develop(float3 l);
+#ifdef DUSK
+// Inside the kiosk the colours carry the light of the fridge and of the evening outside, see light() in
+// kiosk.py. Now the two lamps are on as well.
+float3 lamplit(int m,float3 c,float3 n,float3 q,float3 label) {
+    for(int k=0;k<2;k++) {
+        float3 d=q-LAMPS[k]-float3(0,0,.0);
+        // The globe and the white underside of its shade.
+        if(length(d.xy)<.115&&d.z<.03&&d.z>-.08)return float3(4.2,3.1,1.9);
+    }
+    float3 e=float3(0.);
+    for(int k=0;k<2;k++) {
+        float3 d=LAMPS[k]-q;float r2=dot(d,d);d/=sqrt(r2);
+        e+=saturate((dot(n,d)+.10)/1.10)*(.10+.90*smoothstep(-.10,.10,d.z))/(r2+.35);
+    }
+    float3 warm=LAMPLIGHT*(e*3.2+.62+.16*n.z);
+    // The colour of the thing itself, without its old light.
+    float3 own=m==12?label:c/max(.05,max(c.r,max(c.g,c.b)))*mix(.35,.86,smoothstep(.03,.40,max(c.r,max(c.g,c.b))));
+    return own*own*warm+c*c*(m==12?label*label:float3(1.))*.5;
+}
+#endif
 fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
                        texture2d<float> env [[texture(0)]],texture2d<float> surfaces [[texture(6)]],
                        depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
@@ -213,8 +475,15 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
         if(m==12)c*=signs.sample(tex,st).rgb;
         // The blue lamps on the ambulance turn. Everything else that glows here is steady.
         if(m==14&&c.b>1.)c*=.45+.75*min(1.6,q.beacon.w);
+#ifdef DUSK
+        float3 at=yard(p);
+        if(max(abs(at.x)-2.3,abs(at.y+1.7)-1.9)<0.) {
+            float3 lit=lamplit(m,c,float3(n.x*.20791-n.y*.97815,n.x*.97815+n.y*.20791,n.z),at,m==12?signs.sample(tex,st).rgb:float3(1.));
+            return record(develop(lit),i.clip,s);
+        }
+#endif
         float3 l=c*c*1.35;
-        float3 rgb=mix(sqrt(l/(1.+.21*l)),float3(.532,.642,.692),.22*smoothstep(8.,44.,dist));
+        float3 rgb=mix(sqrt(l/(1.+.21*l)),HAZE,.22*smoothstep(8.,44.,dist));
         return record(rgb,i.clip,s);
     }
     float cast=shadow(depth,portrait,p,n,i.clip.xy,s);
@@ -273,6 +542,12 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     } else if(m==11) {
         c*=signs.sample(tex,st).rgb;
         gloss=.05;
+#ifdef DUSK
+        // The window on the lake side has a curtain, and the lamps are on behind it.
+        float3 at=yard(p);
+        if(abs(at.x+2.16)<.06&&abs(at.y+1.82)<.45&&abs(at.z-1.49)<.45)
+            return record(develop(c*c*(skylight(n,p)+LAMPLIGHT*2.2*(1.1-.5*abs(at.z-1.6)))),i.clip,s);
+#endif
     } else if(m==13) {
         float3 wood=surfaces.sample(tex,st).rgb;
         c*=wood*1.12*(.90+.2*noise(p.xy*3.1+p.z*2.));
@@ -291,10 +566,15 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
         occ*=.62+.38*smoothstep(-.7,.25,n.z);
         gloss=mix(.30,.02,smoothstep(.03,.14,p.z));
     } else if(m==16) {
+#ifdef DUSK
+        c=mix(c,float3(dot(c,float3(.35,.50,.15))),.30);
+        float3 lit=skylight(normalize(float3(n.xy*.5,.8)),p)*(.30+.62*variation)*mix(.5,1.,cast)+(hatchlight(n,p,1.)*.6+torchlight(n,p,s));
+        return record(mix(develop(c*c*lit),HAZE,.24*smoothstep(8.,44.,dist)),i.clip,s);
+#endif
         // Blades of grass and reed let the low sun through.
         float3 l=c*c*(float3(1.50,1.115,.735)*cast*(.42+.58*abs(dot(n,sun())))+float3(.215,.255,.250)*(.45+.55*variation));
         l+=c*c*float3(1.2,1.15,.32)*cast*(.16+.95*pow(saturate(.5-.5*dot(view,sun())),2.))*variation;
-        float3 rgb=mix(sqrt(l/(1.+.21*l)),float3(.532,.642,.692),.30*smoothstep(8.,44.,dist));
+        float3 rgb=mix(sqrt(l/(1.+.21*l)),HAZE,.30*smoothstep(8.,44.,dist));
         return record(rgb,i.clip,s);
     } else if(m==5) {
         // The colour holds how much of the ground is grass, gravel and forest floor.
@@ -315,8 +595,23 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
         float3 beach=float3(.793,.681,.484)*(.43+.965*sand)*(.70+.20*broad+.13*mid+.20*grit);
         float3 lawn=turf*mix(float3(.92,1.02,.52),float3(1.18,1.10,.60),smoothstep(.45,.8,noise(p.xy*.33+2.)))*(.66+.42*tuft+.22*broad);
         float3 gravel=float3(.60,.555,.475)*(.60+.36*grit+.24*noise(p.xy*47.)+.16*broad);
+#ifdef DUSK
+        // Close enough to tell one stone from the next, with dust and grit between them.
+        float near=stone*smoothstep(6.5,2.,dist*mix(1.7,1.,saturate(view.z*1.6)));
+        if(near>.01) {
+            float4 one=pebbles(p.xy*38.,3);
+            float whole=smoothstep(.0,.30,one.z);
+            if(whole<1.)one=mix(pebbles(turned*p.xy*92.,2),one,whole);
+            float3 grey=mix(float3(.47,.45,.43),float3(.86,.81,.74),one.w)*mix(float3(1.),float3(1.07,.97,.87),step(.7,fract(one.w*5.)));
+            gravel=mix(gravel,mix(gravel*.78,grey*(.74+.16*broad+.18*grit),smoothstep(.0,.45,one.z)),near*.85);
+            n=normalize(n+float3(one.xy*.40*near,0.));
+        }
+#endif
         float3 needles=turf*float3(.86,.66,.40)*(.62+.42*tuft);
         c=mix(beach,gravel,stone);c=mix(c,mix(lawn,needles,wood),green*(1.-stone*.92));
+#ifdef DUSK
+        c=mix(c,float3(dot(c,float3(.35,.50,.15)))*float3(.93,.99,.97),.34*green);
+#endif
         float loose=(1.-green)*(1.-.75*stone);
         if(dist<34.&&loose>.01) {
             float2 e=float2(.035,0);float h=trodden(p.xy);
@@ -372,6 +667,17 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     float inland=smoothstep(-.4,1.4,shore(p.x)-p.y);
     if(inland>0.) {
         float canopy=noise(p.xy*.53+p.z*.13)+.34*noise(p.xy*3.1+p.z*.77);
+#ifdef DUSK
+        occ*=mix(1.,.66+.34*smoothstep(.22,.80,canopy),smoothstep(-5.,-13.,p.y));
+    }
+    float lamps=1.;
+    float3 from=yard(p);
+    if(even(from.y>.4&&from.y<8.&&abs(from.x)<5.?1.:0.,i.clip.xy)>.1)lamps=shaded(portrait,p,i.clip.xy,s);
+    float3 lit=shade(c,n,view,occ,cast,gloss,p,lamps,s);
+    if(m==4)lit+=c*.10;
+    if(q.beacon.w>0.)lit+=c*flash(p,n,q);
+    return record(mix(lit,HAZE,.26*smoothstep(8.,44.,dist)),i.clip,s);
+#else
         float2 far=abs(lightClip(p).xy);
         float beyond=smoothstep(.80,1.,max(far.x,far.y));
         cast*=mix(1.,.32+.68*smoothstep(.22,.74,canopy),inland*mix(.30,1.,beyond));
@@ -382,11 +688,17 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     if(q.beacon.w>0.) {
         rgb+=c*flash(p,n,q);
     }
-    rgb=mix(rgb,float3(.532,.642,.692),.30*smoothstep(8.,44.,dist));
+    rgb=mix(rgb,HAZE,.30*smoothstep(8.,44.,dist));
     return record(rgb,i.clip,s);
+#endif
 }
 
 float gauss(float2 p,float2 r) {float2 q=p/r;return exp(-dot(q,q));}
+#ifdef DUSK
+// The lamps are part of what surrounds people, so that everything they wear answers to them.
+float3 surround(float3 n,float3 p) {return skylight(n,p)*1.18+hatchlight(n,p,1.,.45);}
+constant float3 SUNLIGHT=float3(.270,.290,.340);
+#else
 // The sky above, trees to the side, and warm light coming back up off the boards.
 float3 surround(float3 n,float3 p) {
     float height=p.z-.44;
@@ -397,6 +709,7 @@ float3 surround(float3 n,float3 p) {
     return n.z>0.?mix(side,float3(.288,.372,.482),n.z):mix(side,below,-n.z);
 }
 constant float3 SUNLIGHT=float3(1.74,1.26,.80);
+#endif
 // The transfer curve shared with the pier, extended for highlights.
 float3 develop(float3 l) {return sqrt(max(l,.0)/(1.+.21*min(l,4.)));}
 // Which part of a spray is leaf. Ragged outline, so no spray ends in a straight edge.
@@ -426,7 +739,11 @@ fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],tex
     float cover=leafage(q,seed,leaf)*smoothstep(.10,.30,facing);
     if(cover<.06)discard_fragment();
     float dist=length(s.eye.xyz-p);
+#ifdef DUSK
+    float cast=1.;
+#else
     float cast=shadow(depth,portrait,p+sun()*.35,n,i.clip.xy,s);
+#endif
     float canopy=noise(p.xy*.53+p.z*.13)+.34*noise(p.xy*3.1+p.z*.77);
     cast=max(cast,.35*smoothstep(3.5,8.,p.z))*(.30+.70*smoothstep(.22,.74,canopy));
     float3 c=float3(i.tint);c*=c;
@@ -436,15 +753,21 @@ fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],tex
     float nl=dot(n,sun());
     float clump=noise(p.xz*1.1+p.y*.7);
     float inner=mix(.40,1.,smoothstep(.18,.74,clump));
+#ifdef DUSK
+    // Green is the first colour to go.
+    c=mix(float3(dot(c,float3(.3,.55,.15))),c,.66)*float3(.80,.80,.88);
+    float3 l=c*(skylight(n,p)*1.5*inner+hatchlight(n,p,1.)*.8+torchlight(n,p,s));
+#else
     float3 l=c*(float3(1.72,1.26,.80)*saturate((nl+.32)/1.32)*cast+(surround(n,p+float3(0,0,1.6))*1.25)*inner);
     // Late sun shining through the leaves that stand between it and the lens.
     float through=.30+.95*pow(saturate(.5-.5*dot(view,sun())),2.);
     l+=c*float3(1.35,1.38,.34)*through*saturate(.55-.45*nl)*cast*inner;
     float3 h=normalize(view+sun());
     l+=float3(1.,.86,.62)*.055*pow(saturate(dot(n,h)),18.)*cast;
+#endif
     if(w.beacon.w>0.)l+=c*3.*flash(p,n,w);
     float3 rgb=develop(l);
-    rgb=mix(rgb,float3(.532,.642,.692),.17*smoothstep(8.,44.,dist));
+    rgb=mix(rgb,HAZE,.17*smoothstep(8.,44.,dist));
     int count=int(s.dimensions.z+.5);
     float threshold=dither(i.clip.xy+seed*3.);
     uint mask=0;
@@ -623,6 +946,10 @@ float3 skinLight(float3 albedo,float3 n,float3 fine,float3 soft,float3 v,float3 
     // Thin edges facing away from the lens pick up the low sun.
     // Shaded skin still glows a little from the light inside it.
     l+=albedo*float3(.060,.018,.006)*(1.-key.r*.6);
+#ifdef DUSK
+    // A face keeps some of its warmth, or it would look like chalk under so blue a sky.
+    l=l*float3(.93,.81,.69)+albedo*float3(.030,.010,.0)*occlusion;
+#endif
     float edge=pow(1.-saturate(dot(n,v)),3.);
     l+=albedo*float3(.62,.20,.09)*edge*saturate(.35+dot(-v,sun()))*cast;
     float3 shine=SUNLIGHT*cast*(ggx(fine,sun(),v,rough)*1.9+ggx(n,sun(),v,.48)*.85);
@@ -642,7 +969,11 @@ float3 faceSkin(Person i,constant Shot& s,float3 v,float cast,texture2d<float> s
     float lip=fine.b*smoothstep(.109,.135,-i.rest.y);
     float brow=mask.g,hair=saturate(.99*fine.g+fine.r*.64)*smoothstep(1.447,1.495,i.rest.z);
     base*=1.+float3(1.0,1.22,1.4)*(detail.b-.72);
+#ifdef DUSK
+    base*=1.+float3(.10,-.17,-.20)*(mask.r-.19);
+#else
     base*=1.+float3(.30,-.24,-.28)*(mask.r-.19);
+#endif
     base*=1.-float3(.06,.36,.22)*lip;
     // The shade under the goggles, or the faint marks they leave.
     base*=1.-float3(.36,.44,.48)*mask.b*(1.-.80*s.performance.y);
@@ -750,6 +1081,9 @@ float3 eyeball(Person i,constant Shot& s,float3 v,float cast,texture2d<float> ir
     float3 pattern=iris.sample(tex,i.uv.xy).rgb;
     float3 n=normalize(i.n);
     float3 white=float3(.62,.565,.53)*mix(.92,1.05,pattern.g);
+#ifdef DUSK
+    white*=.80;
+#endif
     float3 colour=mix(float3(.085,.125,.105),float3(.27,.40,.36),pattern.r)+float3(.13,.06,.02)*exp(-pow((r-.5)*8.,2.));
     colour*=mix(1.,.22,smoothstep(.70,.98,r));
     colour=mix(float3(.004),colour,smoothstep(.37,.44,r));
@@ -1039,6 +1373,10 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
     ref.z=abs(ref.z);
     float churn=saturate(steep*3.2+.7*stir.b);
     float3 reflection=landscape(env,ref,2.36+.84*g+2.6*churn);
+#ifdef DUSK
+    // Small waves lean back and gather the brighter sky from above the trees.
+    reflection=mix(reflection,heavens(ref.z+.42,westward(ref)),.10+.30*exp(-dist*.055));
+#endif
     if(churn>.02) {
         // A wrinkled face mirrors a tall piece of shore and sky at once, which melts the treeline.
         float reach=.26*churn;
@@ -1053,23 +1391,58 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
     float4 local=mirror.sample(tex,uv+float2(.14*warp.x,.43*warp.y));
     reflection=local.rgb+reflection*(1.-local.a);
     float fres=.174+.76*pow(1.-saturate(dot(-ray,n)),3.82);
+#ifdef DUSK
+    // Nothing shines up from the bottom any more, so the surface carries more of the sky.
+    fres=.25+.72*pow(1.-saturate(dot(-ray,n)),3.4);
+#endif
     // The first hand's breadth is a clear film over wet sand.
     // Past the ends of the modelled shore everything is open water.
     float deep=max(p.y-shore(p.x),abs(p.x)-62.),lip=smoothstep(0.,.45,deep+.05*g);
     fres*=mix(.25,1.,lip);
+#ifdef DUSK
+    float cast=shadow(depth,portrait,float3(p,max(0.,at.z)),float3(0,0,1),clip.xy,s,true);
+#else
     float cast=shadow(depth,portrait,float3(p,max(0.,at.z)),float3(0,0,1),clip.xy,s);
+#endif
     float3 base=mix(float3(.55,.469,.262),float3(.067,.204,.223),smoothstep(-.2,4.1,deep+.57*g));
     base*=mix(.66,1.,lip);
+#ifdef DUSK
+    base*=.40+.30*cast;
+#else
     base*=.5+.58*cast;
+#endif
     // Raised water is thin enough for the evening sun to shine through.
     base+=float3(.034,.076,.062)*smoothstep(.02,.22,at.z)*(.35+.9*cast);
     // Silt stands in the water like milk in tea and hides everything below it.
+#ifdef DUSK
+    base=mix(base,float3(.185,.160,.115)*(.44+.42*cast)*(.86+.28*noise(p*5.3+t*.2)),mud*.93);
+#else
     base=mix(base,float3(.335,.262,.155)*(.44+.62*cast)*(.86+.28*noise(p*5.3+t*.2)),mud*.93);
+#endif
     fres*=1.-.30*mud;
     // Fine air below the surface scatters light back, green-white and soft.
     float milk=stir.g*(.72+.56*noise(p*6.3+t*.31))*(.80+.4*noise(p*19.-t*.5));
     base=mix(base,float3(.43,.56,.55)*(.40+.58*cast),saturate(milk*.86));
     float3 l=sqrt(mix(base*base,reflection*reflection,fres*(1.-.45*saturate(milk))));
+#ifdef DUSK
+    l=mix(l,float3(.430,.480,.560),.22*smoothstep(13.,88.,dist));
+    if(s.torch.w>0.) {
+        // The beam goes into the lake and lights whatever floats in it, a green cloud with a soft edge.
+        float3 from=s.torch.xyz,to=normalize(s.beam.xyz-from);
+        float3 d=float3(p,-.18)-from;float r2=dot(d,d);
+        float aim=dot(d/sqrt(r2),to);
+        float pool=smoothstep(.940,.996,aim)+.16*smoothstep(.80,.97,aim);
+        float drift=.72+.56*noise(p*5.1+t*.23)*(.7+.6*noise(p*13.-t*.4));
+        float3 cloud=float3(.16,.44,.40)*pool*drift*s.torch.w/(r2+.4)*.42;
+        // And each wave throws a splinter of the lamp back.
+        float3 back=normalize(from-at);
+        float glance=saturate(dot(ref,back));
+        float seen=.05+.95*smoothstep(.55,.99,dot(normalize(at-from),to));
+        cloud+=float3(.80,.93,1.)*s.torch.w*seen*(pow(glance,420.)*.14+pow(glance,40.)*.0035);
+        l=sqrt(l*l+cloud);
+    }
+    return l;
+#endif
     l=mix(l,float3(.422,.596,.652),.35*smoothstep(13.,88.,dist));
     // The sun breaks into sparks: many small faces, each of which catches it for a moment.
     float aim=saturate(dot(ref,sun()));
@@ -1105,13 +1478,25 @@ fragment float4 lake(Back i [[stage_in]],constant Shot& s [[buffer(1)]],WATER) {
     float2 uv=i.xy*float2(.5,-.5)+.5;
     float dist=ray.z<-.003?-s.eye.z/ray.z:1000.;
     float3 rgb=0.;
+    float under=1.;
     // The far shore, and the haze in which the lake meets it.
-    if(dist>173.)rgb=landscape(env,ray,.35);
-    if(dist>=1000.)return float4(grade(rgb,uv,s),1000.);
+    if(dist>173.) {
+        float4 far=surroundings(env,ray,.35);
+        rgb=far.rgb;
+#ifdef DUSK
+        // The woods all round grow dark, less so across the lake. The sky stays light for long.
+        under=mix(mix(.92,.45,smoothstep(-.10,.45,ray.y)),.16,far.a);
+#endif
+    }
+    if(dist>=1000.)return float4(grade(rgb,uv,s,under),1000.);
     float3 at=float3(s.eye.xy+ray.xy*dist,0);
     float3 l=water(at,ray,dist,uv,i.clip,0.,s,w,env,depth,portrait,mirror,lift,froth,rings,q);
-    rgb=mix(l,rgb,smoothstep(173.,561.,dist));
-    return float4(grade(rgb,uv,s),dist*dot(ray,basis(s)[2]));
+    float far=smoothstep(173.,561.,dist);
+    rgb=mix(l,rgb,far);
+#ifdef DUSK
+    under=mix(.16,under,far);
+#endif
+    return float4(grade(rgb,uv,s,under),dist*dot(ray,basis(s)[2]));
 }
 // The part of the lake the splash deforms, as real geometry.
 struct Swell {float4 clip [[position]];float3 pos;};
@@ -1168,7 +1553,11 @@ vertex Bead spatter(uint id [[vertex_id]],uint index [[instance_id]],constant Sh
     float2 o=float2(-along.y,along.x)*q.x*wide+along*q.y*reach;
     float3 view=(p-s.eye.xyz)*camera;
     // One sample of the sun map is enough for something this small.
+#ifdef DUSK
+    float3 c=lightClip(p,s).xyz;
+#else
     float3 c=lightClip(p).xyz;
+#endif
     float lit=depth.sample_compare(pcf,c.xy*float2(.5,-.5)+.5,c.z-.0006,level(0));
     // The cloud of water shades itself: brightest towards the sun, dim on the far side and low down.
     float3 out=(p-float3(2.12,9.45,.22))/float3(.62,.62,.55);
@@ -1231,45 +1620,97 @@ fragment float4 drench(Back i [[stage_in]],constant Shot& s [[buffer(1)]],textur
     return float4(mix(back.rgb,l,cover),back.a);
 }
 
+// Contact shading. Compare nearby distances with the plane through a pixel. Gives the share of them that
+// touch it, the inverse distance of the pixel itself and how that changes to the right and downwards.
+float4 touched(depth2d<float> depth,float2 uv,float here,float turn,float stretch,float count,constant Shot& s) {
+    #define FAR(at) (1.-depth.sample(nearest,at))
+    float2 size=s.dimensions.xy;
+    // Inverse distance is linear on screen across any flat surface.
+    float reach=.17*here/(.043*s.lens.y*2.);
+    float2 slope=0.;
+    for(float step:{1.,max(1.,floor(reach*size.y*.14))}) {
+        float2 px=step/size;
+        float r=FAR(uv+float2(px.x,0))-here,l=here-FAR(uv-float2(px.x,0));
+        float b=FAR(uv+float2(0,px.y))-here,t=here-FAR(uv-float2(0,px.y));
+        float2 found=float2(abs(r)<abs(l)?r:l,abs(b)<abs(t)?b:t)/step;
+        // Two centimetres away the facets of a mesh even out. An edge keeps the nearest pixels.
+        slope=step>1.?mix(found,slope,smoothstep(.09,.16,abs(found-slope)*reach*size.y*.043/(here*here))):found;
+    }
+    float contact=0.;
+    for(int k=0;k<count;k++) {
+        float2 o=spiral(k,count,turn)*reach*stretch;o.x/=s.lens.z;
+        float plane=.043/max(1e-5,here+dot(slope,o*size));
+        float gap=plane-.043/max(1e-5,FAR(uv+o));
+        contact+=smoothstep(.006,.045,gap)*(1.-smoothstep(.10,.34,gap));
+    }
+    #undef FAR
+    return float4(contact/count,here,slope);
+}
+// Farther off the baked shade does this, and the bends in the sand would show as facets.
+// What the player holds is so close that its facets would show. It brings its own shade.
+bool touchable(float here,float d,constant Shot& s) {
+    return (s.performance.w<=0. || d>.79-.30*s.performance.w) && here>.0045;
+}
+#ifdef DUSK
+// At dusk there is hardly any other shade, and single samples would show as grain on skin and cloth. So
+// every fourth pixel is done with care. Sixteen neighbours never look in the same directions, and
+// finishLens takes the mean of all sixteen, which leaves no pattern to see.
+fragment float4 touch(Back i [[stage_in]],constant Shot& s [[buffer(1)]],depth2d<float> depth [[texture(1)]]) {
+    uint2 at=uint2(i.clip.xy);
+    uint2 pixel=min(at*2,uint2(s.dimensions.xy)-1);
+    float here=1.-depth.read(pixel);
+    if(!touchable(here,.043/max(1e-5,here),s))return float4(0.,here,0.,0.);
+    uint odd=at.x^at.y,place=(odd&1)<<3|(at.y&1)<<2|(odd&2)|(at.y&2)>>1;
+    return touched(depth,(float2(pixel)+.5)/s.dimensions.xy,here,(place+.5)/16.,.86+.28*((place*5+3)%16+.5)/16.,16.,s);
+}
+// The mean of the sixteen around a pixel, as far as they lie on the same surface.
+float together(texture2d<float> touches,uint2 pixel,float here) {
+    int2 first=int2(pixel>>1)-1,last=int2(touches.get_width(),touches.get_height())-1;
+    float sum=0.,all=0.;
+    for(int y=0;y<4;y++)for(int x=0;x<4;x++) {
+        int2 at=clamp(first+int2(x,y),int2(0),last);
+        float4 t=touches.read(uint2(at));
+        float apart=abs(t.y+dot(t.zw,float2(int2(pixel)-at*2))-here)*.043/(here*here);
+        float w=saturate(1.-apart*32.)+.002;
+        sum+=t.x*w;all+=w;
+    }
+    return sum/all;
+}
+#endif
 // Small circle of confusion in the distance and a little halation from sunlit surfaces.
 fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
+#ifdef DUSK
+                           texture2d<float> touches [[texture(2)]],
+#endif
                            texture2d<float> image [[texture(0)]],depth2d<float> depth [[texture(1)]]) {
     float2 uv=i.xy*float2(.5,-.5)+.5;
     float2 size=s.dimensions.xy;
     float d=image.read(uint2(i.clip.xy)).a;
-    // Contact shading. Compare nearby distances with the plane through this pixel.
     float contact=0.;
-    #define FAR(at) (1.-depth.sample(nearest,at))
-    float here=FAR(uv);
-    // Farther off the baked shade does this, and the bends in the sand would show as facets.
-    if(s.dimensions.w>.5 && here>.0045) {
-        // Inverse distance is linear on screen across any flat surface.
-        float reach=.17*here/(.043*s.lens.y*2.);
-        float2 slope=0.;
-        for(float step:{1.,max(1.,floor(reach*size.y*.14))}) {
-            float2 px=step/size;
-            float r=FAR(uv+float2(px.x,0))-here,l=here-FAR(uv-float2(px.x,0));
-            float b=FAR(uv+float2(0,px.y))-here,t=here-FAR(uv-float2(0,px.y));
-            float2 found=float2(abs(r)<abs(l)?r:l,abs(b)<abs(t)?b:t)/step;
-            // Two centimetres away the facets of a mesh even out. An edge keeps the nearest pixels.
-            slope=step>1.?mix(found,slope,smoothstep(.09,.16,abs(found-slope)*reach*size.y*.043/(here*here))):found;
-        }
+    float here=1.-depth.sample(nearest,uv);
+    if(s.dimensions.w>.5 && touchable(here,d,s)) {
+#ifdef DUSK
+        contact=together(touches,uint2(i.clip.xy),here);
+#else
         float turn=dither(i.clip.xy)+.13*grain(i.clip.xy),stretch=.86+.28*grain(i.clip.xy+37.);
-        for(int k=0;k<20;k++) {
-            float2 o=spiral(k,20.,turn)*reach*stretch;o.x/=s.lens.z;
-            float plane=.043/max(1e-5,here+dot(slope,o*size));
-            float gap=plane-.043/max(1e-5,FAR(uv+o));
-            contact+=smoothstep(.006,.045,gap)*(1.-smoothstep(.10,.34,gap));
-        }
-        contact=saturate(contact/20.*1.5-.05)*smoothstep(.0045,.0065,here);
+        contact=touched(depth,uv,here,turn,stretch,20.,s).x;
+#endif
+        contact=saturate(contact*1.5-.05)*smoothstep(.0045,.0065,here);
         // Nothing below the lake surface touches anything.
         float3x3 camera=basis(s);
         float3 ray=camera*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.);
         contact*=smoothstep(.0,.03,s.eye.z+ray.z*d);
     }
-    #undef FAR
     float focus=mix(3.,5.,smoothstep(.0,4.,s.eye.x));
-    float circle=max(smoothstep(focus+1.,focus+15.,d),6.*(1.-smoothstep(.50,1.35,d)));
+#ifdef DUSK
+    // People stand close to the player and talk. A face at arm's length is sharp.
+    float close=smoothstep(.20,.50,d);
+#else
+    float close=smoothstep(.50,1.35,d);
+#endif
+    float circle=max(smoothstep(focus+1.,focus+15.,d),6.*(1.-close)*(1.-s.performance.w));
+    // While the player holds something up, what lies behind it is softer.
+    circle=max(circle,2.6*s.performance.w*smoothstep(.75,2.6,d));
     float2 texel=1./size;
     float2 scale=texel*(.61+size.y*(.00036+.00125*circle));
     float3 c=image.sample(tex,uv).rgb;
@@ -1277,20 +1718,50 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     for(int k=0;k<8;k++) {
         float angle=k*2.39996;
         float2 offset=float2(cos(angle),sin(angle))*sqrt(float(k+1)*.125);
-        float3 sample=image.sample(tex,uv+offset*scale).rgb;
+        float4 found=image.sample(tex,uv+offset*scale);
+        float3 sample=s.performance.w>0.&&found.a<d*.7?c:found.rgb;
         sum+=sample*sample;
         float3 wide=image.sample(tex,uv+offset*texel*(.009*size.y)).rgb;
         hot+=min(max(wide-.636,0.),1.4);
     }
     c=sqrt(mix(c*c,sum*.125,min(1.,.54+.35*circle)));
+#ifdef DUSK
+    // Close by, a cheek or a neck is round enough to shade itself.
+    contact*=mix(.60,1.,smoothstep(.9,2.6,d));
+    c*=1.-float3(.60,.58,.54)*contact;
+    c+=hot*.060*float3(1.,.800,.560);
+    if(s.torch.w>0.) {
+        // The lamp itself, if nothing stands before it.
+        float3 to=(s.torch.xyz-s.eye.xyz)*basis(s);
+        if(to.z>.3) {
+            float2 at=to.xy/(to.z*s.lens.y*float2(s.lens.z,1.));
+            float free=0.;
+            for(int k=0;k<6;k++) {
+                float2 q=(at+spiral(k,6.,.0)*float2(1./s.lens.z,1.)*.05/(to.z*s.lens.y))*float2(.5,-.5)+.5;
+                free+=image.sample(nearest,q).a>to.z-.30?1.:0.;
+            }
+            float2 off=(i.xy-at)*float2(s.lens.z,1.)*to.z*s.lens.y;
+            float r=length(off),towards=saturate(dot(normalize(s.beam.xyz-s.torch.xyz),normalize(s.eye.xyz-s.torch.xyz)));
+            float power=(.35+.65*towards+2.*pow(towards,24.))*free/6.;
+            float disc=max(.022,to.z*s.lens.y*2.2/size.y);
+            c+=float3(.86,.95,1.)*power*(2.2*(1.-smoothstep(disc*.7,disc*1.3,r))+.30*exp(-r/.07)+.07*exp(-r/.30));
+        }
+    }
+#else
     c*=1.-float3(.44,.50,.52)*contact;
     c+=hot*.043*float3(1.,.876,.675);
+#endif
     float l=dot(c,float3(.219,.698,.083));
     float3 cool=float3(.006,.026,.034);
     // Roll bright values off like film before the contrast curve.
     c=select(c,.80+.22*(1.-exp(-(c-.80)/.22)),c>.80);
+#ifdef DUSK
+    c=mix(c,c*c*(3.-2.*c),.16);
+    c+=float3(.004,.012,.026)*(1.-l)+float3(.022,.012,.004)*smoothstep(.40,.90,l);
+#else
     c=mix(c,c*c*(3.-2.*c),.236);
     c+=cool*(1.-l)+float3(.084,.044,.008)*smoothstep(.33,.86,l);
+#endif
     c*=1.-.114*smoothstep(.22,.685,length(uv-.5));
     float grain=hash(floor(i.clip.xy)+floor(s.lens.w*24))-.5;
     return float4(saturate(c+grain*.021),1);

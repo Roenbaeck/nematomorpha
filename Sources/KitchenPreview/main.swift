@@ -21,7 +21,8 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
 @MainActor func capture(_ args: [String]) throws {
   let tour = args.contains("--tour")
   let shallows = args.contains("--shallows")
-  let opening = args.contains("--pier") || tour || shallows
+  let evening = args.contains("--evening")
+  let opening = args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
   let pier = opening ? try PierRenderer() : nil
   let r = opening ? nil : try KitchenRenderer()
   let device = pier?.device ?? r!.device
@@ -37,11 +38,23 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   func option(_ name: String) -> String? {
     args.firstIndex(of: name).map { args[$0 + 1] }
   }
-  // Scene 2: --shallows [--from stretch] [--patient] [--aim x,y,z --reach r] --still a.png seconds
+  func triple(_ name: String) -> SIMD3<Float>? {
+    let v = (option(name) ?? "").split(separator: ",").compactMap { Float($0) }
+    return v.count == 3 ? SIMD3(v[0], v[1], v[2]) : nil
+  }
+  // Scenes 2 and 3: --shallows or --evening [--from stretch] [--patient] [--eye x,y,z] [--aim x,y,z --reach r]
+  // Scene 3 also: [--straight], for the player who talks to nobody on the way to Elin.
+  // --still a.png seconds
+  // Any place, with a sheet that says who is there: --stage sheet.json --still a.png seconds
   // Several stills at once: --still a%d.png 1,2.5,7. A film: --frames [--start s] [--length s].
-  if shallows, let pier {
-    var scene = try ShallowsPreview(
-      pier, from: option("--from"), patient: args.contains("--patient"))
+  if shallows || evening || option("--stage") != nil, let pier {
+    let patient = args.contains("--patient")
+    var scene: (any ScenePreview)? =
+      shallows
+      ? try ShallowsPreview(pier, from: option("--from"), patient: patient)
+      : evening ? try EveningPreview(
+          pier, from: option("--from"), patient: patient, straight: args.contains("--straight")) : nil
+    let stage = try option("--stage").map { try StagePreview($0) }
     let start = Double(option("--start") ?? "0")!
     let times =
       movie
@@ -50,10 +63,11 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
     var picture = Data(count: width * height * 4)
     for (i, time) in times.enumerated() {
       try autoreleasepool {
-        scene.advance(to: time)
-        var shot = scene.shot
-        if let aim = option("--aim")?.split(separator: ",").compactMap({ Float($0) }), aim.count == 3 {
-          shot = scene.shot(at: SIMD3(aim[0], aim[1], aim[2]), reach: Float(option("--reach") ?? "0.33")!)
+        scene?.advance(to: time)
+        var shot = stage?.shot(at: time) ?? scene!.shot
+        if let aim = triple("--aim"), let scene {
+          shot = scene.shot(
+            at: aim, reach: Float(option("--reach") ?? "0.33")!, from: triple("--eye"))
         }
         try pier.render(into: texture, shot: shot)
         picture.withUnsafeMutableBytes {
@@ -61,13 +75,15 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
             $0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height),
             mipmapLevel: 0)
         }
-        if !args.contains("--bare") { scene.overlay(&picture, width: width, height: height) }
+        if !args.contains("--bare") { scene?.overlay(&picture, width: width, height: height) }
         if movie {
           FileHandle.standardOutput.write(picture)
         } else {
           let name = option("--still")!.replacingOccurrences(of: "%d", with: String(i))
           try save(picture, width: width, height: height, to: name)
-          print(name, time, scene.place.0, String(format: "%.1f", scene.place.1))
+          if let scene {
+            print(name, time, scene.place.0, String(format: "%.1f", scene.place.1))
+          }
         }
       }
     }

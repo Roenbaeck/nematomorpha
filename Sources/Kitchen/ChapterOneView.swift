@@ -75,21 +75,18 @@ struct PierOverlay: View {
     }.accessibilityLabel("Scene options")
   }
   var menu: some View {
-    ZStack {
-      Color.black.opacity(0.72).onTapGesture { options = false }
-      VStack(spacing: 12) {
-        Text("Nematomorpha").font(.system(size: 30, design: .serif)).padding(.bottom, 5)
-        if model.saved != nil {
-          control("Saved take", "film", .archive)
-        }
-        control("Start again", "arrow.counterclockwise", .restart)
-        if ShallowsProgress.load(from: .standard) != nil || model.saved != nil {
-          control("The man in the shirt", "water.waves", .rejoin)
-        }
-        control("Kitchen scene", "cup.and.saucer", .kitchen)
-        Button("Close") { options = false }.padding(12)
+    SceneMenu(close: { options = false }) {
+      if model.saved != nil {
+        control("Saved take", "film", .archive)
       }
-      .padding(23).background(coal, in: RoundedRectangle(cornerRadius: 23))
+      control("Start again", "arrow.counterclockwise", .restart)
+      if ShallowsProgress.load(from: .standard) != nil || model.saved != nil {
+        control("The man in the shirt", "water.waves", .rejoin)
+      }
+      if EveningProgress.reached(in: .standard) {
+        control("After the ambulance", "moon.haze", .evening)
+      }
+      control("Kitchen scene", "cup.and.saucer", .kitchen)
     }
     .onChange(of: phase) { _, _ in options = false }
   }
@@ -302,11 +299,11 @@ struct PierOverlay: View {
 
 /// The scenes of the chapter, one after another. They share the beach, which takes a moment to load.
 public struct ChapterOneView: View {
-  private enum Place { case opening, shallows, kitchen }
+  private enum Place { case opening, shallows, evening, kitchen }
   @State private var place: Place
   @State private var beach: PierRenderer?
   @State private var restarts = 0
-  @State private var entry = ShallowsOverlay.Entry.resumed
+  @State private var entry = SceneEntry.resumed
   private let direct: Bool
   public init() {
     let args = ProcessInfo.processInfo.arguments
@@ -314,7 +311,9 @@ public struct ChapterOneView: View {
       args.contains("--silent-test") || args.contains("--kitchen")
       || args.contains { $0.hasPrefix("--kitchen-benchmark-") }
     let shallows = args.contains { $0.hasPrefix("--shallows") }
-    _place = State(initialValue: direct ? .kitchen : shallows ? .shallows : .opening)
+    let evening = args.contains { $0.hasPrefix("--evening") }
+    _place = State(
+      initialValue: direct ? .kitchen : evening ? .evening : shallows ? .shallows : .opening)
   }
   public var body: some View {
     switch place {
@@ -337,6 +336,22 @@ public struct ChapterOneView: View {
           entry = .again
           restarts += 1
         case .opening: place = .opening
+        case .onward, .evening:
+          entry = next == .onward ? .fresh : .resumed
+          place = .evening
+        case .kitchen: cook()
+        }
+      }.id(restarts)
+    case .evening:
+      EveningView(beach: beach, entry: entry) { next in
+        switch next {
+        case .again:
+          entry = .again
+          restarts += 1
+        case .opening: place = .opening
+        case .shallows:
+          entry = .resumed
+          place = .shallows
         case .kitchen: cook()
         }
       }.id(restarts)
@@ -344,8 +359,8 @@ public struct ChapterOneView: View {
       OpeningView(beach: beach) { action, renderer in
         if case .kitchen = action { return cook() }
         beach = renderer
-        if case .rejoin = action { entry = .resumed } else { entry = .fresh }
-        place = .shallows
+        if case .onward = action { entry = .fresh } else { entry = .resumed }
+        if case .evening = action { place = .evening } else { place = .shallows }
       }
     }
   }
@@ -373,7 +388,7 @@ private struct OpeningView: View {
       } else {
         PierOverlay(model: player.sequence, captions: player.captioned) { action in
           switch action {
-          case .kitchen, .onward, .rejoin: leave(action, player.renderer)
+          case .kitchen, .onward, .rejoin, .evening: leave(action, player.renderer)
           default: player.perform(action)
           }
         }

@@ -37,13 +37,25 @@ float soaking(Person i,constant Guise& g) {
 float3 bare(Person i,constant Shot& s,constant Guise& g,float3 v,float cast,texture2d<float> skin,texture2d<float> env) {
     float3 base=pow(skin.sample(tex,i.uv.xy).rgb,float3(2.2))*float3(.98,.735,.60)*i.b.xyz;
     float2 q=float2(i.rest.x+i.rest.y*.6,i.rest.z);
+    float grain=0.;
+#ifdef DUSK
+    // Here people stand within arm's reach. What the soft photograph of the skin shows is drawn more
+    // sharply, and pores come out between.
+    float near=1.-smoothstep(.0006,.0020,length(fwidth(i.rest)));
+    if(near>0.) {
+        float3 c=skin.sample(tex,i.uv.xy,level(0.)).rgb,wide=skin.sample(tex,i.uv.xy,level(3.)).rgb;
+        base*=mix(float3(1.),clamp(pow(c/max(wide,.02),float3(1.5)),.55,1.25),near);
+        grain=near*(noise(q*1500.)*.6+noise(q*float2(2600.,2300.)+7.)*.4-.5);
+        base*=1.+grain*float3(.14,.19,.19);
+    }
+#endif
     base*=1.+float3(.05,-.07,-.08)*(noise(q*38.)*.6+noise(q*120.)*.4-.5);
     // Brows, stubble and the hair on chest and shins.
     float hairs=saturate(i.b.w*(.55+.9*noise(q*float2(310.,140.))));
     base=mix(base,float3(.050,.034,.024),hairs*.86);
     float3 n=normalize(i.n);
     float wet=soaking(i,g);
-    float3 fine=normalize(n+.05*float3(noise(q*420.)-.5,noise(q*420.+9.)-.5,noise(q*420.+21.)-.5));
+    float3 fine=normalize(n+.05*float3(noise(q*420.)-.5,noise(q*420.+9.)-.5,noise(q*420.+21.)-.5)+.10*grain);
     return skinLight(base,n,fine,n,v,i.pos,cast,i.a.w,.42-.18*wet,(.62+1.35*wet)*(1.-.7*hairs),env);
 }
 float3 dressed(Person i,constant Shot& s,constant Guise& g,float3 v,float cast,texture2d<float> env) {
@@ -74,6 +86,9 @@ float3 dressed(Person i,constant Shot& s,constant Guise& g,float3 v,float cast,t
         band=i.uv.w;
         base=mix(base,float3(.52,.55,.57),band);
         shine=mix(.7,2.2,band);rough=mix(.42,.30,band);crease=.6;fuzz=.4;
+#ifdef DUSK
+        base*=.62;
+#endif
     } else if(pattern==4) {rough=.30;shine=1.1;fuzz=0.;crease=.15;yarn=(noise(st*420.)-.5)*close*.4;}
     else if(pattern==5) {rough=.36;shine=.75;fuzz=.4;crease=.22;yarn*=.4;}
     else if(pattern==6) {
@@ -81,8 +96,19 @@ float3 dressed(Person i,constant Shot& s,constant Guise& g,float3 v,float cast,t
         base*=.80+.40*noise(st*float2(260.,70.));
         // Two woven stripes near the edge.
         base=mix(base,float3(.055,.065,.085),STRIPE(hem-.055,.010)*.8);
+    } else if(pattern==7) {
+        // Blue stripes on white, a broad one and a thin one.
+        float f=(fract(st.x/.0145)-.5)*.0145,far=smoothstep(.0025,.0075,px);
+        float broad=mix(STRIPE(f,.0030),.41,far),thin=mix(STRIPE(abs(f)-.0058,.0004),.11,far);
+        base*=mix(float3(1.),float3(.14,.27,.52),saturate(broad+thin*.7)*.86);
+        crease=.80;
+    } else if(pattern==8) {
+        // Brushed cotton, knitted in ribs at the cuffs and the waist.
+        float rib=sin(st.x*1050.)*saturate(1.5-px*420.)*smoothstep(.064,.060,hem);
+        base*=(1.+.17*rib)*(.90+.20*noise(st*float2(420.,150.)));
+        yarn=yarn*.6+rib*1.6;rough=.70;shine=.12;fuzz=1.7;crease=.55;
     }
-    if(pattern<4&&pattern!=3)base*=1.-.32*STRIPE(hem-.012,.0007)*close;
+    if((pattern<4&&pattern!=3)||pattern==7)base*=1.-.32*STRIPE(hem-.012,.0007)*close;
     float2 broadly=q.xz*float2(17.,13.)+q.y*11.;
     base*=(.86+.28*(noise(broadly)*.6+noise(q.xz*float2(61.,49.)+q.y*30.)*.4))*(1.+.18*yarn);
     float wet=soaking(i,g);
@@ -100,7 +126,11 @@ float3 dressed(Person i,constant Shot& s,constant Guise& g,float3 v,float cast,t
     l+=SUNLIGHT*cast*ggx(n,sun(),v,mix(rough,.25,wet))*mix(shine,max(shine,1.5),wet);
     l+=mirrorSky(env,reflect(-v,n),5.4)*max(wet,pattern==4?.55:0.)*(.03+.30*edge)*ao;
     // Reflective tape throws the sky and the lamps straight back.
+#ifdef DUSK
+    if(band>.02)l+=band*(.04+.09*saturate(dot(n,v)))*float3(.80,.90,1.)*ao;
+#else
     if(band>.02)l+=band*(.10+.22*saturate(dot(n,v)))*float3(.86,.93,1.)*ao;
+#endif
     return l;
     #undef STRIPE
 }
@@ -133,13 +163,26 @@ float3 someone(Person i,constant Shot& s,constant Guise& g,constant Stir& q,text
     if(i.kind==17&&out)i.n=n=flat;
     // The inside of a sleeve, a collar or a blanket.
     bool inside=i.kind==17&&!out&&dot(n,v)<-.12;
+#ifdef DUSK
+    // Wool is a single sheet with a hem. The crest of a fold seen from within must not catch the light.
+    if(i.kind==17&&!out&&int(i.uv.z+.5)==6)inside=true;
+#endif
     if(inside)i.n=-i.n;
     float cast=shadow(depth,portrait,i.pos,normalize(i.n),i.clip.xy,s);
     float3 l;
-    if(i.kind==16)l=bare(i,s,g,v,cast,skin,env);
+    if(i.kind==16) {
+        l=bare(i,s,g,v,cast,skin,env);
+#ifdef DUSK
+        // In blue light the red of a cheek is much weaker than in the sun.
+        l=mix(l,dot(l,float3(.219,.698,.083))*float3(1.12,.98,.90),.30);
+#endif
+    }
     else if(i.kind==19)l=gaze(i,s,v,cast,iris,env);
     else l=dressed(i,s,g,v,cast,env)*(inside?.42:1.);
     if(q.beacon.w>0.)l+=(i.kind==17?i.b.xyz:float3(.5))*1.6*flash(i.pos,n,q);
+#ifdef DUSK
+    l+=(i.kind==17?i.b.xyz:float3(.5,.36,.29))*torchlight(n,i.pos,s);
+#endif
     return l;
 }
 // The same division as for Elin: this for all that is clear of the water, the next for the rest.

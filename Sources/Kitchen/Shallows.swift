@@ -73,12 +73,6 @@ struct ShallowsSequence: Drama {
     let since, lasts: Double
     var hurried: Bool { simd_distance(from, to.eye) / Float(lasts) > 1.6 }
   }
-  private struct Role: Equatable {
-    var act: String
-    var since: Double
-    /// The pose it took over from.
-    var before: ActCue?
-  }
   private struct Cut: Equatable { let to: Stretch, since: Double }
 
   /// The call when they find him, in seconds.
@@ -137,7 +131,6 @@ struct ShallowsSequence: Drama {
     .crews: [(2.6, ["who", "me", "whereis"])],
   ]
 
-  let script: [String: Line]
   private(set) var stretch: Stretch = .wade
   private(set) var now = 0.0
   /// The stretch in whole hundreds, and the time within it. Tools/Performance/analyze.py reads it.
@@ -148,9 +141,8 @@ struct ShallowsSequence: Drama {
   private var walk: Walk?
   /// Yaw and pitch.
   private var angle: SIMD2<Float>
-  private var roles: [String: Role] = [:]
-  private(set) var voices: [Voice] = []
-  private var coming: [Voice] = []
+  private var company = Company()
+  private var track: Soundtrack
   private var cut: Cut?
   /// The stretch opened out of black.
   private var opened = false
@@ -172,15 +164,14 @@ struct ShallowsSequence: Drama {
   private var asked: Double?
   /// How long the player has looked away from the man in the lake.
   private var away = 0.0
-  private var said: Set<String> = []
 
   static func == (a: Self, b: Self) -> Bool {
-    a.now == b.now && a.stretch == b.stretch && a.angle == b.angle && a.voices == b.voices
-      && a.coming == b.coming && a.photo == b.photo && a.cut == b.cut && a.roles == b.roles
+    a.now == b.now && a.stretch == b.stretch && a.angle == b.angle && a.track == b.track
+      && a.photo == b.photo && a.cut == b.cut && a.company == b.company
   }
 
   init(script: [String: Line], from start: Stretch = .wade) {
-    self.script = script
+    track = Soundtrack(script: script, loops: Self.loops, longest: 17)
     let place: Place =
       switch start {
       case .wade: .tip
@@ -191,7 +182,7 @@ struct ShallowsSequence: Drama {
       case .crews, .end: .last
       }
     self.place = place
-    angle = Self.look(from: place.eye, at: place.aim)
+    angle = Gaze.from(place.eye, at: place.aim)
     if start != .wade { settle(before: start) }
     enter(start, cut: true)
   }
@@ -199,7 +190,7 @@ struct ShallowsSequence: Drama {
   private mutating func settle(before start: Stretch) {
     for stretch in Stretch.allCases.prefix(while: { $0 != start }) {
       for (id, act) in Self.casting[stretch] ?? [:] {
-        roles[id] = Role(act: act, since: -20, before: nil)
+        company.assign(id, act, at: -20, cut: true)
       }
     }
     switch start {
@@ -213,13 +204,8 @@ struct ShallowsSequence: Drama {
   }
 
   var elapsed: Double { now - began }
-  var talking: Bool { !coming.isEmpty || voices.contains { script[$0.name] != nil } }
-  /// How long the lines still last, those about to begin included.
-  private var speaking: Double {
-    (voices + coming).compactMap { voice in
-      script[voice.name].map { voice.since + $0.seconds - now }
-    }.max() ?? 0
-  }
+  var voices: [Voice] { track.voices }
+  var talking: Bool { track.talking }
   /// Seconds on the call to 112.
   var call: Double? {
     guard stretch != .crews, stretch != .end, let called else { return nil }
@@ -239,13 +225,6 @@ struct ShallowsSequence: Drama {
 
   // MARK: What the player sees
 
-  private static func look(from eye: SIMD3<Float>, at aim: SIMD3<Float>) -> SIMD2<Float> {
-    let d = aim - eye
-    return .init(atan2(d.x, d.y), atan2(d.z, simd_length(SIMD2(d.x, d.y))))
-  }
-  private static func turn(_ a: Float, towards b: Float) -> Float {
-    a + remainder(b - a, 2 * .pi)
-  }
   var view: PierView {
     guard let walk else {
       // Nobody stands quite still.
@@ -256,31 +235,19 @@ struct ShallowsSequence: Drama {
     let k = PierCue.ease(0, 1, (now - walk.since) / walk.lasts)
     let a = simd_mix(walk.from, walk.bend, .init(repeating: k))
     let b = simd_mix(walk.bend, walk.to.eye, .init(repeating: k))
-    var eye = simd_mix(a, b, .init(repeating: k))
-    let pace = (now - walk.since) * (walk.hurried ? 2.9 : 1.9)
-    let moving = 4 * k * (1 - k)
-    eye.z += Float(sin(pace * 2 * .pi)) * (walk.hurried ? 0.036 : 0.022) * moving
-    let side = Float(sin(pace * .pi)) * 0.022 * moving
-    eye.x += cos(angle.x) * side
-    eye.y -= sin(angle.x) * side
+    let eye = Stroll.steps(
+      simd_mix(a, b, .init(repeating: k)), now - walk.since, 4 * k * (1 - k), facing: angle.x,
+      brisk: walk.hurried)
     return .init(eye: eye, yaw: angle.x, pitch: angle.y)
   }
-  private func mouth(_ id: String) -> Float {
-    voices.compactMap { voice in
-      script[voice.name].flatMap { $0.who == id ? $0.mouth(at: now - voice.since) : nil }
-    }.max() ?? 0
-  }
   private var people: [Person] {
-    roles.keys.sorted().compactMap { name in
-      let role = roles[name]!
+    company.roles.keys.sorted().compactMap { name in
+      let role = company[name]!
       // Out of sight up the road, or not yet brought up from under the pier.
       if role.act == "nour.run", now - role.since > 6 { return nil }
       if role.act == "tomas.under", now - role.since > 9 { return nil }
       let id = name == "medic2" ? "medic" : name
-      let share = role.before == nil ? 1 : PierCue.ease(0, 0.5, now - role.since)
-      var acts = [ActCue(act: role.act, time: now - role.since, share: share)]
-      if let before = role.before, share < 1 { acts.insert(before, at: 0) }
-      var person = Person(id: id, acts: acts, mouth: mouth(id) * 0.62)
+      var person = Person(id: id, acts: company.acts(name, at: now), mouth: track.mouth(id) * 0.62)
       switch id {
       case "elin":
         person.soaked = 1
@@ -349,7 +316,7 @@ struct ShallowsSequence: Drama {
   // MARK: What the player hears
 
   var heard: [Voice] {
-    voices + (stretch == .end ? [] : [Voice(name: "Ambience", since: 0)])
+    track.voices + (stretch == .end ? [] : [Voice(name: "Ambience", since: 0)])
   }
   /// Who speaks, for the caption. A name appears once the player has heard it.
   private static let speakers = [
@@ -357,9 +324,7 @@ struct ShallowsSequence: Drama {
     "sara": "Woman", "johan": "Man", "nour": "By the bicycles", "medic": "Paramedic",
   ]
   var caption: (speaker: String, text: String)? {
-    if let voice = voices.last(where: { script[$0.name] != nil }), let line = script[voice.name] {
-      return (Self.speakers[line.who] ?? "", line.text)
-    }
+    if let line = track.line?.line { return (Self.speakers[line.who] ?? "", line.text) }
     switch stretch {
     case .under where elapsed > 2.3 && elapsed < 3.9: return ("", "[Water closes over him]")
     case .sand where elapsed > 9 && elapsed < 12: return ("", "[A siren, far off]")
@@ -371,17 +336,10 @@ struct ShallowsSequence: Drama {
 
   /// Lines one after another, the first after `delay`.
   private mutating func say(_ names: [String], after delay: Double = 0) {
-    var at = now + delay
-    for name in names where !said.contains(name) {
-      said.insert(name)
-      coming.append(Voice(name: name, since: at))
-      at += (script[name]?.seconds ?? 1.5) + 0.28
-    }
+    track.say(names, at: now + delay)
   }
   private mutating func assign(_ id: String, _ act: String, cut: Bool = false) {
-    if let role = roles[id], role.act == act, !cut { return }
-    let before = cut ? nil : roles[id].map { ActCue(act: $0.act, time: now - $0.since) }
-    roles[id] = Role(act: act, since: now, before: before)
+    company.assign(id, act, at: now, cut: cut)
   }
   private mutating func enter(_ next: Stretch, cut: Bool = false) {
     stretch = next
@@ -389,14 +347,11 @@ struct ShallowsSequence: Drama {
     opened = cut
     self.cut = nil
     photo = nil
-    voices.removeAll { Self.loops.contains($0.name) }
-    if cut {
-      voices = []
-      coming = []
-    }
-    if [.found, .sand, .crews].contains(next) { roles = [:] }
+    for name in Self.loops { track.end(name) }
+    if cut { track.hush() }
+    if [.found, .sand, .crews].contains(next) { company.clear() }
     for (id, act) in Self.casting[next] ?? [:] { assign(id, act, cut: cut) }
-    for (at, name) in Self.effects[next] ?? [] { coming.append(Voice(name: name, since: now + at)) }
+    for (at, name) in Self.effects[next] ?? [] { track.play(name, after: at) }
     for (at, names) in Self.lines[next] ?? [] { say(names, after: at) }
     switch next {
     case .under: gone = now + 3.2
@@ -415,7 +370,7 @@ struct ShallowsSequence: Drama {
     if let stand, place != stand || walk != nil {
       place = stand
       walk = nil
-      angle = Self.look(from: stand.eye, at: stand.aim)
+      angle = Gaze.from(stand.eye, at: stand.aim)
     }
   }
   /// Fades to black and goes on from there.
@@ -428,32 +383,25 @@ struct ShallowsSequence: Drama {
       lasts: seconds)
     place = next
     let steps = seconds < 5 && next != .edge && next != .east ? "Run" : "Walk"
-    coming.append(Voice(name: steps, since: now))
+    track.play(steps)
     // The recording is shorter than the walks along the pier.
-    if seconds > 3.5, steps == "Walk" { coming.append(Voice(name: steps, since: now + 3.5)) }
+    if seconds > 3.5, steps == "Walk" { track.play(steps, after: 3.5) }
   }
 
   mutating func advance(by dt: Double) {
     now += dt
-    // Those who have finished make room, and those whose moment has come begin.
-    voices.removeAll { voice in
-      if let line = script[voice.name] { return now - voice.since > line.seconds + 0.15 }
-      return !Self.loops.contains(voice.name) && now - voice.since > 17
-    }
-    let due = coming.filter { $0.since <= now }
-    coming.removeAll { $0.since <= now }
-    voices += due
+    let due = track.advance(to: now)
     if due.contains(where: { $0.name == "Dial" }) { called = now + 1.9 }
     if let current = walk {
       let k = PierCue.ease(0, 0.8, (now - current.since) / current.lasts)
       let last = PierCue.ease(0, 0.8, (now - dt - current.since) / current.lasts)
       // Turns towards the goal and leaves room for the player to look elsewhere on the way.
-      let goal = Self.look(from: current.to.eye, at: current.to.aim)
-      let turn = SIMD2(Self.turn(current.look.x, towards: goal.x), goal.y) - current.look
+      let goal = Gaze.from(current.to.eye, at: current.to.aim)
+      let turn = Gaze.turn(current.look, to: goal)
       angle += turn * (k - last)
       if now - current.since >= current.lasts {
         walk = nil
-        voices.removeAll { $0.name == "Walk" || $0.name == "Run" }
+        for name in ["Walk", "Run"] { track.end(name) }
       }
     }
     if let cut {
@@ -489,12 +437,12 @@ struct ShallowsSequence: Drama {
   }
   /// She draws the player back to the man in the lake.
   private mutating func watch(_ dt: Double) {
-    let gaze = Self.look(from: view.eye, at: Self.spot + .init(0, 0, 0.6))
+    let gaze = Gaze.from(view.eye, at: Self.spot + .init(0, 0, 0.6))
     let off = abs(remainder(gaze.x - angle.x, 2 * .pi))
     away = off > 0.55 ? away + dt : 0
-    if !talking, elapsed > 4, !said.contains("standing"), !said.contains("still") {
+    if !talking, elapsed > 4, !track.knows("standing"), !track.knows("still") {
       // Somebody who watches him has not said anything that calls for a "no".
-      if away > 3.2 || elapsed > 13 && said.contains("notnow") {
+      if away > 3.2 || elapsed > 13 && track.knows("notnow") {
         say(["standing"])
       } else if elapsed > 13 {
         say(["still"])
@@ -506,17 +454,17 @@ struct ShallowsSequence: Drama {
   /// Whoever ducks under a pier comes up on the other side of it. Nobody is frightened before they
   /// have looked there and time has passed.
   private mutating func wonder() {
-    if roles["sara"]?.act == "sara.turn", now - roles["sara"]!.since > 4 {
+    if let role = company["sara"], role.act == "sara.turn", now - role.since > 4 {
       assign("sara", "sara.look")
     }
     if crossed == nil, walk == nil, elapsed > 12 { look() }
     guard let crossed, walk == nil else { return }
     if place == .east {
       if now > crossed + 1.3 { say(["empty"]) }
-      if said.contains("empty"), !talking, now > crossed + 6 { go(to: .edge, in: 2.8) }
+      if track.knows("empty"), !talking, now > crossed + 6 { go(to: .edge, in: 2.8) }
     } else {
       if elapsed > 22 { say(["long"], after: 0.6) }
-      if said.contains("long"), !talking {
+      if track.knows("long"), !talking {
         let since = asked ?? now
         asked = since
         if now > since + 1.4 { enter(.alarm) }
@@ -529,7 +477,7 @@ struct ShallowsSequence: Drama {
     crossed = now + seconds
   }
   private mutating func assignCall(after line: String) {
-    let start = coming.last { $0.name == line }?.since ?? now
+    let start = track.due(line) ?? now
     answered = start + 0.9
   }
   /// The way in for the ambulance. If the player hesitates, somebody on the beach steps in.
@@ -546,25 +494,25 @@ struct ShallowsSequence: Drama {
     guard !addressed else { return }
     addressed = true
     say(names)
-    told = coming.last.map { $0.since + (script[$0.name]?.seconds ?? 2) } ?? now
+    told = track.coming.last.map { $0.since + (track.script[$0.name]?.seconds ?? 2) } ?? now
   }
   private mutating func send(_ names: [String]) {
     guard sent == nil else { return }
     say(names)
-    sent = (coming.last?.since ?? now) + 0.4
+    sent = (track.coming.last?.since ?? now) + 0.4
   }
   private mutating func gather(_ dt: Double) {
-    if let me = voices.first(where: { $0.name == "me" }), now - me.since < 0.2 {
+    if let me = track.voices.first(where: { $0.name == "me" }), now - me.since < 0.2 {
       assign("sara", "sara.answer")
     }
-    if roles["sara"]?.act == "sara.answer", now - roles["sara"]!.since > 3 {
+    if let role = company["sara"], role.act == "sara.answer", now - role.since > 3 {
       assign("sara", "sara.shiver")
     }
-    if turned == nil, said.contains("whereis"), !talking, elapsed > 34 { find() }
+    if turned == nil, track.knows("whereis"), !talking, elapsed > 34 { find() }
     if let turned {
       // The player turns to her as well.
-      let goal = Self.look(from: place.eye, at: Self.shore)
-      let turn = SIMD2(Self.turn(glance.x, towards: goal.x), goal.y) - glance
+      let goal = Gaze.from(place.eye, at: Self.shore)
+      let turn = Gaze.turn(glance, to: goal)
       let start = turned - 0.75
       angle += turn * (PierCue.ease(0, 1.4, now - start) - PierCue.ease(0, 1.4, now - dt - start))
       if now >= turned { assign("elin", "elin.lookup") }
@@ -586,21 +534,20 @@ struct ShallowsSequence: Drama {
   }
   var canShow: Bool {
     place == .near && walk == nil && photo == nil && stretch == .listen
-      && !said.contains("notnow") && elapsed > 5
+      && !track.knows("notnow") && elapsed > 5
   }
   var canCheck: Bool {
-    stretch == .wait && walk == nil && crossed == nil && said.contains("check")
-      && !coming.contains { $0.name == "check" }
+    stretch == .wait && walk == nil && crossed == nil && track.heard("check")
   }
   var canRun: Bool {
     stretch == .search && place == .edge && walk == nil && cut == nil && sent == nil
-      && said.contains("place") && !coming.contains { $0.name == "place" }
+      && track.heard("place")
   }
   /// What can be touched now.
   var target: Target? {
     guard walk == nil, cut == nil else { return nil }
     switch stretch {
-    case .point where !pointed && said.contains("where") && !coming.contains { $0.name == "where" }:
+    case .point where !pointed && track.heard("where"):
       return Target(
         mark: .board, place: .init(-0.55, Self.board, 0.441), title: "The white board")
     case .search where place == .foot && !addressed:
@@ -609,7 +556,7 @@ struct ShallowsSequence: Drama {
       return Target(
         mark: .cyclist, place: .init(1.15, -7.90, 1.55), title: "The person by the bicycles")
     case .crews
-    where turned == nil && said.contains("whereis") && !talking:
+    where turned == nil && track.knows("whereis") && !talking:
       return Target(mark: .elin, place: Self.shore, title: "Elin")
     default: return nil
     }
@@ -638,7 +585,7 @@ struct ShallowsSequence: Drama {
         photo = nil
       } else if canShow {
         photo = now
-        say(["notnow"], after: max(1.1, speaking + 0.3))
+        say(["notnow"], after: max(1.1, track.speaking + 0.3))
       }
     case .check where canCheck: look()
     case .run where canRun: go(to: .foot, in: 4.6)

@@ -6,9 +6,10 @@ The iOS build has an opt-in measurement path. A normal launch retains the intera
 bash Tools/Performance/capture.sh "$DEVICE" native
 bash Tools/Performance/capture.sh "$DEVICE" paced pier
 bash Tools/Performance/capture.sh "$DEVICE" paced shallows
+bash Tools/Performance/capture.sh "$DEVICE" paced evening
 ```
 
-The first line measures the kitchen, the second the pier, the third the man in the shirt. That run plays the whole scene by itself in a little over three minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
+The first line measures the kitchen, the second the pier, the third the man in the shirt and the fourth the evening after it. Those two runs play their whole scene by themselves, in three to four minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
 
 Each of them relaunches Nematomorpha on the specified device. The kitchen test plays the normal audio track at zero app volume, inspects the hand from 22.7 to 27 s, waits about a second at the choice, then takes the spoken question. Keep the scene in the foreground. Timing starts with playback and excludes the initial menu and shader compilation. The app writes a JSON report after the last display callbacks arrive. The script copies that report to `work/perf/` and prints a summary. Verify that its run, resolution, status and build match the intended test. A background interruption invalidates the run.
 

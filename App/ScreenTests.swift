@@ -109,15 +109,15 @@ final class ScreenTests: XCTestCase {
         app.launchArguments = ["--shallows-test"]
         app.launch()
         XCTAssertTrue(app.buttons["Scene options"].waitForExistence(timeout: 30))
-        shallows(app, "Wading", nil)
-        shallows(app, "Beside Elin", "Go over to Elin")
-        shallows(app, "Picture", "Show her the picture")
-        shallows(app, "Other side", "Look on the other side", timeout: 60)
-        shallows(app, "Pointing", "The white board", timeout: 60)
+        play(app, "Wading", nil)
+        play(app, "Beside Elin", "Go over to Elin")
+        play(app, "Picture", "Show her the picture")
+        play(app, "Other side", "Look on the other side", timeout: 60)
+        play(app, "Pointing", "The white board", timeout: 60)
         XCTAssertTrue(app.staticTexts["112"].exists)
-        shallows(app, "Running", "Run ashore", timeout: 30)
-        shallows(app, "Sign", "The sign")
-        shallows(app, "Bicycles", "The person by the bicycles")
+        play(app, "Running", "Run ashore", timeout: 30)
+        play(app, "Sign", "The sign")
+        play(app, "Bicycles", "The person by the bicycles")
         // Stopping here and coming back must not start the call over again.
         app.terminate()
         app.launchArguments = ["--shallows-test", "--keep"]
@@ -134,18 +134,76 @@ final class ScreenTests: XCTestCase {
         app.launchArguments = ["--shallows-test", "--shallows-from=found"]
         app.launch()
         XCTAssertTrue(app.staticTexts["112"].waitForExistence(timeout: 30))
-        shallows(app, "Found", nil)
+        play(app, "Found", nil)
         app.buttons["Scene options"].tap()
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
-        shallows(app, "Elin", "Elin", timeout: 75)
-        shallows(app, "Kitchen", "Go on", timeout: 20)
+        play(app, "Elin", "Elin", timeout: 75)
+        // The scene leads on to the next one.
+        play(app, "Dusk", "Go on", timeout: 20)
+        XCTAssertTrue(app.buttons["Your blanket"].waitForExistence(timeout: 30))
+        app.terminate()
+    }
+
+    /// Scene 3 up to the sleeves of the sweatshirt.
+    @MainActor
+    func testEvening() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--evening-test"]
+        app.launch()
+        play(app, "Speaker", "Your blanket", timeout: 40)
+        play(app, "Quiet", "The speaker")
+        play(app, "Sweatshirt", "Elin’s sweatshirt")
+        play(app, "Hatch", "The kiosk’s owner and the officer")
+        play(app, "Account", "What Elin called out", timeout: 60)
+        play(app, "Woman", "The woman from the shallows", timeout: 60)
+        play(app, "Watch", "Her watch", timeout: 30)
+        // Stopping here and coming back must not start the conversations over again.
+        XCTAssertTrue(app.buttons["Elin"].waitForExistence(timeout: 40))
+        app.terminate()
+        app.launchArguments = ["--evening-test", "--keep"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Elin"].waitForExistence(timeout: 40))
+        XCTAssertFalse(app.buttons["The woman from the shallows"].exists)
+        XCTAssertFalse(app.buttons["The kiosk’s owner and the officer"].exists)
+        play(app, "Wall", "Elin")
+        // One sleeve is pulled out by its armhole, the other only touched.
+        let left = app.buttons["Left sleeve"].firstMatch
+        XCTAssertTrue(left.waitForExistence(timeout: 45))
+        play(app, "Sleeves", nil)
+        let ring = left.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        ring.press(
+            forDuration: 0.05, thenDragTo: ring.withOffset(CGVector(dx: -60, dy: 230)),
+            withVelocity: 300, thenHoldForDuration: 0.1)
+        XCTAssertTrue(left.waitForNonExistence(timeout: 6))
+        play(app, "Left sleeve", nil)
+        let right = app.buttons["Right sleeve"].firstMatch
+        XCTAssertTrue(right.waitForExistence(timeout: 4))
+        right.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(right.waitForNonExistence(timeout: 6))
+        play(app, "Right sleeve", nil)
+        app.terminate()
+    }
+
+    /// Scene 3 from the names to the kitchen.
+    @MainActor
+    func testEveningHome() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--evening-test", "--evening-from=numbers"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Scene options"].waitForExistence(timeout: 40))
+        play(app, "Names", nil)
+        play(app, "Home", "Elin", timeout: 60)
+        play(app, "Road", "A second or two", timeout: 40)
+        play(app, "Kitchen", "Go on", timeout: 40)
         XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout: 20))
         app.terminate()
     }
 
     @MainActor
-    private func shallows(
+    private func play(
         _ app: XCUIApplication, _ title: String, _ button: String?, timeout: Double = 20
     ) {
         if let button {

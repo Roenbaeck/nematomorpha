@@ -3,11 +3,13 @@
 import AppKit
 
 let side = 2048
+// The third scene has the rows below 2048. sheet() in pier.py knows how tall the whole is.
+let tall = 2560
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let sheet = CGContext(
-  data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+  data: nil, width: side, height: tall, bitsPerComponent: 8, bytesPerRow: 0, space: space,
   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-sheet.translateBy(x: 0, y: CGFloat(side))
+sheet.translateBy(x: 0, y: CGFloat(tall))
 sheet.scaleBy(x: 1, y: -1)
 NSGraphicsContext.current = NSGraphicsContext(cgContext: sheet, flipped: true)
 
@@ -111,7 +113,7 @@ func chips(_ w: CGFloat, _ h: CGFloat, _ count: Int, _ c: NSColor, edge: CGFloat
   }
 }
 
-fill(CGRect(x: 0, y: 0, width: side, height: side), ink(0x8A8172))
+fill(CGRect(x: 0, y: 0, width: side, height: tall), ink(0x8A8172))
 
 // The name over the hatch, lettered by hand on two boards.
 tile(0, 0, 1024, 160) { w, h in
@@ -595,9 +597,217 @@ tile(1792, 1728, 256, 63) { w, h in
   }
 }
 
+// What came with the third scene: the vans of the police and the rescue service, and the road home.
+dice = Dice(state: 1942)
+// The last row of the older tiles goes on for a little, so that nothing new shows at their edge.
+if let edge = sheet.makeImage()?.cropping(to: CGRect(x: 0, y: 2047, width: side, height: 1)) {
+  sheet.draw(edge, in: CGRect(x: 0, y: 2048, width: side, height: 16))
+}
+let police = 0x0F2F78, signal = 0xF7CB12, engine = 0xB8191A
+tile(0, 2064, 640, 160) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xF1F2F0))
+  text("POLIS", w / 2, h / 2, 176, ink(police), font: "Arial-Black", spread: 6)
+}
+tile(640, 2064, 1024, 84) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(engine))
+  text("RÄDDNINGSTJÄNST", w / 2, h / 2 + 5, 82, ink(0xF6F5EF), font: "Arial-Black", spread: 4)
+}
+tile(640, 2152, 256, 64) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0x101317))
+  text("POLIS", w / 2, h / 2, 60, ink(0xE9EDF0), font: "Arial-Black", spread: 4)
+}
+for (k, t) in ["MWR 28D", "OFK 614"].enumerated() {
+  tile(1664, 2064 + k * 34, 128, 32) { w, h in
+    fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0x1A1C1E))
+    round(CGRect(x: 1.5, y: 1.5, width: w - 3, height: h - 3), 3, ink(0xF2F3EF))
+    fill(CGRect(x: 3, y: 3, width: 11, height: h - 6), ink(0x1F4FA0))
+    text(t, w / 2 + 6, h / 2, 25, ink(0x15181A), font: "DINAlternate-Bold", spread: 1.5)
+  }
+}
+tile(896, 2152, 160, 64) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xF1F2F0))
+  text("58-3140", w / 2, h / 2, 40, ink(police), font: "Arial-BoldMT", spread: 1)
+}
+tile(1058, 2152, 160, 64) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(engine))
+  text("266-1080", w / 2, h / 2, 36, ink(0xF6F5EF), font: "Arial-BoldMT", spread: 1)
+}
+tile(1220, 2152, 160, 64) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(engine))
+  text("112", w / 2, h / 2, 70, ink(0xF6F5EF), font: "Arial-Black", spread: 2)
+}
+// Badges on the front doors: a plain shield, and a flame in a round field.
+tile(1792, 2064, 128, 128) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xF1F2F0))
+  for (grow, c) in [(CGFloat(1), signal), (0.86, police)] {
+    let p = NSBezierPath()
+    p.move(to: CGPoint(x: w / 2 - 48 * grow, y: h / 2 - 54 * grow))
+    p.line(to: CGPoint(x: w / 2 + 48 * grow, y: h / 2 - 54 * grow))
+    p.curve(
+      to: CGPoint(x: w / 2, y: h / 2 + 58 * grow),
+      controlPoint1: CGPoint(x: w / 2 + 50 * grow, y: h / 2 + 18 * grow),
+      controlPoint2: CGPoint(x: w / 2 + 30 * grow, y: h / 2 + 42 * grow))
+    p.curve(
+      to: CGPoint(x: w / 2 - 48 * grow, y: h / 2 - 54 * grow),
+      controlPoint1: CGPoint(x: w / 2 - 30 * grow, y: h / 2 + 42 * grow),
+      controlPoint2: CGPoint(x: w / 2 - 50 * grow, y: h / 2 + 18 * grow))
+    p.close()
+    ink(c).setFill()
+    p.fill()
+  }
+  for k in 0..<3 {
+    stroke((0...16).map { i in
+      let x = w / 2 - 34 + CGFloat(i) * 4.25
+      return (x, h / 2 - 20 + CGFloat(k) * 20 + 5 * sin(CGFloat(i) * 0.8))
+    }, 6, ink(signal))
+  }
+}
+tile(1920, 2064, 128, 128) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(engine))
+  oval(w / 2, h / 2, 56, ink(0xF6F5EF))
+  oval(w / 2, h / 2, 49, ink(engine))
+  func flame(_ s: CGFloat, _ c: Int) {
+    let p = NSBezierPath(), y = h / 2 + 34
+    p.move(to: CGPoint(x: w / 2, y: y))
+    p.curve(
+      to: CGPoint(x: w / 2 + 5 * s, y: y - 72 * s),
+      controlPoint1: CGPoint(x: w / 2 + 46 * s, y: y - 8 * s),
+      controlPoint2: CGPoint(x: w / 2 + 26 * s, y: y - 40 * s))
+    p.curve(
+      to: CGPoint(x: w / 2, y: y), controlPoint1: CGPoint(x: w / 2 - 2 * s, y: y - 44 * s),
+      controlPoint2: CGPoint(x: w / 2 - 50 * s, y: y - 14 * s))
+    p.close()
+    ink(c).setFill()
+    p.fill()
+  }
+  flame(1, 0xF6F5EF)
+  flame(0.52, signal)
+}
+// Windscreens. The driver sits to the right in the picture.
+for (k, x) in [0, 320].enumerated() {
+  tile(x, 2224, 320, 176) { w, h in
+    glass(w, h, sky: 0.40)
+    for q in [CGFloat(84), 236] {
+      round(CGRect(x: q - 17, y: 62, width: 34, height: 28), 9, ink(0x0A0D0F, 0.72))
+      round(CGRect(x: q - 38, y: 86, width: 76, height: 90), 18, ink(0x0A0D0F, 0.66))
+    }
+    shape([(0, h), (0, h - 24), (76, h - 32), (250, h - 32), (w, h - 24), (w, h)], ink(0x14181A))
+    let wheel = NSBezierPath(ovalIn: CGRect(x: 202, y: h - 56, width: 72, height: 50))
+    wheel.lineWidth = 5
+    ink(0x07090A).setStroke()
+    wheel.stroke()
+    round(CGRect(x: w / 2 - 22, y: 6, width: 44, height: 14), 5, ink(0x0A0C0D))
+    if k == 0 {
+      // A clipboard behind the glass.
+      shape([(96, h - 38), (140, h - 40), (146, h - 28), (92, h - 27)], ink(0xD7DAD4, 0.7))
+    } else {
+      // Two helmets on the dashboard.
+      for q in [CGFloat(52), 98] {
+        oval(q, h - 36, 19, ink(0xC9A414, 0.85))
+        fill(CGRect(x: q - 25, y: h - 32, width: 50, height: 6), ink(0x9C7F10, 0.9))
+      }
+    }
+    shape([(34, 0), (84, 0), (4, 130), (0, 76)], ink(0xC9DCE4, 0.12))
+    shape([(108, 0), (124, 0), (30, 160), (18, 160)], ink(0xC9DCE4, 0.09))
+  }
+}
+// Side panes: the front door, two dark ones for those behind, and the crew's.
+for k in 0..<4 {
+  tile(640 + k * 256, 2224, 256, 144) { w, h in
+    glass(w, h, sky: k == 0 || k == 3 ? 0.44 : 0.38)
+    if k == 0 {
+      round(CGRect(x: 88, y: 46, width: 34, height: 32), 9, ink(0x0A0D0F, 0.7))
+      round(CGRect(x: 74, y: 74, width: 62, height: 90), 18, ink(0x0A0D0F, 0.62))
+    } else if k == 3 {
+      // Jackets on their hooks.
+      for q in [CGFloat(62), 118, 190] {
+        round(CGRect(x: q - 20, y: 40, width: 40, height: 110), 14, ink(0x3A1C12, 0.72))
+        fill(CGRect(x: q - 20, y: 88, width: 40, height: 7), ink(0xC9B23A, 0.55))
+      }
+    } else {
+      for q in [CGFloat(70), 180] { round(CGRect(x: q - 15, y: 56, width: 30, height: 60), 9, ink(0x0A0D0F, 0.6)) }
+      fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0x06090B, 0.38))
+    }
+    shape([(150, 0), (188, 0), (104, h), (58, h)], ink(0xC9DCE4, 0.09))
+    shape([(200, 0), (210, 0), (126, h), (116, h)], ink(0xC9DCE4, 0.07))
+  }
+}
+tile(1664, 2224, 256, 128) { w, h in
+  glass(w, h, sky: 0.36)
+  for k in 0..<9 { fill(CGRect(x: 16, y: 18 + CGFloat(k) * 11, width: w - 32, height: 1), ink(0x5A3A20, 0.55)) }
+  shape([(60, 0), (110, 0), (60, h), (4, h)], ink(0xC9DCE4, 0.08))
+}
+// Inside the back of the rescue van: shelves, and what is left on them.
+tile(0, 2400, 256, 160) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0x15181A))
+  for (y, n) in [(CGFloat(50), 0), (102, 1), (152, 2)] {
+    fill(CGRect(x: 8, y: y, width: w - 16, height: 5), ink(0x767D80))
+    if n == 0 {
+      for k in 0..<3 {
+        oval(38 + CGFloat(k) * 44, y - 13, 17, ink(0xB99412))
+        fill(CGRect(x: 16 + CGFloat(k) * 44, y: y - 10, width: 44, height: 5), ink(0x8A6C0C))
+      }
+      round(CGRect(x: 156, y: y - 34, width: 78, height: 33), 4, ink(0x8E2B16))
+      fill(CGRect(x: 160, y: y - 22, width: 70, height: 6), ink(0xB9B9AE))
+    } else if n == 1 {
+      for k in 0..<5 {
+        let r = 25 - CGFloat(k) * 4
+        oval(44, y - 24, r, ink(k % 2 == 0 ? 0xB9541A : 0x7C3410))
+      }
+      round(CGRect(x: 84, y: y - 30, width: 58, height: 29), 4, ink(0x2B4A38))
+      for k in 0..<3 {
+        round(CGRect(x: 156 + CGFloat(k) * 27, y: y - 42, width: 22, height: 41), 7, ink(0x8C8F25))
+        fill(CGRect(x: 162 + CGFloat(k) * 27, y: y - 47, width: 10, height: 7), ink(0x4A4F52))
+      }
+    } else {
+      round(CGRect(x: 16, y: y - 40, width: 104, height: 39), 5, ink(0x202A4A))
+      fill(CGRect(x: 16, y: y - 24, width: 104, height: 5), ink(0xA9ABA2))
+      round(CGRect(x: 132, y: y - 32, width: 104, height: 31), 5, ink(0x34383A))
+    }
+    fill(CGRect(x: 8, y: y + 5, width: w - 16, height: 12), ink(0x000000, 0.45))
+  }
+  for x in [CGFloat(0), w - 8] { fill(CGRect(x: x, y: 0, width: 8, height: h), ink(0x4C5254)) }
+}
+// A torn wrapper: sterile paper with a green edge.
+tile(256, 2400, 96, 64) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xE9ECEA))
+  fill(CGRect(x: 0, y: 0, width: w, height: 15), ink(0x2F8A66))
+  text("STERIL", w / 2, 8, 12, ink(0xF4F6F2), font: "Arial-BoldMT", spread: 1)
+  for k in 0..<4 { fill(CGRect(x: 9, y: 24 + CGFloat(k) * 8, width: any(44, 76), height: 2.6), ink(0x56636A, 0.7)) }
+}
+tile(352, 2400, 384, 96) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xF1F2EE))
+  round(CGRect(x: 5, y: 5, width: w - 10, height: h - 10), 8, ink(0x174E93))
+  text("Talluddsvägen", w / 2, h / 2 + 1, 58, ink(0xF4F6F4), font: "GillSans-SemiBold")
+}
+// The rear doors of the rescue van, seen from far off in the dark.
+tile(736, 2400, 256, 128) { w, h in
+  fill(CGRect(x: 0, y: 0, width: w, height: h), ink(engine))
+  for k in 0..<7 {
+    let x = CGFloat(k) * 64 - 128
+    shape([(x, h), (x + 32, h), (x + 32 + h, 0), (x + h, 0)], ink(signal))
+  }
+}
+// Roller shutter: slats with a rounded back, a little dirt in the grooves.
+tile(992, 2400, 128, 128) { w, h in
+  for k in 0..<Int(h) {
+    let q = CGFloat(k % 16) / 16
+    let t = 0.50 + 0.30 * sin(.pi * min(1, q * 1.25)) - (q > 0.86 ? 0.34 : 0)
+    fill(CGRect(x: 0, y: CGFloat(k), width: w, height: 1),
+      NSColor(srgbRed: t * 0.97, green: t, blue: t * 1.02, alpha: 1))
+  }
+  for _ in 0..<40 { stroke([(any(0, 128), any(0, 128)), (any(0, 128), any(0, 128))], 0.6, ink(0x20262A, 0.10)) }
+}
+for (k, t) in ["12", "14", "16 A", "18"].enumerated() {
+  tile(1120 + k * 64, 2400, 64, 48) { w, h in
+    fill(CGRect(x: 0, y: 0, width: w, height: h), ink(0xEDEBE2))
+    text(t, w / 2, h / 2, 30, ink(0x20282C), font: "GillSans-SemiBold")
+  }
+}
+
 let out = URL(fileURLWithPath: CommandLine.arguments[1])
 let target = CGImageDestinationCreateWithURL(out as CFURL, "public.jpeg" as CFString, 1, nil)!
 CGImageDestinationAddImage(
   target, sheet.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
 guard CGImageDestinationFinalize(target) else { fatalError("Could not write \(out.path)") }
-print("Signs", side, out.path)
+print("Signs", side, tall, out.path)
