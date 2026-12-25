@@ -240,7 +240,7 @@ PY=../GitHub/unmakemyday/.build/voice-audition/venv/bin/python
 | Name | Contents | Level |
 | --- | --- | --- |
 | `Dusk` | Loop, stereo, 48 s. The lake lapping, hardly any wind, a few late birds, a cricket. Low voices far off without words. | −36, −15 |
-| `Music` | Loop, mono, 33.104 s. A bright, light pop instrumental through a small speaker, written and synthesised for the scene. | −25, −17 |
+| `Music` | Loop, mono, 239.720 s. The complete recording of Beach music through the speaker on the blanket. | −25, −15.2 |
 | `Click` | Mono, 1.25 s. The button of the speaker and its two falling notes. The music stops on it, at 0.05 s. | −26, −20 |
 | `Cloth` | 1.35 s. The sweatshirt is picked up. It leaves the blanket at 0.3 s. At 0.4 of its volume it is also the rustle when a hand takes hold of a sleeve. | −31, −13 |
 | `Watch` | 0.62 s. The clasp of a watch. It closes at 0.215 s. | −33, −12 |
@@ -259,9 +259,9 @@ The game sets how loud a sound is by its distance. `Music` is recorded as it sou
 
 ### The tune
 
-116 beats a minute, sixteen bars in D, whistled over a ukulele, a bass and drums. The hook comes three times, the last time with a second whistle under it, and bells have the middle part. Every other sixteenth comes a little late. The notes stand in `sound.py` as `HOOK`, `UNDER` and `BELLS`, the chords as `CHORDS`. It ends on a stop and a fill, which lead back to the first bar. It is there because the siblings left it on. It should be cheerful, and nothing in it is meant to sound like a warning.
+Lars Rönnbäck composed the tune on the Amiga in SoundTracker and updated its sound with Suno. The stereo master is `Beach music.wav` in the project root. Only the speaker mix ships with the game.
 
-`cone` is the little speaker: next to nothing below 200 Hz, a boxy middle, a dull top. `outdoors` puts it on a blanket in the grass.
+Run `python Tools/Evening/sound.py Music` from the root to rebuild just this sound. The mix keeps the full song from its first beat through the quiet tail. `cone` rolls off the deep bass and treble and brings out the boxy middle of the little speaker. `squeezed` models its amplifier and `outdoors` adds short reflections from the ground, kiosk and trees. The player still hears it get louder on the way over. The switch ends it wherever it has got to.
 
 ### The rest
 
@@ -272,7 +272,7 @@ The game sets how loud a sound is by its distance. `Music` is recorded as it sou
 * Cloth is noise that catches and lets go some ten times a second, brighter the quicker it moves.
 * The steps of `Road` are read from `feet.json`, those of `Search` and the pole’s meetings with the wood from `feet_others.json`. The acts write both. Run `sound.py Road Search` again when those acts change.
 
-`sound.py check` measures the finished files and looks for a click, a jump in level or in colour where a loop meets itself. `sound.py look` draws them. What a speech recogniser guesses at in `Radio` and `Dusk` changes with the language it is told to expect, and nothing it guessed in `Radio` had been said. It gets every word of a line from scene 2 over `Music`, even with the music 12 dB louder than it is. Nobody has listened to these sounds yet.
+`sound.py check` measures the finished files and looks for a click, a jump in level or in colour where a loop meets itself. `sound.py look` draws them. What a speech recogniser guesses at in `Radio` and `Dusk` changes with the language it is told to expect, and nothing it guessed in `Radio` had been said. The Music check sees a large level change from the quiet end of the song back to its first beat. The samples meet at zero.
 
 The scripts look for the recordings in `../GitHub`, or where `GAMES` says. They are those of scene 2, listed under [Sources](../Shallows/README.md#sources), and the author’s `wind_in_trees.wav`. No others are used.
 

@@ -1,9 +1,7 @@
 """Build the sounds of scene 3: the lake at dusk, a small speaker, cloth, steps and two phones.
 
-Water, steps and breath come from scene 2 (Tools/Shallows/sound.py). The tune in the speaker is
-written out below as notes and played by instruments made here. It is the only music, and it
-is there because the siblings left it on. Loops are laid out on a ring, so whatever runs past
-the end carries on at the start.
+Water, steps and breath come from scene 2 (Tools/Shallows/sound.py). The siblings left
+the speaker playing Lars Rönnbäck's "Beach music.wav". Only the mono speaker mix ships.
 
     python sound.py [name ...]        writes Stage/Evening/<name>.m4a and prints its level
     python sound.py check             measures the finished files, and the loops where they meet
@@ -55,141 +53,8 @@ def around(b,level=.05,**more):
     """The echo from the trees, run round the ring as well."""
     n=len(b.x);return trees(np.tile(b.x,(2,1)),level,**more)[n:] if b.ring else trees(b.x,level,**more)
 
-# The tune. 116 beats a minute, sixteen bars in D. A step is a sixteenth, and every other one
-# comes a little late, which gives it its lilt. (step, length in steps, note), notes as in MIDI.
-fast=48000;beat=2*12414;bar=4*beat;whole=16*bar
-HOOK={ # whistled
-    0:[(-3,1,81),(-2,1,83),(-1,1,86),(0,3,90),(3,1,88),(4,2,90),(7,3,93),(10,2,90),(12,3,86)],
-    1:[(0,3,88),(3,1,86),(4,2,88),(7,3,90),(10,2,86),(12,3,83)],
-    2:[(2,2,83),(4,2,86),(6,1,88),(7,4,91),(11,1,90),(12,4,88)],
-    3:[(0,1,90),(1,6,88),(13,1,81),(14,1,83),(15,1,86)],
-    4:[(0,3,90),(3,1,88),(4,2,90),(7,3,93),(10,1,95),(11,1,93),(12,3,90)],
-    5:[(0,3,88),(3,1,85),(4,2,88),(7,3,93),(10,2,88),(12,3,85)],
-    6:[(0,2,86),(2,2,88),(4,3,91),(7,3,95),(10,2,93),(12,2,91),(14,2,90)],
-    7:[(0,8,88)],
-    9:[(10,1,88),(11,1,90),(12,3,93)],
-    11:[(10,1,86),(11,1,85),(13,1,81),(14,1,83),(15,1,86)],
-    12:[(0,3,90),(3,1,88),(4,2,90),(7,3,93),(10,2,90),(12,3,86)],
-    13:[(0,3,88),(3,1,86),(4,2,88),(7,3,90),(10,2,86),(12,3,83)],
-    14:[(0,3,91),(3,1,90),(4,2,88),(7,3,86),(10,2,88),(12,2,85),(14,2,83)],
-    15:[(0,6,86)]}
-UNDER={ # a second whistle for the last time round
-    12:[(0,3,86),(3,1,85),(4,2,86),(7,3,90),(10,2,86),(12,3,81)],
-    13:[(0,3,85),(3,1,83),(4,2,85),(7,3,86),(10,2,83),(12,3,78)],
-    14:[(0,3,86),(3,1,86),(4,2,83),(7,3,83),(10,2,85),(12,2,81),(14,2,79)],
-    15:[(0,6,78)]}
-BELLS={ # the middle part
-    8:[(0,3,79),(3,3,83),(6,2,86),(8,6,90),(14,2,88)],9:[(0,3,88),(3,3,85),(6,2,81),(8,6,88)],
-    10:[(0,3,90),(3,3,88),(6,2,85),(8,6,81),(14,2,83)],11:[(0,3,86),(3,3,83),(6,2,78),(8,6,83)],
-    3:[(8,1,81),(9,1,85),(10,1,88),(11,1,93)],7:[(8,1,85),(10,1,88),(11,1,93)],
-    12:[(6,1,93),(14,1,90)],13:[(6,1,90),(14,1,86)],14:[(6,1,95),(14,1,93)],15:[(2,1,90),(3,1,93),(4,2,98)]}
-# Chords as a ukulele holds them, and what the bass plays under them: root and fifth.
-SHAPE=dict(D=(69,62,66,69),Bm7=(69,62,66,71),Em7=(67,62,64,71),A=(69,61,64,69),A7=(67,61,64,69),Asus=(69,62,64,69),Fsm7=(69,64,66,73),G=(67,62,67,71),Gmaj7=(67,62,66,71))
-ROOT=dict(D=(50,45),Bm7=(47,54),Em7=(52,47),A=(45,52),A7=(45,52),Asus=(45,52),Fsm7=(54,49),G=(43,50),Gmaj7=(43,50))
-CHORDS=['D','Bm7','Em7','Asus A','D','Fsm7','G','Asus A','Gmaj7','A','Fsm7','Bm7','D','Bm7','G A','D A7']
-def chord(b,s):
-    c=CHORDS[b%16].split();return c[-1] if s>=8 else c[0]
-def when(b,s):
-    """Where a step falls, in samples."""
-    return (b*16+s+(.13 if s%2==1 else 0))*beat/4
+# The two power-off notes and the response of the speaker on the blanket.
 def tone(m):return 440*2**((m-69)/12)
-class Stem:
-    def __init__(s):s.x=np.zeros(whole)
-    def play(s,x,b,step,gain=1,late=0,loose=.004):
-        """`late` in seconds. Nobody hits every note exactly, hence `loose`."""
-        i=int(when(b,step)+fast*(late+np.clip(rng.normal(),-2,2)*loose));np.add.at(s.x,(i+np.arange(len(x)))%whole,x*gain)
-def span(d):return np.arange(int(d*fast))/fast
-def hiss(d,lo,hi,order=2):
-    f=butter(order,[lo,hi],fs=fast,output='sos',btype='bandpass');x=sosfilt(f,rng.normal(size=int(d*fast)));return x/np.std(x)*.25
-def string(m,d,soft=.35,ring=.9):
-    """A plucked nylon string: a burst that runs to and fro and loses its edge on the way."""
-    f=tone(m)*2**(rng.normal()*.025/12);long=fast/f-soft;k=int(long);u=long-k;g=10**(-3/(f*ring))
-    loop=np.zeros(k+3);loop[0]=1;loop[k:k+3]-=g*np.convolve([1-soft,soft],[1-u,u]);burst=lfilter([.45],[1,-.55],rng.normal(size=k+1));at=int(k*.21);burst[at:]-=.8*burst[:-at];burst-=burst.mean()
-    x=np.zeros(int(d*fast));x[:k+1]=burst;x=lfilter([1],loop,x);t=span(d);return x*np.minimum(1,(d-t)/.03)
-def strum(name,force,up=False,damp=False):
-    notes=SHAPE[name];order=range(4)[::-1] if up else range(4);gap=rng.uniform(.006,.010)*(1.15-.5*force);d=.13 if damp else .85;x=np.zeros(int((d+.06)*fast))
-    for i,s in enumerate(order):
-        if up and s==0 and rng.random()<.6:continue                 # going up, the hand often misses the last string
-        y=string(notes[s],d,.42-.15*force,.10 if damp else .72)*(1-.10*i)*rng.uniform(.85,1.1);a=int(i*gap*fast);x[a:a+len(y)]+=y
-    nail=hiss(.03,1800,7000)*np.exp(-span(.03)*150)*(.55 if damp else .16);x[:len(nail)]+=nail
-    return x*force
-def low(m,d,force):
-    t=span(d+.05);f=tone(m);x=sum(np.sin(2*np.pi*f*k*t+.4*k)/k**.8*np.exp(-t*(1.6+1.5*k)) for k in range(1,11));x+=.12*hiss(d+.05,500,2200)*np.exp(-t*90)
-    return np.tanh(x*.8)*np.minimum(1,t/.003)*np.minimum(1,np.maximum(0,(d-t)/.03+1)*.999)*(t<d+.03)*force
-def bell(m,force):
-    t=span(1.1);f=tone(m);x=sum(a*np.sin(2*np.pi*f*k*t)*np.exp(-t*q) for k,a,q in [(1,1,4.2),(2.0,.32,6.5),(3.93,.26,15),(9.2,.09,45)])
-    return x*(1+.14*np.sin(2*np.pi*5.6*t))*(1-np.exp(-t*1500))*np.minimum(1,(1.1-t)/.1)*force
-def kick():
-    t=span(.24);x=np.sin(2*np.pi*(58*t+130*(1-np.exp(-t*42))/42))*np.exp(-t*17);x=np.tanh(2.6*x)*.8;y=hiss(.012,900,5000)*np.exp(-span(.012)*300);x[:len(y)]+=y*.8;return x*np.minimum(1,(.24-t)/.03)
-def snare(force):
-    t=span(.24);x=(np.sin(2*np.pi*(196*t+2.2*(1-np.exp(-t*60))))+.6*np.sin(2*np.pi*331*t))*np.exp(-t*30)*.6;return (x+hiss(.24,900,9500,1)*np.exp(-t*(21-6*force))*1.5)*(1-np.exp(-t*3000))*np.minimum(1,(.24-t)/.03)*force
-def clap():
-    x=np.zeros(int(.26*fast))
-    for a in (0,rng.uniform(.008,.013),rng.uniform(.018,.026)):
-        y=hiss(.2,850,4200,1);y*=np.exp(-span(.2)*(130 if a<.015 else 24));i=int(a*fast);x[i:i+len(y)]+=y
-    return x
-def tom(m):
-    t=span(.3);return (np.sin(2*np.pi*(tone(m)*t+3.*(1-np.exp(-t*30))))*np.exp(-t*13)+.25*hiss(.3,400,3000)*np.exp(-t*60))*np.minimum(1,(.3-t)/.03)
-def hat(d,force):return hiss(d,6300,15000)*np.exp(-span(d)*(5/d))*force
-def shake(force):
-    t=span(.09);return hiss(.09,4800,11500)*np.exp(-((t-.03)/.017)**2)*force
-def whistle(notes,b0,shade=0):
-    """One breath of whistling. The pitch slides from note to note, and the tongue parts them."""
-    a=[(when(b,s)/fast,when(b,s+n)/fast,m) for b,s,n,m in notes];zero=a[0][0]-.06;d=a[-1][1]-zero+.12;t=span(d);m=np.full(len(t),float(a[0][2]));e=np.zeros(len(t))
-    late=0
-    for i,(s,z,p) in enumerate(a):
-        late=.6*late+rng.normal()*.005;s+=late-zero;z-=zero;on=t>=s-.018;m[on]=p
-        last=i==len(a)-1 or a[i+1][0]-zero>z+.05;z=z-(.05 if last else .012);f=rng.uniform(.84,1.05)*(1.06 if i%3==0 else 1)
-        shape=smooth(t,s-.012,s+.022)*(1-smooth(t,z-(.09 if last else .02),z+.02))*(1-.16*smooth(t,s+.05,z));e=np.maximum(e,shape*f)
-        if z-s>.3:m+=on*(t<z+.03)*.20*np.sin(2*np.pi*5.4*(t-s))*smooth(t,s+.13,s+.36)       # vibrato
-        if i==0 or z-s>.33:m-=.55*np.exp(-np.maximum(0,t-s)/.035)*on*(t<z)                    # a scoop up into it
-    k=int(.020*fast);m=np.convolve(np.pad(m,k,'edge'),np.hanning(2*k+1)/k,'valid')+shade+.05*np.interp(t,np.arange(0,d+1,.15),rng.normal(size=len(np.arange(0,d+1,.15))))
-    k=int(.006*fast);e=np.convolve(np.pad(e,k,'edge'),np.hanning(2*k+1)/k,'valid');ph=2*np.pi*np.cumsum(tone(m))/fast
-    wind=lfilter([.012],[1,-.988],rng.normal(size=len(t)))*6;x=np.sin(ph)*(1+wind*.12)+.035*np.sin(2*ph+.5)+.012*np.sin(3*ph)+wind*.06*np.cos(ph*1.003)+hiss(d,1400,6000,1)*.05
-    return x*e,int(zero*fast)
-def tune():
-    s={k:Stem() for k in 'whistle second bells strum bass kick snare clap hats shaker organ'.split()}
-    # Whistle. A phrase is what is whistled on one breath.
-    for part,stem,shade in [(HOOK,'whistle',0),(UNDER,'second',-.04)]:
-        line=[(b,*n) for b in sorted(part) for n in part[b]];line.sort(key=lambda n:n[0]*16+n[1]);phrase=[]
-        for i,n in enumerate(line):
-            phrase.append(n);end=n[0]*16+n[1]+n[2]
-            if i==len(line)-1 or line[i+1][0]*16+line[i+1][1]-end>=1:
-                x,at=whistle(phrase,0,shade);np.add.at(s[stem].x,(at+np.arange(len(x)))%whole,x);phrase=[]
-    for b,notes in BELLS.items():
-        for i,(st,n,m) in enumerate(notes):s['bells'].play(bell(m,rng.uniform(.8,1)*(1 if b in range(8,12) else .6)),b,st,loose=.005)
-    for b in range(16):
-        stop=b==15;mid=8<=b<12
-        # Down, down, up, up, down, up. The second and the last beat are damped and take the snare's side.
-        for st,f,up in [(0,1,0),(4,.8,0),(6,.6,1),(10,.66,1),(12,.82,0),(14,.6,1)]:
-            if stop and 0<st<8:continue
-            if mid and st in (4,12):s['strum'].play(strum(chord(b,st),.55,damp=True),b,st,late=.002);continue
-            if st==12 and b%4==1:s['strum'].play(strum(chord(b,st),.7,damp=True),b,st);st=13;up=1;f=.6
-            s['strum'].play(strum(chord(b,st),f*rng.uniform(.88,1.08),bool(up)),b,st,late=.003*np.sin(b*1.3+st),loose=.006)
-        for st in ([2,3] if b%8==5 else [7] if b%4==2 else []):s['strum'].play(strum(chord(b,st),.42,st%2==1),b,st,loose=.006)
-        r,q=ROOT[chord(b,0)];r2,q2=ROOT[chord(b,8)];nxt=ROOT[chord(b+1,0)][0];walk=nxt+(-2 if nxt>r2 else 2)
-        plan=[(0,3,r,1),(3,2,r,.7),(6,2,q,.85),(8,3,r2,.95),(11,2,r2+12 if r2<48 else r2,.7),(14,2,walk,.85)] if b%2==0 else [(0,3,r,1),(4,1,r,.55),(6,2,r,.8),(8,2,r2,.95),(10,3,q2,.8),(13,1,r2,.6),(14,2,walk,.85)]
-        if mid:plan=[(0,5,r,1),(6,2,q,.8),(8,5,r2,.95),(14,2,walk,.8)]
-        if stop:plan=[(0,4,r,1),(8,2,r2,.9),(10,2,r2,.8),(12,2,q2-12 if q2>50 else q2,.85),(14,2,49,.9)]
-        for st,n,m,f in plan:s['bass'].play(low(m,(n-.25)*beat/4/fast,f*rng.uniform(.92,1.05)),b,st,late=.004,loose=.004)
-        # Drums, with something of their own every fourth bar.
-        fill={3:[(13,.45),(14,.6),(15,.75)],7:[(8,.5),(10,.55),(11,.6),(13,.7),(14,.8),(15,.95)],11:[(14,.55),(15,.7)],15:[(9,.4),(10,.55),(11,.6),(12,.9),(13,.6),(14,.8),(15,1)]}.get(b,[])
-        for st in ([0] if stop else [0,8] if mid else [0,7,10] if b%2==0 else [0,6,10,15]):s['kick'].play(kick(),b,st,rng.uniform(.88,1)*(.75 if st in (7,15) else 1),loose=.002)
-        for st in ([] if stop else [12] if b==7 else [4,12]):s['snare'].play(snare(.95),b,st,rng.uniform(.92,1),late=.005,loose=.003)
-        for st in ([] if stop or mid else [2,9] if b%2 else [15,9]):s['snare'].play(snare(.25),b,st,.35,loose=.005)
-        for i,(st,f) in enumerate(fill):
-            s['snare'].play(snare(f),b,st,.8*f,loose=.004)
-            if b in (7,15) and i%2==0:s['snare'].play(tom([57,55,52,50][min(3,i//2)]),b,st,.55*f)
-        for st in ([4,6] if stop else [4,12] if b>=12 else [12] if b in (3,7,11) else []):s['clap'].play(clap(),b,st,late=.004,loose=.004);s['clap'].play(clap(),b,st,.5,late=.014,loose=.006)
-        for st in range(0,16,2):
-            if stop and 0<st<8:continue
-            wide=st==14 and b%4==1 or st==0 and b in (0,8,12);s['hats'].play(hat(.5 if wide and st==0 else .22 if wide else .05,1),b,st,(1.1 if st%4==2 else .62)*rng.uniform(.8,1.1)*(1.3 if wide else 1),loose=.003)
-        for st in range(16):
-            if not stop:s['shaker'].play(shake([1,.35,.62,.4][st%4]),b,st,rng.uniform(.75,1.1)*(1.25 if mid else 1),late=-.032,loose=.004)
-        if mid or b>=12:
-            for a,z in [(0,7.5),(8,15.5)] if not stop else [(0,5)]:
-                t=span((z-a)*beat/4/fast);e=smooth(t,0,.05)*(1-smooth(t,t[-1]-.08,t[-1]));x=sum(np.sin(2*np.pi*tone(m)*k*t+k)*g for m in SHAPE[chord(b,a)] for k,g in [(1,1),(2,.5),(3,.3),(4,.12),(6,.06)]);s['organ'].play(x*e*(1+.2*np.sin(2*np.pi*6.2*t)),b,a)
-    return {k:v.x for k,v in s.items()}
 def bump(x,f,gain,q,rate):
     """Raises (or lowers) the stretch around one frequency by `gain` decibels."""
     a=10**(gain/40);o=2*np.pi*f/rate;c=np.sin(o)/(2*q);return lfilter(np.array([1+c*a,-2*np.cos(o),1-c*a])/(1+c/a),np.array([1+c/a,-2*np.cos(o),1-c/a])/(1+c/a),x)
@@ -209,13 +74,13 @@ def outdoors(x,rate):
     back[int(.0013*rate)]+=.42
     for a,g in [(.047,.075),(.071,.05),(.118,.06),(.163,.035)]:back[int(a*rate)]+=g
     back+=r.normal(size=n)*np.where(t>.05,np.exp(-(t-.05)/.12),0)*.0016*np.sqrt(48000/rate);return fftconvolve(x,h+sosfilt(soft,back))[:len(x)]
-PARTS=dict(whistle=0,second=-7,bells=-3,strum=-3,bass=-6.5,kick=-5.5,snare=-4.5,clap=-6,hats=-14.5,shaker=-16,organ=-15)
 def music():
-    s=tune();x=np.zeros(whole)
-    # How loud each part is, measured as it leaves the speaker, in relation to the whistle.
-    for k,y in s.items():x+=y*10**((PARTS[k]-20-measure(ringed(lambda z:cone(z,fast),y),fast))/20)
-    x=ringed(lambda z:squeezed(np.tanh(1.1*cone(z,fast)*2.2)/2.2,fast),x);x=ringed(lambda z:outdoors(z,fast),x);n=whole//2
-    x=resample_poly(np.tile(x,3),1,2)[n:2*n];finish('Music',x,-25,.45,None)
+    """Play the complete master through the same cabinet, amplifier and outdoor reflections."""
+    song,rate=sf.read(root/'Beach music.wav',always_2d=True)
+    x=cone(song.mean(axis=1),rate)
+    x=squeezed(np.tanh(2.2*x)/2.2,rate)
+    x=outdoors(x,rate)
+    finish('Music',resample_poly(x,hz,rate),-25,.45,(.005,.06))
 def click():
     """The button gives, and two notes fall. The tune has to stop at .05 s."""
     b=np.zeros(int(1.25*hz))
