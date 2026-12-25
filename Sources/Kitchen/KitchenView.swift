@@ -44,8 +44,15 @@ public struct KitchenView: View {
           Text(error).padding().background(.black.opacity(0.85))
         } else {
           switch player.phase {
-          case .ready: introduction(height: geo.size.height)
-          case .playing, .paused: transport(height: geo.size.height)
+          case .ready: introduction(size: geo.size)
+          case .playing, .paused:
+            if let review = player.review, review.onTable {
+              ReviewTable(scene: review, image: player.picture,
+                          caption: captions ? player.caption : nil, send: player.respond)
+                .ignoresSafeArea()
+                .allowsHitTesting(player.phase == .playing)
+            }
+            transport(height: geo.size.height)
           case .choice: choice
           case .ended: endTitle
           }
@@ -64,25 +71,35 @@ public struct KitchenView: View {
     #endif
   }
 
-  private func introduction(height: CGFloat) -> some View {
-    ZStack(alignment: .leading) {
+  private func introduction(size: CGSize) -> some View {
+    let height = size.height
+    return ZStack(alignment: .leading) {
       LinearGradient(
         colors: [.black.opacity(0.82), .clear, .clear],
         startPoint: .leading, endPoint: .trailing
       ).ignoresSafeArea()
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: min(12, height * 0.024)) {
         Text("FRIDAY    22:15").font(.caption.weight(.medium)).tracking(3).foregroundStyle(brass)
         Text("The kitchen").font(.system(size: min(60, height * 0.105), design: .serif))
+        VStack(alignment: .leading, spacing: 6) {
+          Text("LOCAL NEWS").font(.caption2.weight(.bold)).tracking(1.7).foregroundStyle(brass)
+          Text("The man pulled from the lake at Talluddsbadet has died. No one else has been reported missing. The cause remains unclear.")
+            .font(.system(size: min(18, max(14, height * 0.037)))).lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 12)
+        .overlay(alignment: .leading) { Rectangle().fill(brass.opacity(0.6)).frame(width: 1) }
+        .frame(width: min(340, size.width * 0.35), alignment: .leading)
         Button(action: player.play) {
           Label("Listen", systemImage: "play.fill")
             .padding(.horizontal, 22).frame(minHeight: 46)
             .background(brass, in: Capsule())
             .foregroundStyle(.black)
         }
-        .padding(.top, 14)
+        .padding(.top, 6)
         .keyboardShortcut(.defaultAction)
       }
-      .padding(.leading, height * 0.11)
+      .padding(.leading, max(56, height * 0.11))
     }
     .overlay(alignment: .topTrailing) { captionControl.padding(12) }
   }
@@ -126,7 +143,7 @@ public struct KitchenView: View {
       }
       .padding(12)
       Spacer()
-      if let line = player.caption, captions {
+      if let line = player.caption, captions, player.review?.onTable != true {
         Text(line)
           .font(.system(size: min(26, max(17, height * 0.044)), weight: .medium))
           .multilineTextAlignment(.center)

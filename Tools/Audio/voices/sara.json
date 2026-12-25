@@ -1,0 +1,33 @@
+{
+  "id": "sara",
+  "speaker": "sara",
+  "text": "I was standing over there, in the shallow part. I turned round and he was just gone. I kept thinking he would come up again.",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 54035,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "A Scandinavian woman of thirty five with a deep, warm, slightly husky alto voice, low pitch, speaking natural contemporary British English with a light Swedish inflection. Everyday and unpolished. She is standing wrapped in a blanket, cold, tired and shaken but holding together. Natural restrained film acting, ordinary speaking volume. Dry clean recording, no background.",
+  "signature": "52b1ed8bdb0f0f2a1e23d51ffacae32cb019a28c82dbed70299ab06115d0c96a",
+  "generation_seconds": 6.762551209016237,
+  "audio": {
+    "seconds": 7.6,
+    "sample_rate": 24000,
+    "peak": 0.45221245288848877,
+    "rms": 0.07699518650770187,
+    "sha256": "4d5341d20c33aa06ef5e43d39b5060dccf8786fd6fe1f794a0a1051d3778b68d"
+  },
+  "peak_memory_gb": 6.614859845
+}

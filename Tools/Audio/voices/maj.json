@@ -1,0 +1,33 @@
+{
+  "id": "maj",
+  "speaker": "maj",
+  "text": "I was just wiping down the counter, and he came up to the hatch. I've had this kiosk for thirty years, and I know most of them by name.",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 71306,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "An old Swedish woman of sixty eight with a deep, husky, hoarse contralto voice, low pitch for a woman, rough and grainy with age. She speaks good English with a noticeable Swedish accent and Swedish melody. She runs a small kiosk on a beach. Warm, kind, practical, tired and a little shaken, talking to somebody across the counter in an ordinary low voice. Everyday and unpolished. Natural restrained film acting. Dry clean recording, no background.",
+  "signature": "b8ca4bcd4315b5b2b42a090cf3497897509e9e8d215bac0edaa4bd8e6d11a53c",
+  "generation_seconds": 5.887852499989094,
+  "audio": {
+    "seconds": 8.96,
+    "sample_rate": 24000,
+    "peak": 0.5819106101989746,
+    "rms": 0.08496764302253723,
+    "sha256": "73ca420f872722bc12ac48219e94fc09b0ee470a5f42a2811a4b0b1d383d371e"
+  },
+  "peak_memory_gb": 7.250823417
+}

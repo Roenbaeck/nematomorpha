@@ -5,7 +5,7 @@ import SwiftUI
 struct NematomorphaApp: App {
   var body: some Scene {
     WindowGroup {
-      KitchenView()
+      ChapterOneView()
     }
   }
 }

@@ -1,4 +1,4 @@
-"""Fetch the CC0 data for elin.py. Already verified inputs are reused."""
+"""Fetch the CC0 data for elin.py and cast.py. Already verified inputs are reused."""
 from hashlib import sha256
 from pathlib import Path
 from urllib.request import urlopen
@@ -27,6 +27,22 @@ for name, digest in {
     "hair_ponytail01.glb": "944efb6fb4bc223017697d4838ba27ec95c58866f2c98eac661e32f50467ebed",
 }.items():
     fetch(creator + name, work / name, digest)
+
+# What the people of the second scene wear.
+for name, digest in {
+    "clothing_shirt.glb": "c3467876f712e63a901fa664b1d54eb0127c56d20888dbbb0a606973fd26e9cc",
+    "clothing_jeans.glb": "dac0e90aba219415e895eed0e471c0a9aab6b53f8870be1f8dfd41cd89c25d11",
+    "clothing_shoes.glb": "ea483876a6de5d51bf9fef16e1fd1e8957573398eab3321870d93af8c7dbc9a2",
+    "clothing_tshirt.glb": "f77eaea89354ad57bcce48a877bec314e82d71de84700810e7c8290b20886063",
+    "clothing_shorts.glb": "505d9a6ae140c16a8694d628e65ed7a681dc7410b08631212d6121d4b88d2dfe",
+    "clothing_jacket.glb": "22c489abb90fa3af3381948a91016ae2fa5dc5ab1c1152721527ac74c70e9dbd",
+    "hair_short02.glb": "eb341c197acf3948dac1f41f7722e9dad31018149541504a13ebcc8b6aa9d5aa",
+    "hair_short04.glb": "ee2b27b2a004297ed5150edb7f6dc321e22cb87a30b5b7dcea582e1cf4789598",
+    "hair_bob02.glb": "6fda507823964a160c7552a9a8c283d6770a2944f1e24795026e42ba989aec7d",
+    "clothing.json": "dde281c9522ff0f3262abee58515ca67230b5c354baa988698b15879f113edbc",
+    "asset_licenses.json": "b18bbc7f45fe7c28bcf3b119f44f7b8425d3b4c871f99c694b181b5603f4758e",
+}.items():
+    fetch(creator + name, work / "cast" / name, digest)
 
 for path, digest in {
     "3dobjs/base.obj": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",

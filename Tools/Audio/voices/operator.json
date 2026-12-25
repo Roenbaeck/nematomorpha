@@ -1,0 +1,33 @@
+{
+  "id": "operator",
+  "speaker": "operator",
+  "text": "I'm sending an ambulance to you now. Stay where you are and keep talking to me. Is anybody in the water looking for him?",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 42045,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "A Swedish woman of forty five, an emergency call operator, speaking fluent contemporary British English with a very light Swedish inflection. A low, calm, warm, steady female voice. Professional and attentive, quick without hurrying, completely present. She has done this for twenty years. Natural, plain, no broadcast tone, no sales tone. Close headset microphone, dry clean recording, no background.",
+  "signature": "b6f1b4d1b598de0c6d08a45caa50f5199bf8e85ad8ae0085f8f18964632da6a7",
+  "generation_seconds": 3.8564412919804454,
+  "audio": {
+    "seconds": 6.8,
+    "sample_rate": 24000,
+    "peak": 0.6320935487747192,
+    "rms": 0.11258406192064285,
+    "sha256": "347eb0f7df2dd479ef4f6397a036e48d45bf6fe161e92fbd9a6ed02b2fb1387f"
+  },
+  "peak_memory_gb": 6.845705029
+}

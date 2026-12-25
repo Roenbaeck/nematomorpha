@@ -1,11 +1,45 @@
 # nematomorpha
 A horror game for iOS.
 
+## Chapter One · Both feet off the ground
+
+Friday, 18:40 at Talluddsbadet. A normal launch starts with [Mum’s photo](PLOT.md#1--both-feet-off-the-ground). Elin is about to take her first swim of the weekend.
+
+* Tap the print or swipe down. Swipe across the lake to look around, then walk to the bend and out along the short arm.
+* Tap the thumbnail. Drag the view until the ladder and kiosk roof line up. **Line up** also settles the camera.
+* Tap the red button. The take lasts fourteen seconds. You can pause and resume.
+* Drag the filmstrip, step a frame at a time or play it again. Tap the picture to look closer. Tap **Keep for Mum** on any frame. **Choose another** lets you change your mind. Nothing leaves the app.
+* The **…** menu reopens the most recent **Saved take** at your chosen frame, including after relaunch. You can also jump to **Kitchen scene** or start over.
+
+Elin asks to see the picture, and you lower the phone. See the [opening production notes](Tools/Opening/README.md) for assets, tests and capture commands.
+
+## The man in the shirt
+
+Friday, 18:52. A man in a shirt and trousers walks into the shallows and stands there, listening. This is [Chapter One, scene 2](PLOT.md#2--the-man-in-the-shirt). It lasts three to four and a half minutes and goes on from where the opening ends.
+
+* Swipe to look around. Go over to Elin. Beside her you can show her the picture.
+* When the operator asks, tap the place on the pier where he went under. Run ashore, tap the sign to read out the address, then tap the person by the bicycles.
+* If you hesitate, somebody else on the beach steps in. The scene cannot be failed, and nothing you do changes what happens to him.
+* Your place is saved as the scene moves on. After a break, open **…** and choose **The man in the shirt** to go on from there.
+
+See the [shooting script and production notes](Tools/Shallows/README.md).
+
+## After the ambulance
+
+Friday, 19:42. The ambulance has driven off with the man, and music is still playing from the speaker on your blanket. This is [Chapter One, scene 3](PLOT.md#3--who-else-was-in-the-water).
+
+* Follow the music, turn it off and take Elin’s sweatshirt. She is sitting on the wall by the kiosk.
+* On the way you can stop by the woman from the shallows and by the kiosk, or go straight to Elin. Whatever you choose, you hear what the man asked, and the officer hears what you saw and what Elin called out.
+* Pull each sleeve of the sweatshirt out through its armhole, or tap it.
+* If you do nothing, the scene goes on by itself after a while. Your place is saved. Choose **After the ambulance** in the **…** menu to go on from there.
+
+The scene ends with the walk home and leads to the kitchen. See the [shooting script and production notes](Tools/Evening/README.md), and [Making the next scene](Tools/README.md) for the order of work.
+
 ## The kitchen
 
 Friday, 22:15. Elin has come home from the lake. Across the kitchen table, she tries to tell you what she was still holding when they got him onto the sand.
 
-This playable excerpt covers the conversation in [Chapter One, scene 4](PLOT.md#4--what-stayed-in-her-hand). The path that asks the question runs for 48 seconds, plus however long you spend deciding. The earlier phone investigation and the morning plans lie outside this excerpt.
+This part of [Chapter One, scene 4](PLOT.md#4--what-stayed-in-her-hand) opens with the news from the lake. You watch the jump with Elin, then talk about the rescue. The morning plans come later in the script.
 
 ### Play
 
@@ -17,7 +51,9 @@ On a Mac with Metal and macOS 14 or later, run from the repo root with the Swift
 swift run -c release KitchenPreview
 ```
 
-* Tap **Listen**. Use the controls at the top right to pause or switch English captions on and off.
+* From the opening, select **…** and **Kitchen scene**, or launch with `--kitchen`. Tap **Listen**. Use the controls at the top right to pause or switch English captions on and off.
+* The phone opens on the still you kept for Mum. **Play from start** runs the original fourteen seconds at normal speed. Help Elin find the two moments she asks for. Tap the picture or the control below it. The film waits at each stop if you miss it.
+* After Elin asks about Maj, **Listen again** replays the whole recording. Drag the filmstrip or step a frame at a time. **Enlarge shore** lets you drag around the picture. **Put phone down** returns to the conversation. These controls leave your saved still untouched.
 * When Elin raises her fingers, **Her hand** lets you lean in. **Look up** returns to her face.
 * Ask **What did you do with it?** or **Sit with her**. Take your time. The refrigerator will keep running.
 * At the title, choose **Play again** to try the other reply.
@@ -33,9 +69,15 @@ mkdir -p work
 .build/release/KitchenPreview --still work/Elin.png 32.4
 ```
 
-The package tests cover both replies, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. In Xcode, **Product → Test** runs an additional muted iPhone UI test. The test attachments include the hand and choice screens.
+The package tests play the beach through with and without the player’s help. They also cover both replies in the kitchen, pause and replay, caption timing, the audio masters and offscreen Metal rendering where a GPU is present. One more test needs iOS. It takes the sound away as a phone call does, and checks that the lake returns. Run them all in a simulator with:
 
-**Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** uses Python 3 and FFmpeg to export a 1080p movie of the asking path with optional English subtitles. The export moves in on her fingers automatically and omits the game controls.
+```sh
+xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+```
+
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, and the kitchen. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
+
+**Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** exports the original uninterrupted 48-second face performance for comparisons. It moves in on her fingers automatically. The interactive [kitchen review](Tools/Review/README.md) runs in the app.
 
 Read [ART.md](ART.md) for asset credits, Blender and voice production, [PLOT.md](PLOT.md) for the chapter and [TECHNOLOGY.md](TECHNOLOGY.md) for the original design notes.
 

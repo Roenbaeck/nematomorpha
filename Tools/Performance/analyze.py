@@ -1,4 +1,4 @@
-"""Summarize on-device KitchenBenchmark reports using actual presentation times."""
+"""Summarize on-device SceneBenchmark reports using actual presentation times."""
 import json
 from pathlib import Path
 import math
@@ -21,8 +21,26 @@ def read(path):
     return report
 
 
-def group(frame):
+EVENING = ('music', 'camp', 'beach', 'sara', 'hatch', 'wall', 'told', 'numbers', 'leave', 'road', 'end')
+SHALLOWS = ('wade', 'listen', 'under', 'wait', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
+
+
+def stretches(report):
+    """Reports of the scene before it had `wait`, builds 26 to 28, end with a lower number."""
+    if report.get('place') == 'evening':
+        return EVENING
+    last = max((int(f['scene']//100) for f in report['frames']), default=0)
+    return SHALLOWS if last >= SHALLOWS.index('end') else tuple(s for s in SHALLOWS if s != 'wait')
+
+
+def group(frame, place='kitchen', names=SHALLOWS):
     t = frame['scene']
+    if place == 'pier':
+        return ('pier' if t < 0 else 'hatch' if t < 6 else 'jump' if t < 10.9
+                else 'splash' if t < 12 else 'surfacing')
+    if place in ('shallows', 'evening'):
+        # The benchmark writes the stretch's number in whole hundreds and the time within it after that.
+        return names[min(int(t//100), len(names)-1)]
     if frame['choice']:
         return 'choice'
     if frame['focus'] > .02:
@@ -42,6 +60,7 @@ def group(frame):
 
 def frames(report):
     previous = None
+    place, names = report.get('place', 'kitchen'), stretches(report)
     for f in report['frames']:
         start, end = f.get('gpuStart', 0), f.get('gpuEnd', 0)
         valid = not f['gpuFailed'] and end > start > 0
@@ -49,7 +68,7 @@ def frames(report):
         interval = (stamp-previous)*1000 if stamp > 0 and previous else None
         if stamp > 0:
             previous = stamp
-        yield dict(scene=f['scene'], part=group(f), focus=f['focus'], thermal=f['thermal'],
+        yield dict(scene=f['scene'], part=group(f, place, names), focus=f['focus'], thermal=f['thermal'],
                    interval=interval, gpu=(end-start)*1000 if valid else None,
                    wait=(f['acquired']-f['draw'])*1000,
                    cpu=(f['commit']-f['acquired'])*1000,
@@ -74,9 +93,28 @@ def stats(rows, fps):
     return result
 
 
+def delays(report):
+    """How long after its sound each moment of the performance reached the screen, in ms."""
+    name = 'Take' if report.get('place') == 'pier' else 'Kitchen'
+    origins = [s['origin'] for s in report.get('sounds',[]) if s['sound'] == name and 'origin' in s]
+    result = []
+    for f in report['frames']:
+        if not origins or f['scene'] < 0 or f['choice'] or not f.get('presented'):
+            continue
+        heard = min((o+f['scene'] for o in origins), key=lambda t: abs(f['draw']-t))
+        result.append((f['presented']-heard)*1000)
+    return result
+
+
 def describe(report):
     raw = report['frames']
-    print({k:v for k,v in report.items() if k != 'frames'})
+    print({k:v for k,v in report.items() if k not in ('frames','sounds')})
+    for s in report.get('sounds',[]):
+        print(f"sound {s['sound']}: running after {s['seconds']*1000:.0f} ms, "
+              f"{s['behind']*1000:.0f} ms behind the picture as drawn")
+    late = delays(report)
+    if late:
+        print('picture after sound (ms), p5/p50/p95', [round(pct(late,p)) for p in (5,50,95)])
     print('dimensions',Counter((f['width'],f['height'])for f in raw),
           'thermal', Counter(f['thermal'] for f in raw),
           'failed',sum(f['gpuFailed'] for f in raw),

@@ -92,7 +92,8 @@ public final class KitchenRenderer {
   }
   public func render(
     into target: MTLTexture, time: Double, focus: Float = 0, waiting: Double = 0,
-    resuming: (wait: Double, progress: Float)? = nil, drawable: CAMetalDrawable? = nil
+    resuming: (wait: Double, progress: Float)? = nil, speaking: Performance.Line? = nil,
+    drawable: CAMetalDrawable? = nil
   ) throws {
     if depth?.width != target.width || depth?.height != target.height {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
@@ -127,7 +128,8 @@ public final class KitchenRenderer {
       let e = cb.makeRenderCommandEncoder(descriptor: pass)
     else { throw Failure("Cannot encode frame") }
     var u = performance.uniforms(
-      at: time, aspect: Float(target.width) / Float(target.height), focus: focus, waiting: waiting)
+      at: time, aspect: Float(target.width) / Float(target.height), focus: focus, waiting: waiting,
+      speaking: speaking)
     if let resuming {
       let held = performance.uniforms(at: performance.choice, aspect: u.frame.y, waiting: resuming.wait)
       u.resume(from: held, progress: resuming.progress)
@@ -154,11 +156,17 @@ public final class KitchenRenderer {
     e.endEncoding()
     if let drawable {
       if let row = traceFrame { row.trace.watch(row.index, drawable: drawable, buffer: cb) }
-      if traceFrame?.paced == true {
-        cb.present(drawable, afterMinimumDuration: 1.0 / 30)
-      } else {
+      #if targetEnvironment(simulator)
         cb.present(drawable)
-      }
+      #else
+        // Hold every frame for its full thirtieth of a second, as on the pier. Only the
+        // benchmark runs that measure the renderer unpaced present as soon as they can.
+        if traceFrame?.paced == false {
+          cb.present(drawable)
+        } else {
+          cb.present(drawable, afterMinimumDuration: 1.0 / 30)
+        }
+      #endif
     }
     cb.commit()
     if let row = traceFrame {
