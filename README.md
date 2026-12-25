@@ -39,7 +39,7 @@ The scene ends with the walk home and leads to the kitchen. See the [shooting sc
 
 Friday, 22:15. Elin has come home from the lake. Across the kitchen table, she tries to tell you what she was still holding when they got him onto the sand.
 
-This playable excerpt covers the conversation in [Chapter One, scene 4](PLOT.md#4--what-stayed-in-her-hand). The path that asks the question runs for 48 seconds, plus however long you spend deciding. The earlier phone investigation and the morning plans lie outside this excerpt.
+This part of [Chapter One, scene 4](PLOT.md#4--what-stayed-in-her-hand) opens with the news from the lake. You watch the jump with Elin, then talk about the rescue. The morning plans come later in the script.
 
 ### Play
 
@@ -52,6 +52,8 @@ swift run -c release KitchenPreview
 ```
 
 * From the opening, select **…** and **Kitchen scene**, or launch with `--kitchen`. Tap **Listen**. Use the controls at the top right to pause or switch English captions on and off.
+* The phone opens on the still you kept for Mum. **Play from start** runs the original fourteen seconds at normal speed. Help Elin find the two moments she asks for. Tap the picture or the control below it. The film waits at each stop if you miss it.
+* After Elin asks about Maj, **Listen again** replays the whole recording. Drag the filmstrip or step a frame at a time. **Enlarge shore** lets you drag around the picture. **Put phone down** returns to the conversation. These controls leave your saved still untouched.
 * When Elin raises her fingers, **Her hand** lets you lean in. **Look up** returns to her face.
 * Ask **What did you do with it?** or **Sit with her**. Take your time. The refrigerator will keep running.
 * At the title, choose **Play again** to try the other reply.
@@ -75,7 +77,7 @@ xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulato
 
 In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, and the kitchen. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
 
-**Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** uses Python 3 and FFmpeg to export a 1080p movie of the asking path with optional English subtitles. The export moves in on her fingers automatically and omits the game controls.
+**Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** exports the original uninterrupted 48-second face performance for comparisons. It moves in on her fingers automatically. The interactive [kitchen review](Tools/Review/README.md) runs in the app.
 
 Read [ART.md](ART.md) for asset credits, Blender and voice production, [PLOT.md](PLOT.md) for the chapter and [TECHNOLOGY.md](TECHNOLOGY.md) for the original design notes.
 

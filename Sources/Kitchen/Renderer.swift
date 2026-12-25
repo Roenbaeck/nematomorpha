@@ -92,7 +92,8 @@ public final class KitchenRenderer {
   }
   public func render(
     into target: MTLTexture, time: Double, focus: Float = 0, waiting: Double = 0,
-    resuming: (wait: Double, progress: Float)? = nil, drawable: CAMetalDrawable? = nil
+    resuming: (wait: Double, progress: Float)? = nil, speaking: Performance.Line? = nil,
+    drawable: CAMetalDrawable? = nil
   ) throws {
     if depth?.width != target.width || depth?.height != target.height {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
@@ -127,7 +128,8 @@ public final class KitchenRenderer {
       let e = cb.makeRenderCommandEncoder(descriptor: pass)
     else { throw Failure("Cannot encode frame") }
     var u = performance.uniforms(
-      at: time, aspect: Float(target.width) / Float(target.height), focus: focus, waiting: waiting)
+      at: time, aspect: Float(target.width) / Float(target.height), focus: focus, waiting: waiting,
+      speaking: speaking)
     if let resuming {
       let held = performance.uniforms(at: performance.choice, aspect: u.frame.y, waiting: resuming.wait)
       u.resume(from: held, progress: resuming.progress)

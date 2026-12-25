@@ -4,7 +4,9 @@ For the scenes on the beach, see [Both feet off the ground](Tools/Opening/README
 
 ## Staging
 
-The player sits opposite Elin. An offscreen phone lights her chin until she finishes saying “I was looking at you.” After the first long pause, she checks her empty hand. The room goes quiet just after the final line. There is no music under the exchange.
+The player sits opposite Elin. A phone lights her chin as they watch her jump. An [overhead shot](Tools/Review/README.md) shows the phone between their two mugs. When the player puts it down, the glow fades and she checks her empty hand. The room goes quiet just after the final line. There is no music under the exchange.
+
+The beach speaker plays Lars Rönnbäck’s original Amiga SoundTracker composition, updated with Suno. The [evening sound notes](Tools/Evening/README.md#the-tune) describe how the stereo recording becomes a sound on the blanket.
 
 The camera uses a 37 mm lens. The kitchen, cups, plants, kettle, cabinetry and light sources are built in Blender. Cycles renders one background with depth of field. Metal draws Elin over this image and moves both through the same virtual framing. The background works for the seated viewpoint. Walking behind the table would need additional views or real-time environment geometry.
 

@@ -13,6 +13,15 @@ def ambience(name):
     return np.frombuffer(subprocess.check_output(['ffmpeg','-loglevel','error','-i',str(file),'-ac','1','-ar',str(R),'-f','f32le','-']),dtype='<f4')
 def rms(a):return np.mean(a*a)**.5
 def seconds(t):return int(round(t*R))
+def in_kitchen(a,who,ch):
+    # Unequal early reflections from a wooden room, then a short diffuse decay.
+    rng=np.random.default_rng(ch+111)
+    impulse=rng.normal(size=7400)*.0023*np.exp(-np.arange(7400)/1100)
+    impulse[:210]=0
+    impulse[0]=(1 if ch==1 else .955) if who=='elin' else (1 if ch==0 else .96)
+    for d,g in [(289,.091),(405,.062),(706,.037),(968,.054),(1420,.014)]:
+        impulse[d+ch*57]=g
+    return signal.fftconvolve(a,impulse)
 def mix():
     master=np.zeros((80*R,2))
     cues=[]
@@ -27,15 +36,8 @@ def mix():
         mouth=curves(key,a) if who=='elin' else []
         cues.append(dict(id=key,actor=who,text=text,start=round(t,4),end=round(t+len(a)/R,4),lips=mouth))
         print(key,round(t,3),round(t+len(a)/R,3))
-        # Unequal early reflections from a wooden room, then a short diffuse decay.
         for ch in [0,1]:
-            rng=np.random.default_rng(ch+111)
-            impulse=rng.normal(size=7400)*.0023*np.exp(-np.arange(7400)/1100)
-            impulse[:210]=0
-            impulse[0]=(1 if ch==1 else .955) if who=='elin' else (1 if ch==0 else .96)
-            for d,g in [(289,.091),(405,.062),(706,.037),(968,.054),(1420,.014)]:
-                impulse[d+ch*57]=g
-            snd=signal.fftconvolve(a,impulse)
+            snd=in_kitchen(a,who,ch)
             master[seconds(t):seconds(t)+len(snd),ch]+=snd
         t+=len(a)/R
     stop=t+.7

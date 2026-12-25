@@ -4,8 +4,8 @@ import SwiftUI
 @MainActor enum Album {
   static let print = load("Family")
   static let strip = load("Filmstrip")
-  static func load(_ file: String) -> Image {
-    guard let url = try? Resources.url("Pier/\(file).jpg"),
+  static func load(_ file: String, scene: String = "Pier") -> Image {
+    guard let url = try? Resources.url("\(scene)/\(file).jpg"),
       let src = CGImageSourceCreateWithURL(url as CFURL, nil),
       let photo = CGImageSourceCreateImageAtIndex(src, 0, nil)
     else { return Image(systemName: "photo") }

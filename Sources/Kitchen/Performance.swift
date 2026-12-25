@@ -28,13 +28,14 @@ public struct Performance: Decodable, Sendable {
 
   // One score for live playback, muted playback and frame exports. No animation
   // state accumulates across seeks. The score is in seconds of the audio master.
-  func uniforms(at seconds: Double, aspect: Float, focus: Float = 0, waiting: Double = 0)
+  func uniforms(at seconds: Double, aspect: Float, focus: Float = 0, waiting: Double = 0,
+                speaking: Line? = nil)
     -> Uniforms
   {
     let t = Float(seconds)
     let clock = t + Float(waiting)
-    func ease(_ a: Float, _ b: Float) -> Float {
-      let k = min(1, max(0, (t - a) / (b - a)))
+    func ease(_ a: Float, _ b: Float, _ at: Float = t) -> Float {
+      let k = min(1, max(0, (at - a) / (b - a)))
       return k * k * (3 - 2 * k)
     }
     func beat(_ start: Float, _ end: Float, _ rise: Float = 0.6) -> Float {
@@ -53,8 +54,8 @@ public struct Performance: Decodable, Sendable {
     // The tongue keeps moving during a seal and the upper lip can lift
     // independently of the jaw. All values return to neutral between lines.
     var speech = SIMD8<Float>.zero
-    if let line = line(at: seconds), line.lips.count > 1 {
-      let sample = Float(seconds - line.start) * 60
+    if let line = speaking ?? line(at: seconds), line.lips.count > 1 {
+      let sample = Float((speaking == nil ? seconds : waiting) - line.start) * 60
       let i = min(Int(sample), line.lips.count - 1)
       let j = min(i + 1, line.lips.count - 1)
       let start = SIMD8<Float>(line.lips[i]), end = SIMD8<Float>(line.lips[j])
@@ -108,7 +109,7 @@ public struct Performance: Decodable, Sendable {
       - 0.11 * beat(42.56,43.03,0.085)
     let lean = 0.026 * tension + sin(t * 0.7) * 0.006
     let zoom = 1.02 + 0.115 * ease(3, 14) + 0.085 * ease(26, 42) + 0.40 * ease(39.7,44) + focus * 0.55
-    return Uniforms(
+    var u = Uniforms(
       pose: .init(pitch, yaw, roll, lean),
       face: .init(opening, blink, round, lift),
       gesture: .init(down, direction, rub, hand),
@@ -117,6 +118,21 @@ public struct Performance: Decodable, Sendable {
       muscle: .init(wide, press, worry, squint + 0.16*stress + 0.09*reaction),
       expression: .init(unequal + 0.14*stress, hold, stress, seal),
       speech: .init(speech[4], speech[5], speech[6], effort))
+    if let speaking {
+      // Check the player's face before looking back down at the phone.
+      let w = Float(waiting)
+      let lower: Float = speaking.id == "under" ? -ease(0, 0.41, w) * (1 - ease(1.37, 1.99, w))
+        : speaking.id == "maj" ? ease(1.9, 2.64, w)
+        : speaking.id == "hear" ? 1 : 0
+      u.pose.x += lower * 0.165 + 0.011 * sin(clock * 2.2)
+      u.pose.y -= lower * 0.15
+      u.gesture.x += lower * 0.57
+      u.gesture.y -= lower * 0.28
+      let concern: Float = speaking.id == "hear" ? 1 : ease(0, 0.38, w)
+      u.face.w += 0.19 * concern
+      u.muscle.z += 0.12 * concern
+    }
+    return u
   }
 }
 

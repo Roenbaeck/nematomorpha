@@ -20,6 +20,14 @@ enum PierAction {
 struct PierFilm: Codable, Equatable {
   static let count = 420
   static let version = "talluddsbadet-1"
+  static var testing: Bool {
+    ProcessInfo.processInfo.arguments.contains {
+      $0 == "--opening-test" || $0.hasPrefix("--pier-benchmark-")
+    }
+  }
+  static var store: UserDefaults {
+    testing ? UserDefaults(suiteName: "OpeningUITest")! : .standard
+  }
   let asset: String
   let selected: Int?
   init(selected: Int? = nil) {
@@ -30,6 +38,15 @@ struct PierFilm: Codable, Equatable {
     min(count - 1, max(0, Int((time * 30).rounded())))
   }
   static func time(_ frame: Int) -> Double { Double(min(count - 1, max(0, frame))) / 30 }
+  static func caption(at position: Double) -> String? {
+    switch position {
+    case 1.87..<5.27: "Wait, wait. I need a proper run-up!"
+    case 5.38..<6.51: "[A scrape, two knocks]"
+    case 10.91..<12.47: "[Splash]"
+    case 12.94...14: "[Elin laughs]"
+    default: nil
+    }
+  }
   static func load(from store: UserDefaults) -> Self? {
     guard let data = store.data(forKey: version),
       let film = try? JSONDecoder().decode(Self.self, from: data),
@@ -119,14 +136,7 @@ struct PierSequence {
   var caption: String? {
     switch phase {
     case .arrive where elapsed < 2.12: return "They’re prescription now."
-    case .recording, .review:
-      switch position {
-      case 1.87..<5.27: return "Wait, wait. I need a proper run-up!"
-      case 5.38..<6.51: return "[A scrape, two knocks]"
-      case 10.91..<12.47: return "[Splash]"
-      case 12.94...14: return "[Elin laughs]"
-      default: return nil
-      }
+    case .recording, .review: return PierFilm.caption(at: position)
     case .chosen where elapsed < 3.36: return "Hey! Let me see it before you send it."
     default: return nil
     }
@@ -249,10 +259,8 @@ struct PierSequence {
   /// Takes over the beach from a scene that has already loaded it.
   init(_ beach: PierRenderer? = nil) {
     // Tests and measurements make no sound and keep their own saved film.
-    silent = ProcessInfo.processInfo.arguments.contains {
-      $0 == "--opening-test" || $0.hasPrefix("--pier-benchmark-")
-    }
-    store = silent ? UserDefaults(suiteName: "OpeningUITest")! : .standard
+    silent = PierFilm.testing
+    store = PierFilm.store
     sequence = PierSequence(saved: PierFilm.load(from: store))
     super.init()
     do {
