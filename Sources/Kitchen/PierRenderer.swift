@@ -24,7 +24,7 @@ public struct PierShot: Sendable, Equatable {
   var cues: [PierCue]
   /// Overrules `walk` and `look` in the scenes that follow the jump.
   var view: PierView?
-  /// Everybody in the picture after the jump. Elin takes her pose from here too.
+  /// Everybody else in the picture. After the jump Elin takes her pose from here too.
   var people: [Person] = []
   var stir = Stir()
   /// The ambulance and the equipment have come.
@@ -41,6 +41,20 @@ public struct PierShot: Sendable, Equatable {
     self.zoom = zoom
     self.speaking = speaking
     cues = PierCue.still(take: take, walk: walk, clock: clock, speaking: speaking)
+    if !childhood { people = Self.bathers([(take >= 0 ? take : clock, 1)]) }
+  }
+
+  /// The others at the lake that evening. They were there all along, before anything happened. Their
+  /// movement follows the same clocks as Elin's, each laid over the one before it by its share.
+  static func bathers(_ clocks: [(time: Double, share: Float)]) -> [Person] {
+    [
+      ("anders", "anders.sit", 0), ("johan", "johan.beach", 0), ("nour", "nour.bikes", 0),
+      ("sara", "sara.stand", 2), ("vera", "vera.beach", 0),
+    ].map { id, act, soaked in
+      Person(
+        id: id, acts: clocks.map { ActCue(act: act, time: $0.time, share: $0.share) },
+        soaked: soaked)
+    }
   }
 
   /// Real time stops here when the take is paused or the filmstrip is touched.
@@ -550,7 +564,7 @@ public final class PierRenderer {
       ?? performance.pose(shot.cues)
     if let elin { u.performance.x = elin.mouth }
     u.performance.y = shot.stir.bare ? 1 : 0
-    let present = elin != nil || shot.people.isEmpty
+    let present = elin != nil || shot.view == nil
     let dry = Self.dry(Skeleton(rest: performance.rest).places(pose))
     u.focus = body(pose, shot)
     let others = company(shot)
@@ -558,7 +572,7 @@ public final class PierRenderer {
     // Eight at most, those who stir it most.
     lake.waders += shot.people.compactMap(\.acts.last).flatMap(acts.waders)
     lake.waders = Array(lake.waders.sorted { $0.z > $1.z }.prefix(8))
-    var stir = lake.uniforms(on: !shot.people.isEmpty)
+    var stir = lake.uniforms(on: elin != nil)
     var wave = splash.uniforms(at: shot.childhood ? -1 : shot.take)
     enum Pass: Int, CaseIterable { case sun, mirror, view, portrait }
     let sight = shot.sight(aspect: Float(w) / Float(h))

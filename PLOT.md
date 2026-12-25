@@ -40,6 +40,8 @@ Lower the phone. Adult Elin is standing in almost exactly the same spot, wearing
 
 The layout matters. Elin fills the right half of the shot. Over her left shoulder, across the shallows, is the kiosk's big yellow serving hatch. A painted sun covers the wooden panel when it's down. The sand slopes gently into the lake beside the shore end of the pier.
 
+You don't have the place to yourselves. A few people are making the most of the evening: a man on a towel, a woman up to her knees in the shallows, one or two further along the sand and somebody by the bicycles. They're there from the first picture, and in the film behind Elin. They're the same people who help in the next scene. The man in the checked shirt is not among them.
+
 **Record the jump.** Tap once. Elin insists on a proper run-up, fiddles with a twisted goggle strap and jumps. The whole take lasts fourteen seconds. Somewhere behind her there's a scrape and a double knock. She surfaces laughing.
 
 **Choose a still for Mum.** Scrub back to catch Elin in the air. Keep whichever frame you like, even if it's terrible. Elin wants to approve it before you send it. The game retains the entire take.
@@ -48,7 +50,7 @@ This teaches the player how to look back through a few seconds of their life. Le
 
 ### 2 · The man in the shirt
 
-*A little later · The pier · 3–4 minutes*
+*A little later · The pier · 4 minutes*
 
 As you lower the phone, a man in a pale checked shirt is walking into the shallows. He's wearing trousers and shoes. Someone on a towel calls out, “Lost something?”
 
@@ -58,7 +60,15 @@ He stops in water just above his belt. For most of a minute he stands with his h
 
 He bends forward, reaches under the boards with both hands and disappears. The water clouds brown around his knees.
 
-Elin calls to him. A woman already in the shallows turns round. A few seconds later she shouts for help.
+> **Elin** — Where did he go?
+
+At first nobody is frightened. Somebody who ducks under a pier comes up on the other side of it, and the man on the towel says so. Elin kneels at the edge and calls down to him. The woman in the shallows turns round.
+
+**Look on the other side.** Cross the boards. There's nobody there, only still water with brown spreading out from under the pier. Back with Elin the lake is just as quiet.
+
+> **Elin** — How long has he been under?
+
+It's been more than half a minute. The woman shouts for help.
 
 **Keep sight of the spot.** The emergency call starts immediately in the game. While your character speaks to 112, point out where he went under by tapping the pier. The woman is looking on the wrong side. If you kept him in view, you can call her straight to the white repair board. Otherwise Elin points it out as she reaches her.
 

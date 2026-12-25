@@ -12,7 +12,7 @@ esac
 case "$place" in
   kitchen) seconds=55 ;;
   pier) seconds=38 ;;
-  shallows) seconds=185 ;;
+  shallows) seconds=212 ;;
   *) echo "Use kitchen, pier or shallows" >&2; exit 2 ;;
 esac
 bundle=com.subside.nematomorpha

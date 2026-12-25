@@ -165,6 +165,9 @@ struct ShallowsOverlay: View {
           if model.canWalk {
             control("Go over to Elin", "figure.walk", primary: true) { send(.walk) }
           }
+          if model.canCheck {
+            control("Look on the other side", "arrow.uturn.right", primary: true) { send(.check) }
+          }
           if model.canRun {
             control("Run ashore", "figure.run", primary: true) { send(.run) }
           }

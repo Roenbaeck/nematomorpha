@@ -4,7 +4,7 @@ import simd
 /// Chapter One, scene 2: the man in the shirt. Tools/Shallows/README.md is the shooting script,
 /// and the places, acts, lines and times here follow it.
 enum Stretch: String, Codable, CaseIterable, Sendable {
-  case wade, listen, under, alarm, point, cross, search, found, sand, crews, end
+  case wade, listen, under, wait, alarm, point, cross, search, found, sand, crews, end
 }
 
 /// How far the player has come. The call and the rescue never have to be gone through twice.
@@ -24,18 +24,19 @@ enum ShallowsChoice {
   /// A touch on the picture: the middle is 0, the right and upper edges are 1.
   case touch(SIMD2<Float>, aspect: Float)
   case target(ShallowsSequence.Mark)
-  case walk, photo, run, onward
+  case walk, photo, check, run, onward
 }
 
 struct ShallowsSequence: Drama {
   /// Where the player stands.
   enum Place: Sendable {
-    case tip, near, edge, foot, side, sand, last
+    case tip, near, edge, east, foot, side, sand, last
     var eye: SIMD3<Float> {
       switch self {
       case .tip: .init(5.00, 11.67, 1.966)
       case .near: .init(-0.45, 10.90, 1.966)
       case .edge: .init(0.42, 8.70, 1.966)
+      case .east: .init(0.58, 6.62, 1.966)
       case .foot: .init(-0.30, 0.70, 1.966)
       case .side, .sand: .init(0.55, 2.40, 1.966)
       case .last: .init(-0.60, 2.20, 1.966)
@@ -47,6 +48,7 @@ struct ShallowsSequence: Drama {
       case .tip: .init(-1.30, 6.40, 0.70)
       case .near: .init(-0.70, 6.00, 0.45)
       case .edge: .init(-0.45, 5.70, 0.80)
+      case .east: .init(1.45, 4.95, 0.10)
       case .foot: .init(-1.00, -2.30, 1.75)
       case .side: .init(-2.70, 2.75, 0.35)
       case .sand: .init(-3.16, 0.92, 0.55)
@@ -94,7 +96,8 @@ struct ShallowsSequence: Drama {
     .wade: standing.merging(["tomas": "tomas.wade", "elin": "elin.climb"]) { $1 },
     .listen: ["tomas": "tomas.listen", "elin": "elin.watch"],
     .under: ["tomas": "tomas.under", "elin": "elin.edge"],
-    .alarm: ["elin": "elin.peer", "sara": "sara.alarm", "anders": "anders.rise"],
+    .wait: ["elin": "elin.peer", "sara": "sara.turn"],
+    .alarm: ["sara": "sara.alarm", "anders": "anders.rise"],
     .point: ["sara": "sara.search", "anders": "anders.call"],
     .cross: ["sara": "sara.cross", "elin": "elin.enter", "johan": "johan.run"],
     .search: ["sara": "sara.reach", "elin": "elin.search", "johan": "johan.reach"],
@@ -115,18 +118,19 @@ struct ShallowsSequence: Drama {
   ]
   /// Sounds that begin some seconds into a stretch.
   private static let effects: [Stretch: [(Double, String)]] = [
-    .wade: [(0, "Wade"), (0, "Climb")], .under: [(0, "Under")],
+    .wade: [(0, "Wade"), (0, "Climb")], .under: [(0, "Under")], .wait: [(0, "Wait")],
     .alarm: [(0, "Alarm"), (4.5, "Dial")], .cross: [(0, "Cross")], .search: [(0, "Search")],
     .found: [(0, "Found")], .sand: [(0, "Press"), (7.5, "Siren")], .crews: [(0, "Crew"), (0, "Press")],
   ]
   static let loops: Set<String> = ["Ambience", "Search", "Press", "Crew"]
   static let sounds = [
-    "Wade", "Climb", "Under", "Alarm", "Dial", "Cross", "Search", "Run", "Found", "Press",
-    "Siren", "Crew",
+    "Wade", "Climb", "Under", "Wait", "Alarm", "Dial", "Cross", "Search", "Run", "Found",
+    "Press", "Siren", "Crew",
   ]
   private static let lines: [Stretch: [(Double, [String])]] = [
     .wade: [(4.6, ["lost"])], .listen: [(1.6, ["looking"])],
-    .under: [(3.9, ["hey"]), (5.6, ["okay"])], .alarm: [(1.9, ["up"]), (3.2, ["help"])],
+    .under: [(4.4, ["went"]), (8.0, ["okay"])], .wait: [(2.4, ["other"]), (5.2, ["check"])],
+    .alarm: [(1.9, ["up"]), (3.2, ["help"])],
     .point: [(0.4, ["what", "gone", "where"])], .search: [(1.2, ["place"])],
     .found: [(0.9, ["got"])],
     .sand: [(1.4, ["keep"]), (6.4, ["count"]), (13.2, ["near"])],
@@ -161,6 +165,11 @@ struct ShallowsSequence: Drama {
   /// When Elin turns round, and where the player looked when they called her.
   private var turned: Double?
   private var glance = SIMD2<Float>.zero
+  /// When he went under, and when the player came to the other side of the pier to look for him.
+  private var gone: Double?
+  private var crossed: Double?
+  /// When Elin had asked how long he has been gone.
+  private var asked: Double?
   /// How long the player has looked away from the man in the lake.
   private var away = 0.0
   private var said: Set<String> = []
@@ -175,7 +184,7 @@ struct ShallowsSequence: Drama {
     let place: Place =
       switch start {
       case .wade: .tip
-      case .listen, .under: .near
+      case .listen, .under, .wait: .near
       case .alarm, .point, .cross, .search: .edge
       case .found: .side
       case .sand: .sand
@@ -194,9 +203,11 @@ struct ShallowsSequence: Drama {
       }
     }
     switch start {
-    case .point: called = -3
-    case .cross: called = -17
-    case .search: called = -24
+    case .wait: gone = -5.8
+    case .alarm: gone = -32
+    case .point: (gone, called) = (-39.5, -3)
+    case .cross: (gone, called) = (-53, -17)
+    case .search: (gone, called) = (-60, -24)
     default: break
     }
   }
@@ -285,14 +296,10 @@ struct ShallowsSequence: Drama {
       return person
     }
   }
-  /// Seconds since he went under, as far as the lake remembers.
+  /// Seconds since he went under, for as long as they look for him there.
   private var under: Double? {
-    switch stretch {
-    case .under: elapsed - 3.2
-    case .alarm: elapsed + 5.8
-    case .point, .cross, .search: elapsed + 13.3
-    default: nil
-    }
+    guard [.under, .wait, .alarm, .point, .cross, .search].contains(stretch) else { return nil }
+    return gone.map { now - $0 }
   }
   private var stir: Stir {
     var stir = Stir()
@@ -304,12 +311,15 @@ struct ShallowsSequence: Drama {
         stir.silt.append(.init(x, y, 0.35 + reach * grown, density * PierCue.ease(0, 1.6, t)))
       }
       cloud(-1.45, 5.83, from: -1.1, reach: 1.7, density: 0.97)
-      cloud(-0.30, 5.70, from: 0.2, reach: 1.9, density: 0.95)
+      // It comes out from under the boards on the other side as well.
+      cloud(-0.30 + 0.5 * PierCue.ease(5, 18, under), 5.70, from: 0.2, reach: 1.9, density: 0.95)
       if stretch == .search || (stretch == .cross && elapsed > 4) {
         stir.silt.append(
           .init(1.5, 5.6, 1.5, 0.75 * PierCue.ease(0, 6, elapsed + (stretch == .search ? 3 : -4))))
-      } else if stretch != .under {
-        stir.silt.append(.init(-3.3, 4.2, 1.1, 0.45 * PierCue.ease(6, 14, under)))
+      } else if ![.under, .wait].contains(stretch) {
+        // The woman wades to the wrong place.
+        let k = stretch == .alarm ? PierCue.ease(0.5, 8, elapsed) : 1
+        stir.silt.append(.init(-3.3, 4.2, 1.1, 0.45 * k))
       }
       if under > 0, under < 9 {
         stir.ring = .init(-1.38, 5.83, Float(under), 0.34 * (1 - PierCue.ease(6, 9, under)))
@@ -389,6 +399,7 @@ struct ShallowsSequence: Drama {
     for (at, name) in Self.effects[next] ?? [] { coming.append(Voice(name: name, since: now + at)) }
     for (at, names) in Self.lines[next] ?? [] { say(names, after: at) }
     switch next {
+    case .under: gone = now + 3.2
     // Several minutes have gone by.
     case .found: called = now - Self.minutes
     case .sand where called == nil: called = now - Self.minutes - 15
@@ -416,7 +427,7 @@ struct ShallowsSequence: Drama {
       from: view.eye, look: angle, to: next, bend: place.bend(to: next), since: now,
       lasts: seconds)
     place = next
-    let steps = seconds < 5 && next != .edge ? "Run" : "Walk"
+    let steps = seconds < 5 && next != .edge && next != .east ? "Run" : "Walk"
     coming.append(Voice(name: steps, since: now))
     // The recording is shorter than the walks along the pier.
     if seconds > 3.5, steps == "Walk" { coming.append(Voice(name: steps, since: now + 3.5)) }
@@ -454,10 +465,9 @@ struct ShallowsSequence: Drama {
     case .listen: watch(dt)
     case .under:
       if place == .tip, elapsed > 4.3 { go(to: .edge, in: 4.4) }
-      if elapsed >= 9 { enter(.alarm) }
-    case .alarm:
-      if place == .near, walk == nil, elapsed > 0.8 { go(to: .edge, in: 1.7) }
-      if elapsed >= 7.5 { enter(.point) }
+      if elapsed >= 9 { enter(.wait) }
+    case .wait: wonder()
+    case .alarm where elapsed >= 7.5: enter(.point)
     case .point:
       // Elin helps if the player lost sight of the place.
       if !pointed, !talking, elapsed > 14 {
@@ -492,6 +502,31 @@ struct ShallowsSequence: Drama {
     }
     guard elapsed >= 26, !talking, photo == nil, walk == nil else { return }
     if (off < 0.5 && place != .tip) || elapsed >= 36 { enter(.under) }
+  }
+  /// Whoever ducks under a pier comes up on the other side of it. Nobody is frightened before they
+  /// have looked there and time has passed.
+  private mutating func wonder() {
+    if roles["sara"]?.act == "sara.turn", now - roles["sara"]!.since > 4 {
+      assign("sara", "sara.look")
+    }
+    if crossed == nil, walk == nil, elapsed > 12 { look() }
+    guard let crossed, walk == nil else { return }
+    if place == .east {
+      if now > crossed + 1.3 { say(["empty"]) }
+      if said.contains("empty"), !talking, now > crossed + 6 { go(to: .edge, in: 2.8) }
+    } else {
+      if elapsed > 22 { say(["long"], after: 0.6) }
+      if said.contains("long"), !talking {
+        let since = asked ?? now
+        asked = since
+        if now > since + 1.4 { enter(.alarm) }
+      }
+    }
+  }
+  private mutating func look() {
+    let seconds = place == .near ? 3.9 : 2.8
+    go(to: .east, in: seconds)
+    crossed = now + seconds
   }
   private mutating func assignCall(after line: String) {
     let start = coming.last { $0.name == line }?.since ?? now
@@ -553,6 +588,10 @@ struct ShallowsSequence: Drama {
     place == .near && walk == nil && photo == nil && stretch == .listen
       && !said.contains("notnow") && elapsed > 5
   }
+  var canCheck: Bool {
+    stretch == .wait && walk == nil && crossed == nil && said.contains("check")
+      && !coming.contains { $0.name == "check" }
+  }
   var canRun: Bool {
     stretch == .search && place == .edge && walk == nil && cut == nil && sent == nil
       && said.contains("place") && !coming.contains { $0.name == "place" }
@@ -601,6 +640,7 @@ struct ShallowsSequence: Drama {
         photo = now
         say(["notnow"], after: max(1.1, speaking + 0.3))
       }
+    case .check where canCheck: look()
     case .run where canRun: go(to: .foot, in: 4.6)
     case .touch(let point, let aspect):
       if photo != nil {
@@ -641,6 +681,7 @@ extension ShallowsSequence {
   var suggestion: ShallowsChoice? {
     if canWalk, stretch == .listen || elapsed > 9 { return .walk }
     if canShow, elapsed > 8, !talking { return .photo }
+    if canCheck, !talking { return .check }
     if canRun, !talking { return .run }
     return talking ? nil : target.map { .target($0.mark) }
   }

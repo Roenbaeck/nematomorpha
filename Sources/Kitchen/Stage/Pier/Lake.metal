@@ -41,7 +41,8 @@ struct Back {float4 clip [[position]];float2 xy;};
 struct Splash {float4 patch;float4 centre;float slice,on,count,spare;};
 // People who disturb the lake: place, how much and how wide. Clouds of silt: place, radius and
 // density. A ring from one heavy movement: place, seconds since and strength. The blue lamp on the
-// road: place and brightness. state is whether anybody is in the lake, and how many of the first two.
+// road: place and brightness. state is whether Elin stands in the lake, after her splash has settled, and
+// how many there are of the first two.
 struct Stir {float4 waders[8];float4 silt[3];float4 ring,beacon,state;};
 struct Drop {packed_float3 p;float born;packed_float3 v;float radius;float life,sheet,froth,tau;};
 constexpr sampler tex(filter::linear, mip_filter::linear, address::clamp_to_edge);
@@ -452,8 +453,8 @@ fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],tex
     return {record(rgb,i.clip,s),mask};
 }
 // From above, whatever stands in the lake looks shorter below the surface.
-float3 refracted(float3 p,constant Shot& s,constant Stir& q) {
-    if(q.state.x>.5&&p.z<0.&&s.take.w>1.5&&s.take.w<2.5)p.z*=.76;
+float3 refracted(float3 p,constant Shot& s) {
+    if(p.z<0.&&s.take.w>1.5&&s.take.w<2.5)p.z*=.76;
     return p;
 }
 // Brown silt from the bottom, in slow billows.
@@ -586,7 +587,7 @@ vertex Person perform(uint id [[vertex_id]],device const PersonVertex* data [[bu
             along=camera*float3(-v.jaw.x,v.jaw.z,-v.jaw.y);
         }
     }
-    p=refracted(p,s,q);
+    if(q.state.x>.5)p=refracted(p,s);
     Person o;
     o.clip=project(p,s);o.pos=p;o.n=n;o.rest=rest;o.soft=soft;
     o.cut=p.z*level.x+level.y;
@@ -1028,7 +1029,7 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
         slope+=c*(stir.b*.62+min(.22,steep*.40));
     }
     float mud=0.;
-    if(people.state.x>.5&&dist<40.) {
+    if(people.state.y+people.state.z+people.ring.w>0.&&dist<40.) {
         slope-=wake(p,t,people);
         mud=murk(p,t,people);
     }

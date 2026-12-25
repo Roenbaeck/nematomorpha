@@ -167,7 +167,7 @@ protocol Drama: Equatable {
       }
       if let choice = guide?(scene) { perform(choice) }
       let done = scene.finished
-      guard done || now - start > 180 else { return }
+      guard done || now - start > 215 else { return }
       benchmark = nil
       run.restore(view)
       Task {

@@ -60,6 +60,23 @@ def sara_stand():
     her=Actor('sara');n,t,long=loop(10)
     a=her.clip('137_28',swinging(t,10,20.4,.9,12)).stand(SHALLOWS,3.75,.7);a.marks=her.stances(SHALLOWS,3.75,0,1.1);a.breathe(t,.014,.3)
     return a.settle(stage(),still=True,wrap=True,look=dict(at=gaze(t,(0,(-9,14,.4)),(3.4,(-4,16,.6)),(6.6,(-6,7,0)),(9.4,(-9,14,.4)),time=.8),weight=.8))
+FIRST,TURNED=3.75,2.25                          # the lake, and the pier
+@cache
+def sara_look():
+    """She has turned to the pier. A man was standing there. She looks at the water, at Elin, and at the water."""
+    her=Actor('sara');n,t,long=loop(8)
+    a=her.clip('137_28',swinging(t,8,19.6,.7,21)).stand(SHALLOWS,TURNED,.7);a.marks=her.stances(SHALLOWS,TURNED,0,1.12);a.breathe(t,.016,.375)
+    return a.settle(stage(),still=True,wrap=True,look=dict(at=gaze(t,(0,AT_SPOT),(2.3,EDGE),(3.5,(-1.0,5.7,.1)),(5.3,(-1.9,4.6,0)),(6.7,AT_SPOT),time=.45),weight=.9))
+@cache
+def sara_turn():
+    """Somebody calls from the pier. Two steps round, through water to her knees."""
+    her=Actor('sara');t=clock(4);old,goal=sara_stand(),sara_look()
+    idle=her.clip('137_28',swinging(t*.4,10,20.4,.9,12)).stand(SHALLOWS,FIRST,.7);idle.marks=her.stances(SHALLOWS,FIRST,0,1.1)
+    a=her.turning(t,SHALLOWS,FIRST,TURNED,.5,1.05,before=idle,after=her.waiting(t,SHALLOWS,TURNED,5.,frame=len(t)-1,wide=1.12));a.breathe(t,.015,.3)
+    a.over(her.clip('137_28',19.6+.1*t).stand(SHALLOWS,TURNED,.7),ease(1.4,2.4,t),legs=0,pelvis=0)
+    see=gaze(t,(0,(-9,14,.4)),(.35,(-4,12,1.)),(.95,EDGE),(2.2,AT_SPOT),time=.32)
+    out=a.settle(stage(),hands=wading(a,t,.8*gate(.35,.8,1.4,2.2,t),wide=.40),look=dict(at=see,weight=curve(t,(0,.8),(.5,.92),(4,.9))),pins={s:old.pins(0,0)[s]+goal.pins(0,len(t)-1)[s] for s in(-1,1)})
+    return out.after(old,.6,0).into(goal,.8)
 @cache
 def sara_search():
     """Where he is not. Bent double, feeling over the bottom with both hands."""
@@ -74,13 +91,12 @@ def sara_search():
 
 @cache
 def sara_alarm():
-    """She hears them call and turns round. Where he stood there is nobody. She calls to Elin, then over
-    her shoulder to the beach, and wades to the wrong place."""
-    her=Actor('sara');t=clock(7.5);old,goal=sara_stand(),sara_search();first,face=3.75,2.25
+    """He has been gone too long. She calls to Elin, then over her shoulder to the beach, and wades to the
+    wrong place."""
+    her=Actor('sara');t=clock(7.5);old,goal=sara_look(),sara_search();face=TURNED
     two=SHALLOWS+way(face)[:2]*.62;end=goal.spot(0);last=goal.face(0)
     # She sets out from the very posture of the loop.
-    idle=her.clip('137_28',swinging(t*.4,10,20.4,.9,12)).stand(SHALLOWS,first,.7);idle.marks=her.stances(SHALLOWS,first,0,1.1)
-    a=her.turning(t,SHALLOWS,first,face,.25,1.12,before=idle)
+    a=her.clip('137_28',swinging(t*.4,8,19.6,.7,21)).stand(SHALLOWS,face,.7);a.marks=her.stances(SHALLOWS,face,0,1.12)
     # Two steps towards the place, and there she stops and shouts.
     go1=her.go(t,Route(SHALLOWS,two),2.0,3.15,'careful',before=a,ramp=.35)
     way2=Route(two,two+(WRONG-two)*.5+[.02,-.05],WRONG);rest=stooping(her,4.15+0*t,WRONG,last)
@@ -93,8 +109,8 @@ def sara_alarm():
     back_=gate(2.95,3.4,4.5,5.0,t);a.turn('pelvis',yaw(-.25*back_));a.turn('spine',yaw(-.45*back_));a.turn('chest+',yaw(-.75*back_))
     down=ease(6.4,7.3,t);wet=wading(a,t,(1-gate(2.95,3.3,4.4,4.8,t))*gate(1.9,2.4,6.1,6.7,t),wide=.40)
     f=goal.at('hand_l');hands=wet+[dict(side=s,weight=down,at=np.tile(goal.at('hand'+SIDE[s])[0],(len(t),1)),touch='wrist') for s in(-1,1)]
-    see=gaze(t,(0,(-9,14,.4)),(.42,(-4,12,1.)),(.95,AT_SPOT),(1.62,(-1.1,5.6,0)),(1.98,(.2,8.4,1.7)),(2.75,AT_SPOT),(3.25,(-4.6,-1.4,1.4)),(3.95,(-3.2,-.8,1.2)),(4.6,AT_SPOT),(5.5,(*WRONG,-.1)),(6.6,(*(WRONG+way(2.45)[:2]*1.),-.1)),time=.3)
-    out=a.settle(stage(),hands=hands,look=dict(at=see,weight=curve(t,(0,.8),(.4,.95),(6.6,.95),(7.4,.85))),pins={s:old.pins(0,0)[s]+goal.pins(0,len(t)-1)[s] for s in(-1,1)})
+    see=gaze(t,(0,AT_SPOT),(1.62,(-1.1,5.6,0)),(1.98,(.2,8.4,1.7)),(2.75,AT_SPOT),(3.25,(-4.6,-1.4,1.4)),(3.95,(-3.2,-.8,1.2)),(4.6,AT_SPOT),(5.5,(*WRONG,-.1)),(6.6,(*(WRONG+way(2.45)[:2]*1.),-.1)),time=.3)
+    out=a.settle(stage(),hands=hands,look=dict(at=see,weight=curve(t,(0,.9),(.4,.95),(6.6,.95),(7.4,.85))),pins={s:old.pins(0,0)[s]+goal.pins(0,len(t)-1)[s] for s in(-1,1)})
     return out.after(old,.7,0).into(goal,.7)
 
 @cache
@@ -137,6 +153,13 @@ def johan_stand():
     a=him.clip('40_10',2.9+2.5*np.sin(2*pi*long/20)).stand(SHORE,face);a.over(him.clip('137_28',19.9+.4*np.sin(long)),0,left=1)
     a=him.waiting(long,SHORE,face,3.).over(a,.6,legs=0,left=1);a=a.looped(n)
     return a.settle(stage(),still=True,wrap=True,look=dict(at=gaze(t,(0,(-4.5,3.6,.8)),(2.6,(-1.4,6.2,.6)),(6.1,(-6.5,12,.2)),(8.4,(-4.5,3.6,.8)),time=.6),weight=.8))
+@cache
+def johan_beach():
+    """Earlier, further along the sand, with nothing on his mind."""
+    him=Actor('johan');n,t,long=loop(10);at=np.array([-7.0,.15]);face=2.95
+    a=him.clip('40_10',2.9+2.5*np.sin(2*pi*long/20+1.1)).stand(at,face);a.over(him.clip('137_28',19.9+.4*np.sin(long)),0,left=1)
+    a=him.waiting(long,at,face,5.).over(a,.6,legs=0,left=1);a=a.looped(n)
+    return a.settle(stage(),still=True,wrap=True,look=dict(at=gaze(t,(0,(-9,15,.5)),(3.1,(.3,9.,1.5)),(6.4,(-12,12,.2)),(8.7,(-9,15,.5)),time=.7),weight=.75))
 @cache
 def johan_reach():
     """Beside her with the lake to his hips, sweeping the bottom. Up for air, and down again."""
@@ -337,14 +360,20 @@ def nour_run():
     out=a.settle(stage(),pins=old.pins(0,0),look=dict(at=mix(np.tile([.1,-.6,2.],(len(t),1)),np.c_[way_.at(np.minimum(way_.length,3+travel(t,way_.length,*pace)))[0],2.3+0*t],ease(.75,1.2,t)[:,None]),weight=.9*(1-ease(1.6,2.4,t)*.5),down=nod_))
     return out.after(old,.5,0)
 @cache
+def vera_beach():
+    """Earlier, at ease where the grass begins, with the sun on her face."""
+    her=Actor('vera');n,t,_=loop(10);at=np.array([-11.,.10]);face=3.3
+    a=her.clip('137_28',swinging(t,10,27.6,1.1,17)).stand(at,face,.7);a.marks=her.stances(at,face,0,1.05);a.breathe(t,.013,.3)
+    return a.settle(stage(),still=True,wrap=True,look=dict(at=gaze(t,(0,(-13,16,.6)),(3.6,(-4.9,3.6,.9)),(6.0,(-10,18,1.)),(9.0,(-13,16,.6)),time=.7),weight=.75))
+@cache
 def vera_watch():
     """On the grass, one arm across her and her fingers at her mouth."""
     her=Actor('vera');n,t,_=loop(10);at=np.array([-7.2,-1.6]);face=2.2
     a=her.clip('80_45',swinging(t,10,4.4,1.3,11)).stand(at,face,.7);a.marks=her.stances(at,face,0,1.05);a.breathe(t,.014,.3)
     return a.settle(stage(),still=True,wrap=True,look=dict(at=gaze(t,(0,(-2.4,3.2,.6)),(3.7,(-3.4,-.3,.6)),(6.2,(-1.6,5.4,.6)),(9.0,(-2.4,3.2,.6)),time=.5),weight=.8))
 
-ACTS={'sara.stand':(True,sara_stand),'sara.alarm':(False,sara_alarm),'sara.search':(True,sara_search),'sara.cross':(False,sara_cross),'sara.reach':(True,sara_reach),
+ACTS={'sara.stand':(True,sara_stand),'sara.turn':(False,sara_turn),'sara.look':(True,sara_look),'sara.alarm':(False,sara_alarm),'sara.search':(True,sara_search),'sara.cross':(False,sara_cross),'sara.reach':(True,sara_reach),
       'sara.bring':(False,sara_bring),'sara.kneel':(True,sara_kneel),'sara.shiver':(True,sara_shiver),'sara.answer':(False,sara_answer),
-      'johan.stand':(True,johan_stand),'johan.run':(False,johan_run),'johan.reach':(True,johan_reach),'johan.bring':(False,johan_bring),'johan.press':(True,johan_press),'johan.sit':(True,johan_sit),
+      'johan.beach':(True,johan_beach),'johan.stand':(True,johan_stand),'johan.run':(False,johan_run),'johan.reach':(True,johan_reach),'johan.bring':(False,johan_bring),'johan.press':(True,johan_press),'johan.sit':(True,johan_sit),
       'anders.sit':(True,anders_sit),'anders.rise':(False,anders_rise),'anders.call':(True,anders_call),'anders.stand':(True,anders_stand),
-      'nour.bikes':(True,nour_bikes),'nour.run':(False,nour_run),'medic.near':(True,medic_near),'medic.far':(True,medic_far),'vera.watch':(True,vera_watch)}
+      'nour.bikes':(True,nour_bikes),'nour.run':(False,nour_run),'medic.near':(True,medic_near),'medic.far':(True,medic_far),'vera.beach':(True,vera_beach),'vera.watch':(True,vera_watch)}

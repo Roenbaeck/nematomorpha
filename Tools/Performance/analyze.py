@@ -21,7 +21,7 @@ def read(path):
     return report
 
 
-SHALLOWS = ('wade', 'listen', 'under', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
+SHALLOWS = ('wade', 'listen', 'under', 'wait', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
 
 
 def group(frame, place='kitchen'):

@@ -89,6 +89,9 @@ struct PierSequence {
     if viewingFilm {
       var shot = PierShot(take: cursor, look: angle, zoom: enlarged ? 1.94 : 1)
       shot.cues = cues
+      if phase == .recording, position < 0.5 {
+        shot.people = PierShot.bathers([(now, 1), (cursor, PierCue.ease(0, 0.5, position))])
+      }
       return shot
     }
     var walk = 0.0

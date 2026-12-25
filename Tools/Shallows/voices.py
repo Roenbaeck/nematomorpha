@@ -1,4 +1,4 @@
-"""Cast, record and finish the 30 lines of scene 2, offline, with the MLX tools of Unmake My Day.
+"""Cast, record and finish the 34 lines of scene 2, offline, with the MLX tools of Unmake My Day.
 
 Six new voices are designed from descriptions. Elin and "you" keep their approved references.
 A cloned voice repeats the calm of its reference, so nobody would ever shout. The shouts are
@@ -80,8 +80,12 @@ LINES=dict(
     standing=('elin',"No, look at him. He’s just standing there.",None,{'':6}),
     still=('elin',"He’s just standing there.",None,{}),
     notnow=('elin',"Not now. Look.",None,{'':6}),
-    hey=('elin',"Hey!",None,{'elincall':7,'elinfar':6}),
+    went=('elin',"Where did he go?",None,{'':8,'elinmid':3}),
     okay=('elin',"Hey! Are you okay?",None,{'elincall':7,'elinfar':8}),
+    other=('anders',"He’ll come up on the other side!",None,{'anderscall':8}),
+    check=('elin',"Can you see him over there?",None,{'':8,'elinmid':4}),
+    empty=('you',"No. There’s nobody here.",None,{'':8,'youphone2':2}),
+    long=('elin',"How long has he been under?",None,{'':10,'elinmid':3}),
     up=('sara',"He’s not coming up!",None,{'saranear':4,'sarafar':4}),
     help=('sara',"Help! Somebody help!",None,{'sarafar':6}),
     what=('operator',"One one two. What’s happened?",None,{'':6}),
@@ -105,7 +109,7 @@ LINES=dict(
     me=('sara',"I was. And him. And a girl.",None,{'saracold':8,'':2}),
     whereis=('johan',"Where is she? The girl who was with us?",None,{'johanask':4,'johanfar':4}),
     elin=('you',"Elin?","Eelin?",{'':8}))
-SHOUTS='hey okay up help there here local going got whereis ask offer'.split()
+SHOUTS='okay other up help there here local going got whereis ask offer'.split()
 
 def references():
     """The approved print of every voice, as wav and text."""
@@ -198,7 +202,7 @@ def check(only):
         r=seen[p.stem];who=LINES[key][0];own=like(np.array(r['print']),np.array(seen['='+who]['print']));print(f"{'*' if CHOSEN.get(key)==p.stem else ' '}{p.stem:22s} {r['seconds']:5.2f}s {r['level']:6.1f} dB pitch {r['pitch']:3d} to {r['high']:3d} effort {r['effort']:5.1f} gap {r['gap']:.2f} tail {r['tail']:.2f} click {r['click']:4.1f} like {own:+.2f} wrong {r['wrong']}",' | '.join(r['said'].values()))
 
 # Metres from the player. Nought is the player's own voice, None comes out of the phone.
-FAR=dict(lost=10,local=9,up=8,help=8,going=8,offer=6,got=7,hey=5,okay=5,here=5,whereis=4,standing=3,still=3,looking=3,notnow=2,count=3,me=2.5,who=2.5,gone=0,there=0,address=0,ask=0,elin=0)
+FAR=dict(lost=10,local=9,up=8,help=8,going=8,offer=6,got=7,other=9,okay=5,went=3,check=2.5,long=2.5,empty=0,here=5,whereis=4,standing=3,still=3,looking=3,notnow=2,count=3,me=2.5,who=2.5,gone=0,there=0,address=0,ask=0,elin=0)
 # Loudness. Goggles.m4a and Approval.m4a in Stage/Pier lie at -12.9 and -12.6.
 PLAIN,LOUD,LOW=-12.8,-10.2,-14.5
 SOFT='count me elin notnow'.split()
@@ -239,12 +243,12 @@ def pack():
     """Finish the chosen takes, in the order of the script."""
     script={m[1]:(m[2],m[3]) for m in re.finditer(r'^\| `(\w+)` \| (\w+) \| (.+?) \|$',(root/'Tools/Shallows/README.md').read_text(),re.M)}
     out={};stage.mkdir(parents=True,exist_ok=True);(work/'lines').mkdir(parents=True,exist_ok=True)
-    for i,(key,(who,caption,*_)) in enumerate(LINES.items()):
+    for key,(who,caption,*_) in LINES.items():
         if script.get(key)!=(who,caption):raise ValueError(f'The script says otherwise: {key} {script.get(key)}')
         x=sf.read(work/'takes'/(CHOSEN[key]+'.wav'))[0]
         if key in FROM:x=x[int(FROM[key]*hz):]
         x=trim(x);want=LOUD if key in SHOUTS else LOW if key in SOFT else PLAIN
-        if who=='operator':x=telephone(x,i);want-=1
+        if who=='operator':x=telephone(x,sum(map(ord,key)));want-=1
         y=outdoors(x,FAR[key]) if who!='operator' else np.stack((x,x),1);y[-int(.07*hz):]*=np.linspace(1,0,int(.07*hz))[:,None];full=y*10**((want-loudness(y.mean(1)))/20)
         for _ in range(5):y=limit(y*10**((want-loudness(y.mean(1)))/20))
         held=20*np.log10(abs(full).max()/abs(y).max())
@@ -255,7 +259,7 @@ def pack():
     (stage/'Lines.json').write_text(json.dumps(out,ensure_ascii=False,separators=(',',':'))+'\n')
 
 # Picked from the measurements and transcripts of `check`.
-CHOSEN=dict(lost='lost-anders-2',looking='looking-elin-5',standing='standing-elin-2',still='standing-elin-2',notnow='notnow-elin-5',hey='hey-elincall-1',okay='okay-elinfar-6',
+CHOSEN=dict(lost='lost-anders-2',looking='looking-elin-5',standing='standing-elin-2',still='standing-elin-2',notnow='notnow-elin-5',went='went-elin-8',okay='okay-elinfar-6',other='other-anderscall-8',check='check-elin-2',empty='empty-you-5',long='long-elin-6',
     up='up-sarafar-2',help='help-sarafar-3',what='what-operator-2',gone='gone-youphone2-2',where='where-operator-2',there='there-youfar-6',here='here-elinmid-4',
     coming='coming-operator-2',place='place-operator-1',address='address-youtense-6',local='local-andersfar-4',gate='gate-operator-4',ask='ask-youfar-6',
     going='going-nourfar2-2',offer='offer-nourfar2-5',got='got-johanfar-6',keep='keep-operator-4',count='count-johanquick-3',near='near-operator-3',

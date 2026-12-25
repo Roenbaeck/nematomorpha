@@ -255,6 +255,72 @@ import simd
   #expect((15...40).contains(angle), "\(angle)")
 }
 
+/// The people on the beach are there from the first picture to the last, so nobody turns up from
+/// nowhere in the next scene. They never stand in front of the hatch, and the man in the shirt is not
+/// among them.
+@Test func bathersWereThereAllAlong() throws {
+  let layout = try JSONDecoder().decode(
+    PierMesh.Layout.self, from: Data(contentsOf: Resources.url("Pier/Pier.json")))
+  let h = try #require(layout.hinge), turn = try #require(layout.facing)
+  let hinge = SIMD3<Float>(h[0], h[1], h[2]), across = SIMD3<Float>(cos(turn), sin(turn), 0)
+  let front = SIMD3<Float>(-sin(turn), cos(turn), 0)
+  let acts = try Acts(
+    Data(contentsOf: Resources.url("Pier/Acts.bin")),
+    index: Data(contentsOf: Resources.url("Pier/Acts.json")))
+  let cast = try JSONDecoder().decode(
+    Company.self, from: Data(contentsOf: Resources.url("Pier/Cast.json"))).people
+  let next = ShallowsSequence(script: try Line.load("Shallows/Lines.json")).shot.people.map(\.id)
+  let expected = Set(next).subtracting(["elin", "tomas"])
+  for aspect: Float in [1334.0 / 750, 2622.0 / 1206] {
+    for take in stride(from: 0.0, through: 9.6, by: 0.4) {
+      let shot = PierShot(take: take), sight = shot.sight(aspect: aspect)
+      #expect(Set(shot.people.map(\.id)) == expected)
+      let hatch = [Float(-1.27), 1.27].flatMap { side in
+        [SIMD3<Float>.zero, .init(0, 0, -1.33), front * 1.33].compactMap {
+          sight.point(hinge + across * side + $0)
+        }
+      }
+      let low = hatch.reduce(hatch[0], simd_min), high = hatch.reduce(hatch[0], simd_max)
+      for person in shot.people {
+        let skeleton = Skeleton(rest: cast[person.id]!.rest)
+        let body = skeleton.places(try #require(acts.pose(person.acts, on: skeleton)))
+        for joint in body {
+          // The width of an arm beside the bones.
+          guard let p = sight.point(joint) else { continue }
+          let clear = p.x < low.x - 0.02 || p.x > high.x + 0.02 || p.y < low.y - 0.03
+          #expect(clear, "\(person.id) at \(take)")
+        }
+      }
+    }
+  }
+  #expect(PierShot(take: 10.5, childhood: true).people.isEmpty)
+  // Live, they go on from where they were when she starts to film.
+  var play = PierSequence()
+  for action: PierAction in [.lower, .walk, .walk, .photo, .assist] {
+    play.act(action)
+    for _ in 0..<130 { play.advance(by: 1 / 30.0) }
+  }
+  func places() throws -> [SIMD3<Float>] {
+    try play.shot.people.flatMap { person in
+      let skeleton = Skeleton(rest: cast[person.id]!.rest)
+      return skeleton.places(try #require(acts.pose(person.acts, on: skeleton)))
+    }
+  }
+  #expect(play.phase == .ready)
+  var before = try places()
+  play.act(.record)
+  for _ in 0..<30 {
+    play.advance(by: 1 / 30.0)
+    let now = try places()
+    #expect(zip(now, before).allSatisfy { simd_distance($0, $1) < 0.04 })
+    before = now
+  }
+}
+private struct Company: Decodable {
+  struct One: Decodable { let rest: [SIMD3<Float>] }
+  let people: [String: One]
+}
+
 /// Every triangle belongs to exactly one block, and stands inside the box that stands for it.
 @Test func blocksHoldTheirTriangles() throws {
   let layout = try JSONDecoder().decode(

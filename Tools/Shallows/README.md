@@ -2,7 +2,7 @@
 
 Chapter One, scene 2 ([PLOT.md](../../PLOT.md#2--the-man-in-the-shirt)). Friday, 18:52, on the same beach as [the opening](../Opening/README.md), minutes after the film of Elin's jump. This is the shooting script. Everything built for the scene agrees with the places, times, names and file formats below. Change them here first.
 
-The fate of the man is fixed. There is no score and no hint that a faster tap would have saved him. Nobody speaks about hair, and no strand is ever shown. Nothing graphic: his face is turned away or hidden by the people around him from the moment they bring him in. He is not in the film of the jump.
+The fate of the man is fixed. There is no score and no hint that a faster tap would have saved him. Nobody speaks about hair, and no strand is ever shown. Nothing graphic: his face is turned away or hidden by the people around him from the moment they bring him in. He is not in the film of the jump. The others are: Anders, Sara, Johan, Vera and Nour are on the beach from the first picture of the opening.
 
 ## Places
 
@@ -46,8 +46,9 @@ Times count from the start of each stretch. A loop runs until the player acts or
 | --- | --- | --- |
 | `wade` | 16 s | The player lowers the phone at TIP. Tomas crosses the sand from (−3.56, −1.04), walks into the lake without slowing for the cold, reaches SPOT at 12.5 s and has turned to face the pier at 14 s, his head tipped a little to one side. Elin swims from (2.20, 9.50) to the ladder (5 s), climbs it (9.5 s), and stands at ELIN from 13 s, looking his way. Anders calls from his towel at 4.6 s. Tomas does not hear him. |
 | `listen` | loop, 26–36 s | He stands and listens. Elin watches him, sometimes glancing at the player. The player can walk up behind her and, once there, show her the picture. She says `standing` to a player who has looked elsewhere, otherwise `still`. |
-| `under` | 9 s | He bends forward, reaches under the boards with both hands (2.2 s) and is gone (3.4 s), drawn in under the pier rather than falling. Rings spread and the water turns brown. Elin calls at 3.9 s and again at 5.6 s, and sets off for the edge at 4.5 s. |
-| `alarm` | 7.5 s | Anders gets up from his towel. Sara, in the shallows at (−4.90, 3.40), has turned round. She looks, says at 1.9 s that he is not coming up, wades two steps, and shouts for help at 3.2 s. The phone dials 112 at 4.5 s. |
+| `under` | 9 s | He bends forward, reaches under the boards with both hands (2.2 s) and is gone (3.4 s), drawn in under the pier rather than falling. Rings spread and the water turns brown. Elin wonders where he went (4.4 s), sets off for the edge (4.5 s) and calls down to him from her knees (8.0 s). |
+| `wait` | about 26 s | Nobody is frightened yet. A man who ducks under a pier comes out on the other side of it. Sara, in the shallows at (−4.90, 3.40), turns round at the call. Anders says from his towel what everybody thinks (2.4 s). Elin asks the player to look (5.2 s). The player crosses to the east edge, or does so unasked at 12 s, and finds still water with the brown coming through under the boards. Back beside Elin the lake is just as still. At 22 s she asks how long he has been under. |
+| `alarm` | 7.5 s | About 33 s after he went under. Sara says at 1.9 s that he is not coming up, wades two steps, and shouts for help at 3.2 s. Anders gets up from his towel. The phone dials 112 at 4.5 s. |
 | `point` | loop, at most 14 s | The operator answers. Sara searches at WRONG, Elin kneels at the edge above SPOT. The player taps the place on the pier. |
 | `cross` | 7 s | Sara wades to SPOT. Elin slides into the lake on the other side, at (1.45, 5.70), and looks under the boards. Johan runs in from the sand at (−5.40, 0.20) and joins them at (−2.15, 5.10). |
 | `search` | loop | All three reach down and find nothing. The player runs ashore, reads the sign to the operator, and sends Nour to the gate. |
@@ -69,15 +70,17 @@ One act is one person's movement in one stretch, in world coordinates. Loops clo
 | `elin.climb` | 16 s | |
 | `elin.watch` | loop 12 s | At ELIN, facing SPOT. Wet and a little cold. |
 | `elin.edge` | 9 s | From ELIN to the west edge at (−0.72, 6.10) during `under`. Her weight shifts at 2.5 s, she sets off at 4.5 s and ends on her knees, as `elin.peer` begins. |
-| `elin.peer` | loop 8 s | On her knees at the edge, looking down, pointing at intervals. Serves `alarm` and `point`. |
+| `elin.peer` | loop 8 s | On her knees at the edge, looking down, pointing at intervals. Serves `wait`, `alarm` and `point`. |
 | `elin.enter` | 7 s | Up from her knees, across the boards, down into the lake on the east side. Ends as `elin.search` begins. |
 | `elin.search` | loop 8 s | At (1.45, 5.70), 1 m deep, bending to look under the boards. |
 | `elin.fallback` | 14 s | `found` |
 | `elin.hand` | loop 8 s | Goes on from the end of `elin.fallback`. |
 | `elin.shore` | loop 10 s | At the edge of the lake in `crews`. Her hand again, thumb rubbing the fingers. |
 | `elin.lookup` | 3 s | From `elin.shore`: she hears her name and looks at the player at (−0.60, 2.20). |
-| `sara.stand` | loop 10 s | In the shallows, looking out at the lake. |
-| `sara.alarm` | 7.5 s | From `sara.stand` to WRONG. She turns round, understands, shouts at 3.2 s and ends bent over the water, as `sara.search` begins. |
+| `sara.stand` | loop 10 s | In the shallows, looking out at the lake. Also in the opening. |
+| `sara.turn` | 4 s | From `sara.stand`: she hears Elin call and turns to the pier in two steps, 0.5 … 1.5 s. |
+| `sara.look` | loop 8 s | There, looking from the brown water to Elin and back. |
+| `sara.alarm` | 7.5 s | From `sara.look` to WRONG. She understands, shouts at 3.2 s and ends bent over the water, as `sara.search` begins. |
 | `sara.search` | loop 8 s | At WRONG. Bent over, both hands under water. |
 | `sara.cross` | 7 s | From WRONG to SPOT, looking up first at the voice that calls her there |
 | `sara.reach` | loop 8 s | At SPOT. |
@@ -85,20 +88,22 @@ One act is one person's movement in one stretch, in world coordinates. Loops clo
 | `sara.kneel` | loop 6 s | At his head. |
 | `sara.shiver` | loop 8 s | |
 | `sara.answer` | 3 s | From `sara.shiver`: lifts a hand and points at Johan. |
+| `johan.beach` | loop 10 s | The opening. Further along the sand at (−7.00, 0.15), where he leaves the kiosk’s hatch free in the film. |
 | `johan.stand` | loop 10 s | On the sand at (−5.40, 0.20). |
 | `johan.run` | 7 s | From the sand into the lake. He runs until the water takes his legs, then wades. |
 | `johan.reach` | loop 8 s | |
 | `johan.bring` | 14 s | |
 | `johan.press` | loop 4.364 s | Eight presses. Straight arms, from the hips. |
 | `johan.sit` | loop 8 s | Spent, arms on his knees. |
-| `anders.sit` | loop 12 s | On the towel at (−2.75, −0.55), propped on one hand, looking at Tomas. |
+| `anders.sit` | loop 12 s | On the towel at (−2.75, −0.55), propped on one hand, looking at Tomas. In the opening he looks at Elin from there. |
 | `anders.rise` | 7.5 s | `alarm`. Gets up from the towel and walks to the edge of the lake at (−2.35, 0.45). Heavy and stiff. |
 | `anders.call` | loop 10 s | There, looking at the pier. Serves `point`, `cross` and `search`. |
 | `anders.stand` | loop 10 s | At (−4.60, −2.60), from `found` on. |
-| `nour.bikes` | loop 10 s | At (1.15, −7.90), looking towards the pier. |
+| `nour.bikes` | loop 10 s | At (1.15, −7.90), looking towards the pier. Also in the opening. |
 | `nour.run` | 6 s | Nods, turns and runs up the road towards the gate. |
 | `medic.near` | loop, as `johan.press` | Kneels on his lake side and has taken over the presses, in the same rhythm. |
 | `medic.far` | loop 8 s | Kneels on the other side, turned to the bag. |
+| `vera.beach` | loop 10 s | The opening. At ease by the edge of the grass at (−11.00, 0.10), looking out over the lake. |
 | `vera.watch` | loop 10 s | At (−7.20, −1.60). |
 
 ## Lines
@@ -112,8 +117,12 @@ Recorded in English. The operator is heard through the phone.
 | `standing` | elin | No, look at him. He’s just standing there. |
 | `still` | elin | He’s just standing there. |
 | `notnow` | elin | Not now. Look. |
-| `hey` | elin | Hey! |
+| `went` | elin | Where did he go? |
 | `okay` | elin | Hey! Are you okay? |
+| `other` | anders | He’ll come up on the other side! |
+| `check` | elin | Can you see him over there? |
+| `empty` | you | No. There’s nobody here. |
+| `long` | elin | How long has he been under? |
 | `up` | sara | He’s not coming up! |
 | `help` | sara | Help! Somebody help! |
 | `what` | operator | One one two. What’s happened? |

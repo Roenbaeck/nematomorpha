@@ -15,7 +15,7 @@ Elin asks to see the picture, and you lower the phone. See the [opening producti
 
 ## The man in the shirt
 
-Friday, 18:52. A man in a shirt and trousers walks into the shallows and stands there, listening. This is [Chapter One, scene 2](PLOT.md#2--the-man-in-the-shirt). It lasts two and a half to four minutes and goes on from where the opening ends.
+Friday, 18:52. A man in a shirt and trousers walks into the shallows and stands there, listening. This is [Chapter One, scene 2](PLOT.md#2--the-man-in-the-shirt). It lasts three to four and a half minutes and goes on from where the opening ends.
 
 * Swipe to look around. Go over to Elin. Beside her you can show her the picture.
 * When the operator asks, tap the place on the pier where he went under. Run ashore, tap the sign to read out the address, then tap the person by the bicycles.

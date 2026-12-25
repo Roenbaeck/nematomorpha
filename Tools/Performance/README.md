@@ -8,7 +8,7 @@ bash Tools/Performance/capture.sh "$DEVICE" paced pier
 bash Tools/Performance/capture.sh "$DEVICE" paced shallows
 ```
 
-The first line measures the kitchen, the second the pier, the third the man in the shirt. That run plays the whole scene by itself in about three minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
+The first line measures the kitchen, the second the pier, the third the man in the shirt. That run plays the whole scene by itself in a little over three minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
 
 Each of them relaunches Nematomorpha on the specified device. The kitchen test plays the normal audio track at zero app volume, inspects the hand from 22.7 to 27 s, waits about a second at the choice, then takes the spoken question. Keep the scene in the foreground. Timing starts with playback and excludes the initial menu and shader compilation. The app writes a JSON report after the last display callbacks arrive. The script copies that report to `work/perf/` and prints a summary. Verify that its run, resolution, status and build match the intended test. A background interruption invalidates the run.
 
@@ -32,7 +32,7 @@ FPS is the reciprocal of the mean interval between valid presentation timestamps
 
 ## The pier on iPhone 16 Pro
 
-Measured on 24 December 2026 at 2622 × 1206 with 4× MSAA. The splash is 10.9–12 s of the take.
+Measured on 24 and 25 December 2026 at 2622 × 1206 with 4× MSAA. The splash is 10.9–12 s of the take.
 
 | Run | Build | GPU median | GPU P95 | Heaviest splash frame | Late frames (≥ 50 ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -41,7 +41,8 @@ Measured on 24 December 2026 at 2622 × 1206 with 4× MSAA. The splash is 10.9�
 | Paced, sounds on their own queue | 14 | 14.0 ms | 32 ms | 41.5 ms | 0 of 933 |
 | Paced, rebuilt beach | 22 | 14.3 ms | 32.2 ms | 43.3 ms | 1 of 933 |
 | Paced, all-round shore and sky | 24 | 14.2 ms | 32.2 ms | 41.3 ms | 1 of 933 |
-| Paced, with the people of the next scene | 28 | 14.2 ms | 32.2 ms | 43.9 ms | 0 of 933 |
+| Paced, with the people of the next scene loaded | 28 | 14.2 ms | 32.2 ms | 43.9 ms | 0 of 933 |
+| Paced, with five of them on the beach | 29 | 15.9 ms | 32.2 ms | 36.8 ms | 0 of 933 |
 
 Without pacing the picture alternated between 16.7 and 50 ms while the player walked. The pier therefore always holds a frame for at least 1/30 s, except in the native run.
 
@@ -49,15 +50,15 @@ The three late frames in build 9 came from the buttons that start a sound. Start
 
 The GPU times rose from build 12 on, but the drawing did not change. Now that no frame is late, the phone lowers its GPU speed about a second into the take until each frame just fits. At 60 frames a second the same pictures take 12.6 ms. Judge the cost of a new effect with the `60` run.
 
-The rebuilt beach has more than four times as many triangles. In `60` runs made the same day, its median GPU time compares with the last build before it like this. Build 24 adds the all-round shore and sky and fuller treetops:
+The rebuilt beach has more than four times as many triangles. In `60` runs made the same day, its median GPU time compares with the last build before it like this. Build 24 adds the all-round shore and sky and fuller treetops. Build 29, measured a day later, adds the people on the beach:
 
-| Part of the take | Before (16) | Rebuilt beach (22) | All-round shore (24) |
-| --- | ---: | ---: | ---: |
-| Walking on the pier | 12.0 ms | 12.2 ms | 12.1 ms |
-| Kiosk and hatch | 12.6 ms | 14.6 ms | 14.8 ms |
-| Jump | 15.1 ms | 14.7 ms | 15.1 ms |
-| Splash | 26.9 ms | 31.3 ms | 32.6 ms |
-| Surfacing | 28.5 ms | 31.4 ms | 33.0 ms |
+| Part of the take | Before (16) | Rebuilt beach (22) | All-round shore (24) | People (29) |
+| --- | ---: | ---: | ---: | ---: |
+| Walking on the pier | 12.0 ms | 12.2 ms | 12.1 ms | 12.0 ms |
+| Kiosk and hatch | 12.6 ms | 14.6 ms | 14.8 ms | 16.9 ms |
+| Jump | 15.1 ms | 14.7 ms | 15.1 ms | 17.8 ms |
+| Splash | 26.9 ms | 31.3 ms | 32.6 ms | 35.3 ms |
+| Surfacing | 28.5 ms | 31.4 ms | 33.0 ms | 35.4 ms |
 
 The one late frame in builds 22 and 24 was the third picture after the start. Builds 21 and 23, the same scenes a few corrections earlier, had none.
 
@@ -71,6 +72,7 @@ Measured on 24 and 25 December 2026 at 2622 × 1206 with 4× MSAA. `Tools/Shallo
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | First version | 26 | 29.995 | 31.6 ms | 32.3 ms | 0 of 4705 | fair |
 | Cheaper people | 28 | 29.995 | 31.6 ms | 32.4 ms | 1 of 4704 | nominal |
+| With the longer wait | 29 | 29.99 | 31.6 ms | 32.4 ms | 0 of 5477 | fair |
 
 As on the pier, the phone lowers its GPU speed until each frame just fits, so these times say little about the cost. The `60` runs made straight after them show it better:
 

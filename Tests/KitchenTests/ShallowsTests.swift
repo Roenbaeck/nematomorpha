@@ -67,6 +67,29 @@ private func recordings() throws -> Acts {
   #expect(lines.contains("coming") && lines.contains("got") && lines.contains("elin"))
 }
 
+/// A man who ducks under a pier comes up on the other side of it. Nobody calls it an accident before
+/// they have looked there and he has been gone far longer than that takes.
+@Test(arguments: [true, false]) func shallowsWaitsBeforeTheAlarm(helps: Bool) throws {
+  let script = try script()
+  var story = ShallowsSequence(script: script, from: .under)
+  // Where he is drawn under, in tomas.under.
+  let gone = 3.4
+  var begun: [String: Double] = [:], places: [ShallowsSequence.Place] = []
+  while story.stretch != .point, story.now < 90 {
+    if helps, let choice = story.suggestion { story.act(choice) }
+    story.advance(by: 1 / 30.0)
+    if story.place != places.last { places.append(story.place) }
+    for voice in story.voices where begun[voice.name] == nil { begun[voice.name] = voice.since }
+  }
+  let looked = try #require(begun["empty"]), asked = try #require(begun["long"])
+  let up = try #require(begun["up"]), help = try #require(begun["help"])
+  #expect(begun["other"]! < begun["check"]! && begun["check"]! < looked && looked < asked)
+  #expect(asked < up && up < help && help < begun["Dial"]!)
+  #expect(up - gone > 30 && up - gone < 45, "\(up - gone)")
+  #expect(places.suffix(2) == [.east, .edge])
+  #expect(story.call.map { $0 < 3 } == true)
+}
+
 /// Elin says "No, look at him" only to somebody who looked elsewhere, and never over herself.
 @Test func shallowsAnswersWhatThePlayerDoes() throws {
   let script = try script()
@@ -137,7 +160,7 @@ private func recordings() throws -> Acts {
   #expect((story.call != nil) == [.point, .cross, .search, .found, .sand].contains(stretch))
   let people = Set(story.shot.people.map(\.id))
   #expect(people.contains("elin") && people.contains("sara"))
-  #expect(people.contains("tomas") == ![.alarm, .point, .cross, .search].contains(stretch))
+  #expect(people.contains("tomas") == ![.wait, .alarm, .point, .cross, .search].contains(stretch))
   let suite = "ShallowsTests-\(stretch)"
   let store = try #require(UserDefaults(suiteName: suite))
   defer { store.removePersistentDomain(forName: suite) }

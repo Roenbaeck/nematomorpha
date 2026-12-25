@@ -18,7 +18,7 @@ vertex Person enact(uint id [[vertex_id]],device const PersonVertex* data [[buff
     uint4 j=uint4(v.joint,v.joint>>8,v.joint>>16,v.joint>>24)&255u;
     float4 w=unpack_unorm4x8_to_float(v.weight);
     float4x4 skin=poses[j.x]*w.x+poses[j.y]*w.y+poses[j.z]*w.z+poses[j.w]*w.w;
-    float3 p=refracted((skin*float4(pt,1.)).xyz,s,q);
+    float3 p=refracted((skin*float4(pt,1.)).xyz,s);
     Person o;
     o.clip=project(p,s);o.pos=p;o.cut=p.z*level.x+level.y;
     o.n=(skin*float4(v.n.xyz,0.)).xyz;o.soft=o.n;

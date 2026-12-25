@@ -264,10 +264,20 @@ def under():
     for t,f in [(5.0,.8),(5.47,.95),(5.93,1),(6.40,.9),(6.57,.6)]:e.lay(board('bare',f*.62,.8),t-.03,1,rng.uniform(-.08,.05))
     for t,f in [(7.1,.8),(7.45,.6)]:e.lay(band(board('bare',f*.75,.3),None,1500),t,1,.04)
     master('Under',x+e.x,-26)
+def wait():
+    """Sara turns round in the shallows. Then the lake goes back to what it was, and nothing comes up."""
+    b=Bed(16)
+    for f,pan in [((1.13,1.30),.34),((1.63,1.85),.33)]:stride(b,f,.62,.45,pan,.3*(-1)**(pan<.34),.5)
+    # Small waves under the boards, further and further apart, and water that drips from Elin.
+    laps(b,.4,5.5,.34,(.7,1.4));laps(b,6,14.6,.22,(1.7,3.2),.25)
+    x=b.x;k=int(.0061*hz);x[k:]+=x[:-k]*.24;k=int(.0137*hz);x[k:]-=x[:-k]*.13
+    t=.3
+    while t<13:b.lay(drop('wood' if rng.random()<.6 else 'water',rng.uniform(.3,.8)),t,1.1,rng.uniform(-.1,.1));t+=rng.exponential(.25+.09*t)+.05
+    master('Wait',trees(b.x,.05),-34)
 def alarm():
-    """Sara turns round in the shallows in two quick steps, comes closer, stops, and wades on to look."""
+    """Sara comes closer, stops, and wades on to look."""
     b=Bed(7.5)
-    for f,k,pan in [((.72,1.0),.8,.34),((1.22,1.5),.8,.33),((2.23,2.80),.85,.30),((4.80,5.20),.7,.26),((5.37,6.10),.7,.22),((6.33,6.53),.4,.20)]:stride(b,f,k,.45,pan,.3 if k==.8 else -.3,.5)
+    for f,k,pan in [((2.23,2.80),.85,.30),((4.80,5.20),.7,.26),((5.37,6.10),.7,.22),((6.33,6.53),.4,.20)]:stride(b,f,k,.45,pan,.3 if k==.8 else -.3,.5)
     for t in (6.36,6.44):b.lay(slosh(.8,.32,.5,.2,.4),t,1,.20)      # her hands
     laps(b,.1,6.8,.30);laps(b,2.9,4.7,.4,(.5,.9),.4)
     master('Alarm',trees(b.x,.06),-31)
@@ -404,12 +414,12 @@ def feet():
     """Reads the finished performances. Takes a minute."""
     sys.dont_write_bytecode=True;sys.path[:0]=[str(root/'Tools/Shallows'),str(root/'Tools/Cast')];import acts_elin,acts_tomas,acts_others
     every={**acts_elin.ACTS,**acts_tomas.ACTS,**acts_others.ACTS}
-    for name in ['tomas.wade','elin.climb','sara.alarm','sara.cross','johan.run','elin.enter','johan.bring','sara.bring','elin.fallback']:
+    for name in ['tomas.wade','elin.climb','sara.turn','sara.alarm','sara.cross','johan.run','elin.enter','johan.bring','sara.bring','elin.fallback']:
         on=[[(q[0]/30,(q[0]+q[1])/30) for q in side] for side in every[name][1]().record['plants'].values()]
         print(name,*['(%.2f,%.2f)'%f for f in sorted((a[1],b[0]) for side in on for a,b in zip(side,side[1:]))],flush=True)
 
 if __name__=='__main__':
     if sys.argv[1:]==['feet']:sys.exit(feet())
-    for name,make in dict(Wade=wade,Climb=climb,Under=under,Alarm=alarm,Dial=dial,Cross=cross,Search=search,Run=run,Found=found,Press=press,Siren=siren,Crew=crew).items():
+    for name,make in dict(Wade=wade,Climb=climb,Under=under,Wait=wait,Alarm=alarm,Dial=dial,Cross=cross,Search=search,Run=run,Found=found,Press=press,Siren=siren,Crew=crew).items():
         if len(sys.argv)<2 or name in sys.argv[1:]:
             rng=np.random.default_rng(1852+sum(map(ord,name)));make()

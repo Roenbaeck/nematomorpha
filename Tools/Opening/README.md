@@ -52,6 +52,8 @@ Blender exports the pier and the beach in metres, and a full-body performance. T
 
 ### The beach
 
+The people on the beach belong to the next scene and are described in [its script](../Shallows/README.md#people). `PierShot.bathers` puts them here from the first picture, so that nobody turns up from nowhere twelve minutes later. Johan and Vera stand further along the sand than they do then, because the hatch must stay free. The test `bathersWereThereAllAlong` checks that, and that the man in the shirt is not in the film. The childhood picture leaves them all out.
+
 `pier.py` builds the pier and calls the other scripts for the rest:
 
 | File | Contents |

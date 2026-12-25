@@ -112,6 +112,7 @@ final class ScreenTests: XCTestCase {
         shallows(app, "Wading", nil)
         shallows(app, "Beside Elin", "Go over to Elin")
         shallows(app, "Picture", "Show her the picture")
+        shallows(app, "Other side", "Look on the other side", timeout: 60)
         shallows(app, "Pointing", "The white board", timeout: 60)
         XCTAssertTrue(app.staticTexts["112"].exists)
         shallows(app, "Running", "Run ashore", timeout: 30)
