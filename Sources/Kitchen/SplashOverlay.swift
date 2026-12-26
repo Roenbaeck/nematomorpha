@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SplashOverlay: View {
-  enum Exit { case again, opening, morning }
+  enum Exit { case again, opening, morning, onward }
   let model: SplashSequence
   let captions: Bool
   let send: (SplashChoice) -> Void
@@ -27,8 +27,11 @@ struct SplashOverlay: View {
           VStack(spacing: 14) {
             Text("CHAPTER ONE    ·    7").font(.caption.bold()).tracking(2.6).foregroundStyle(Palette.cream)
             Text("The depth").font(.system(size: 34, design: .serif))
-            Text("The following Saturday").foregroundStyle(Palette.cream)
-            PillButton("Scene options", "ellipsis", icon: true) { options = true }.padding(.top, 14)
+            Text("The following Saturday   ·   Eight days later").foregroundStyle(Palette.cream)
+            HStack(spacing: 10) {
+              PillButton("Go on", "chevron.right", primary: true) { leave(.onward) }
+              PillButton("Scene options", "ellipsis", icon: true) { options = true }
+            }.padding(.top, 14)
           }
         } else if model.beat == .memory {
           memory(size)

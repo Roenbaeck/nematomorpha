@@ -1,4 +1,4 @@
-"""Lay the audible sources from KitchenPreview --morning or --splash --score under a 30 Hz capture."""
+"""Lay the audible sources from KitchenPreview --morning, --splash or --depth --score under a 30 Hz capture."""
 from pathlib import Path
 import math
 import subprocess

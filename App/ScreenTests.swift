@@ -2,6 +2,86 @@ import XCTest
 
 final class ScreenTests: XCTestCase {
     @MainActor
+    func testDepthFromMenu() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--opening-test"]
+        app.launch()
+        func tap(_ title: String) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 20), title)
+            item.tap()
+        }
+        tap("Scene options")
+        tap("The depth")
+        tap("Open article")
+        tap("Back to Elin")
+        tap("Scene options")
+        tap("Close")
+        XCTAssertTrue(app.buttons["Send What for?"].waitForExistence(timeout: 8))
+        tap("Scene options")
+        tap("Start again")
+        XCTAssertTrue(app.buttons["Open article"].waitForExistence(timeout: 6))
+        app.terminate()
+    }
+
+    @MainActor
+    func testDepth() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--depth-test"]
+        app.launch()
+        func tap(_ title: String, _ timeout: Double = 8) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: timeout), title)
+            item.tap()
+        }
+        func shot(_ name: String) {
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        func drag(_ start: CGVector, _ end: CGVector) {
+            app.coordinate(withNormalizedOffset: start).press(forDuration: 0.1,
+                thenDragTo: app.coordinate(withNormalizedOffset: end))
+        }
+
+        XCTAssertTrue(app.buttons["Open article"].waitForExistence(timeout: 12))
+        shot("A link from Elin")
+        tap("Open article")
+        XCTAssertTrue(app.buttons["Enlarge photograph"].waitForExistence(timeout: 5))
+        shot("Local news")
+        tap("Enlarge photograph")
+        tap("Close photograph")
+        app.terminate()
+        app.launchArguments.append("--keep")
+        app.launch()
+        XCTAssertTrue(app.buttons["Back to Elin"].waitForExistence(timeout: 8))
+        drag(CGVector(dx: 0.28, dy: 0.5), CGVector(dx: 0.83, dy: 0.5))
+        XCTAssertTrue(app.staticTexts["I looked up the pool."].waitForExistence(timeout: 8))
+        tap("Send What for?")
+        XCTAssertFalse(app.buttons["Put phone away"].exists)
+        let last = app.staticTexts["I wanted to know if she could stand."]
+        XCTAssertTrue(last.waitForExistence(timeout: 16))
+        XCTAssertTrue(app.buttons["Put phone away"].waitForExistence(timeout: 6))
+        shot("Elin’s last line")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(last.waitForExistence(timeout: 8))
+        shot("Returning to the thread")
+        tap("Reopen article")
+        tap("Back to Elin")
+        XCTAssertTrue(last.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Send What for?"].exists)
+        drag(CGVector(dx: 0.65, dy: 0.28), CGVector(dx: 0.65, dy: 0.84))
+        XCTAssertTrue(app.staticTexts["END OF CHAPTER ONE"].waitForExistence(timeout: 6))
+        tap("Read again")
+        XCTAssertTrue(app.buttons["Open article"].waitForExistence(timeout: 8))
+        app.terminate()
+    }
+
+    @MainActor
     func testBeforeSplash() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -49,6 +129,13 @@ final class ScreenTests: XCTestCase {
         app.launch()
         tap("Put phone away", 30)
         XCTAssertTrue(app.staticTexts["The depth"].waitForExistence(timeout: 8))
+        tap("Go on")
+        tap("Open article")
+        tap("Back to Elin")
+        XCTAssertTrue(app.staticTexts["I looked up the pool."].waitForExistence(timeout: 9))
+        tap("Send What for?")
+        tap("Put phone away")
+        XCTAssertTrue(app.staticTexts["END OF CHAPTER ONE"].waitForExistence(timeout: 7))
         app.terminate()
     }
 
@@ -148,6 +235,12 @@ final class ScreenTests: XCTestCase {
         button("Send to Mum").tap()
         button("Put phone away").tap()
         XCTAssertTrue(app.staticTexts["The depth"].waitForExistence(timeout: 10))
+        button("Go on").tap()
+        button("Open article").tap()
+        button("Back to Elin").tap()
+        button("Send What for?").tap()
+        button("Put phone away").tap()
+        XCTAssertTrue(app.staticTexts["END OF CHAPTER ONE"].waitForExistence(timeout: 7))
     }
 
     @MainActor

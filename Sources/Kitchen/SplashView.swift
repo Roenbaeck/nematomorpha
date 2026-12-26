@@ -11,7 +11,7 @@ private typealias SplashPlayer = ScenePlayer<SplashSequence>
     Task {
       do {
         let args = ProcessInfo.processInfo.arguments
-        let silent = args.contains("--splash-test") || args.contains("--morning-test") || PierFilm.testing
+        let silent = SplashProgress.testing
         let store = silent ? UserDefaults(suiteName: "SplashUITest")! : .standard
         if entry == .again || silent && !args.contains("--keep") {
           store.removeObject(forKey: SplashProgress.key)

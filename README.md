@@ -81,9 +81,19 @@ Saturday morning, immediately after the kiosk. Continue from **The painted sun**
 * Drag the filmstrip, step a frame at a time or play the recording. Pause and tap two details in the **same** picture. Tap a mark again to clear it. A different frame starts a new pair.
 * After two uncertain tries, **Play slowly** offers two enlarged views of the same instant. **Full frame** returns to the whole picture.
 * Play it again when Elin asks, hand her the phone, then answer her in your own time. Let her see the still you chose. **Send to Mum** puts one approved photo into the fictional family thread. It never uses Messages, Photos or the network.
-* Swipe down or choose **Put phone away** to end at the title for **The depth**.
+* Swipe down or choose **Put phone away**. At the title for **The depth**, choose **Go on**.
 
 See [scene 6 production notes](Tools/Splash/README.md) for both walkthroughs and how to rebuild the performances.
+
+## The depth
+
+The following Saturday, eight days after the drowning. Continue from **Before the splash**, open **… → The depth** on the first screen, or launch with `--depth`.
+
+* Tap Elin’s link to read the local paper. Tap the photograph to look closer, then tap it again or use the close button.
+* Swipe right or tap **Elin** to return to the conversation. Tap **What for?** when you want to send it. Tap the small link to reread the article at any time.
+* After the last message, swipe down or tap **Put phone away** to finish Chapter One. You can leave the phone up as long as you like. The opening menu can take you back to your saved page or message.
+
+The paper and all messages are part of the game and work offline. See [scene 7 production notes](Tools/Depth/README.md) for the walkthrough, artwork and sound.
 
 ### Check the scenes
 
@@ -100,7 +110,7 @@ The package tests play the beach through with and without the player’s help. T
 xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
 ```
 
-In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, the kitchen, the return to the kiosk and the comparison with Elin. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, the kitchen, the return to the kiosk, the comparison with Elin and the final text exchange. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** exports the original uninterrupted 48-second face performance for comparisons. It moves in on her fingers automatically. The interactive [kitchen review](Tools/Review/README.md) runs in the app.
 

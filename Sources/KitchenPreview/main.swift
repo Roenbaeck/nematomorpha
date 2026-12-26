@@ -32,14 +32,15 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
     home: args.contains("--home"), uncertain: args.contains("--uncertain"),
     known: args.contains("--known"), kept: option("--mum-frame").flatMap(Int.init),
     aspect: Float(width)/Float(height)) : nil
-  let r = opening || comparison ? nil : try KitchenRenderer()
-  let device = splash?.device ?? pier?.device ?? r!.device
+  var depth = args.contains("--depth") ? DepthPreview() : nil
+  let r = opening || comparison || depth != nil ? nil : try KitchenRenderer()
+  let device = splash?.device ?? pier?.device ?? r?.device
   let movie = args.contains("--frames")
   let d = MTLTextureDescriptor.texture2DDescriptor(
     pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
   d.storageMode = .shared
   d.usage = .renderTarget
-  let texture = device.makeTexture(descriptor: d)!
+  let texture = device?.makeTexture(descriptor: d)
   let fps = 30.0
   func option(_ name: String) -> String? {
     args.firstIndex(of: name).map { args[$0 + 1] }
@@ -55,7 +56,8 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // Several stills at once: --still a%d.png 1,2.5,7. A film: --frames [--start s] [--length s].
   // Scene 5: --morning [--calls] [--kiosk-first] [--skip-pier] [--score]
   // Scene 6: --splash [--home] [--known] [--uncertain] [--mum-frame N] [--score]
-  if comparison || morning || shallows || evening || option("--stage") != nil {
+  // Scene 7: --depth [--score]
+  if depth != nil || comparison || morning || shallows || evening || option("--stage") != nil {
     let patient = args.contains("--patient")
     var scene: (any ScenePreview)? =
       morning
@@ -66,6 +68,14 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
           pier!, from: option("--from"), patient: patient, straight: args.contains("--straight")) : nil
     let stage = try option("--stage").map { try StagePreview($0) }
     let start = Double(option("--start") ?? "0")!
+    if args.contains("--score"), var visit = depth {
+      for frame in 0..<18000 {
+        visit.advance(to: Double(frame) / fps)
+        for sound in visit.soundtrack { print(sound) }
+        if visit.ended { print("end", frame); return }
+      }
+      throw CocoaError(.fileReadCorruptFile)
+    }
     if args.contains("--score"), let splash {
       for frame in 0..<18000 {
         splash.advance(to: Double(frame) / fps)
@@ -89,22 +99,28 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
     var picture = Data(count: width * height * 4)
     for (i, time) in times.enumerated() {
       try autoreleasepool {
-        if let splash {
-          splash.advance(to: time)
-          try splash.render(into: texture)
-        } else if let pier {
-          scene?.advance(to: time)
-          var shot = stage?.shot(at: time) ?? scene!.shot
-          if let aim = triple("--aim"), let scene {
-            shot = scene.shot(
-              at: aim, reach: Float(option("--reach") ?? "0.33")!, from: triple("--eye"))
+        if depth != nil {
+          depth?.advance(to: time)
+          depth?.draw(&picture, width: width, height: height)
+        } else {
+          guard let texture else { throw CocoaError(.fileReadUnknown) }
+          if let splash {
+            splash.advance(to: time)
+            try splash.render(into: texture)
+          } else if let pier {
+            scene?.advance(to: time)
+            var shot = stage?.shot(at: time) ?? scene!.shot
+            if let aim = triple("--aim"), let scene {
+              shot = scene.shot(
+                at: aim, reach: Float(option("--reach") ?? "0.33")!, from: triple("--eye"))
+            }
+            try pier.render(into: texture, shot: shot)
           }
-          try pier.render(into: texture, shot: shot)
-        }
-        picture.withUnsafeMutableBytes {
-          texture.getBytes(
-            $0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height),
-            mipmapLevel: 0)
+          picture.withUnsafeMutableBytes {
+            texture.getBytes(
+              $0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height),
+              mipmapLevel: 0)
+          }
         }
         if !args.contains("--bare") {
           scene?.overlay(&picture, width: width, height: height)
@@ -115,6 +131,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
         } else {
           let name = option("--still")!.replacingOccurrences(of: "%d", with: String(i))
           try save(picture, width: width, height: height, to: name)
+          if let depth { print(name, time, depth.place) }
           if let splash { print(name, time, splash.place.0, splash.place.1) }
           if let scene {
             print(name, time, scene.place.0, String(format: "%.1f", scene.place.1))
@@ -124,6 +141,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
     }
     return
   }
+  guard let texture else { throw CocoaError(.fileReadUnknown) }
   var buffer = Data(count: width * height * 4)
   for i in 0..<(movie ? Int(ceil((r?.performance.duration ?? (tour ? 40 : 14)) * fps)) : 1) {
     try autoreleasepool {
