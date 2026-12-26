@@ -2,6 +2,85 @@ import XCTest
 
 final class ScreenTests: XCTestCase {
     @MainActor
+    func testPool() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--pool-test"]
+        app.launch()
+        func tap(_ title: String, _ timeout: Double = 25) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: timeout), title)
+            item.tap()
+        }
+        func shot(_ name: String) {
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        tap("Check your phone", 45)
+        tap("Go to the entrance")
+        tap("Saturday’s article")
+        shot("Then and now")
+        tap("Read article")
+        tap("Back to Photo")
+        tap("Lower phone")
+        tap("Go inside")
+        tap("Go closer")
+        tap("Where are you?")
+        tap("Turn towards Elin")
+        tap("Speak to Elin")
+        tap("Check the little pocket")
+        tap("Ten-krona coin")
+        tap("Did you find out?")
+        tap("Go to the window")
+        tap("Read the blue number")
+        tap("Walk to the far window")
+        XCTAssertTrue(app.buttons["Read the blue number"].waitForExistence(timeout: 18))
+        app.terminate()
+        app.launchArguments = ["--pool-test", "--keep"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["1,10 m"].waitForExistence(timeout: 30))
+        shot("One reading kept")
+        tap("Read the blue number")
+        tap("Saturday’s article")
+        tap("Ladder in the photograph")
+        tap("Back to the first window")
+        tap("Point out the ladder")
+        tap("Ask at the desk")
+        tap("I keep thinking about it too", 52)
+        XCTAssertTrue(app.staticTexts["Round the other side"].waitForExistence(timeout: 24))
+        tap("Play again")
+        XCTAssertTrue(app.buttons["Check your phone"].waitForExistence(timeout: 28))
+        app.terminate()
+    }
+
+    @MainActor
+    func testPoolFromMenuAndChapterBreak() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--opening-test"]
+        app.launch()
+        func tap(_ title: String) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 35), title)
+            item.tap()
+        }
+        tap("Scene options")
+        tap("Two blue numbers")
+        tap("Check your phone")
+        tap("Scene options")
+        tap("The depth")
+        tap("Open article")
+        tap("Back to Elin")
+        tap("Send What for?")
+        tap("Put phone away")
+        tap("Chapter Two · Still Water")
+        XCTAssertTrue(app.buttons["Check your phone"].waitForExistence(timeout: 30))
+        app.terminate()
+    }
+
+    @MainActor
     func testDepthFromMenu() {
         continueAfterFailure = false
         let app = XCUIApplication()

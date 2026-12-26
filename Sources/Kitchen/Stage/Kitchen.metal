@@ -152,9 +152,31 @@ vertex Out poseVertex(uint id [[vertex_id]],device const Mesh* vertices [[buffer
     p.xy=rot(p.xy,-.15*torso);
     n.xy=rot(n.xy,-.15*torso);
     p+=float3(.004*h*sin(s.frame.x*2.7),-s.pose.w,.0032*s.frame.w)*(1-.7*h);
+    // The fingers already curl around a cylinder. Turn the axis from her
+    // little finger to her index finger upright, then follow the paper cup.
+    // The rim and the wrist use the same path in Pool/Hall.metal.
+    if(s.saturday.w>1. && h>.03) {
+        float sip=s.saturday.w-1.;
+        float3x3 grip=transpose(float3x3(float3(.552,-.403,.730),float3(.831,.192,-.522),
+                                        float3(.070,.895,.441)));
+        float3 hand=grip*(v.p.xyz-float3(-.09465,-.3135,1.323));
+        float3 hn=grip*v.n.xyz;
+        float r=length(hand.xy);
+        float tilt=-.03-.545*smoothstep(.71,1.,sip);
+        float radius=.032+.071*hand.z;
+        if(r<radius && r>.0001 && m==0)hand.xy*=mix(1.,radius/r,.94);
+        hand.z-=.055+.064*smoothstep(.038,.142,-hand.x);
+        hand.yz=rot(hand.yz,tilt);
+        hn.yz=rot(hn.yz,tilt);
+        hand+=mix(float3(-.129,-.319,1.117),float3(.0,-.191,1.469),sip);
+        float follow=smoothstep(.065,.95,h)*smoothstep(0.,.32,sip);
+        p=mix(p,hand,follow);
+        n=normalize(mix(n,hn,follow));
+    }
     float3 q=p-float3(-.055,-1.20,1.521);
     q.yz=rot(q.yz,.102445);
     float2 ndc=q.xz*(2*37./36.)/q.y*crop(s)*s.frame.z+center(s);
+    if(s.saturday.w>.5) ndc+=s.saturday.yz;
     return {float4(ndc*q.y,q.y-.1,q.y),normalize(n),p,v.p.xyz,v.uv,ndc,aux,local};
 }
 float3 spec(float3 n,float3 l,float3 v,float shininess,float3 color) {
@@ -401,6 +423,11 @@ fragment float4 portrait(Out i [[stage_in]],constant Score& s [[buffer(1)]],
         warm=float3(.94,.91,.86);
         cold=float3(.61,.79,.96);
     }
+    if(s.saturday.w>.5) {
+        key=normalize(float3(-.46,-.68,.64));
+        warm=float3(.83,.92,.85);
+        cold=float3(.42,.78,.85);
+    }
     float3 phone=normalize(float3(-.24,-.57,1.08)-pos);
     float4 t=tex.sample(linearTex,i.uv.xy);
     float3 albedo=pow(t.rgb,float3(2.2));
@@ -479,6 +506,7 @@ fragment float4 portrait(Out i [[stage_in]],constant Score& s [[buffer(1)]],
         color=albedo*float3(.72,.64,.59)*direct*(.58+.42*saturate(-n.y))*
             (1.-.76*smoothstep(.007,.023,abs(i.rest.x)));
     }
+    if(s.saturday.w>1. && m==0)color*=float3(.94,.69,.63);
     if(s.saturday.x>.5)color=color*float3(1.15,1.28,1.4)+.007;
     color=pow(max(float3(0),color/(color+.79)),float3(.50));
     return float4(finish(color,i.xy,s),alpha);

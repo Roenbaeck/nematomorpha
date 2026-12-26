@@ -106,7 +106,39 @@ public final class KitchenRenderer {
   }
 
   func render(into target: MTLTexture, score: Uniforms, drawable: CAMetalDrawable?) throws {
+    try frame(into: target, drawable: drawable) { e in
+      var u = score
+      e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
+      e.setRenderPipelineState(room)
+      e.setFragmentTexture(kitchen, index: 0)
+      e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+      portrait(score, on: e)
+    }
+  }
+
+  func portrait(_ score: Uniforms, on e: MTLRenderCommandEncoder) {
     var u = score
+    let size = MemoryLayout<Uniforms>.stride
+    e.setVertexBytes(&u, length: size, index: 1)
+    e.setFragmentBytes(&u, length: size, index: 1)
+    e.setDepthStencilState(depthState)
+    e.setRenderPipelineState(person)
+    e.setVertexBuffer(mesh, offset: 0, index: 0)
+    e.setFragmentTexture(pores, index: 1)
+    e.setFragmentTexture(complexion, index: 2)
+    e.setFragmentTexture(features, index: 3)
+    e.setFragmentTexture(skinDetails, index: 4)
+    for (part, tex) in zip(asset.parts, surfaces) {
+      e.setFragmentTexture(tex, index: 0)
+      e.drawIndexedPrimitives(
+        type: .triangle, indexCount: part.count, indexType: .uint32, indexBuffer: mesh,
+        indexBufferOffset: asset.vertices * asset.stride + part.first * 4)
+    }
+  }
+
+  /// Keep the portrait, its depth buffer and the display clock together in both locations.
+  func frame(into target: MTLTexture, drawable: CAMetalDrawable?,
+             draw: (MTLRenderCommandEncoder) -> Void) throws {
     if depth?.width != target.width || depth?.height != target.height {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: .depth32Float, width: target.width, height: target.height, mipmapped: false)
@@ -139,25 +171,7 @@ public final class KitchenRenderer {
     guard depth != nil, let cb = queue.makeCommandBuffer(),
       let e = cb.makeRenderCommandEncoder(descriptor: pass)
     else { throw Failure("Cannot encode frame") }
-    let size = MemoryLayout<Uniforms>.stride
-    e.setVertexBytes(&u, length: size, index: 1)
-    e.setFragmentBytes(&u, length: size, index: 1)
-    e.setRenderPipelineState(room)
-    e.setFragmentTexture(kitchen, index: 0)
-    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-    e.setDepthStencilState(depthState)
-    e.setRenderPipelineState(person)
-    e.setVertexBuffer(mesh, offset: 0, index: 0)
-    e.setFragmentTexture(pores, index: 1)
-    e.setFragmentTexture(complexion, index: 2)
-    e.setFragmentTexture(features, index: 3)
-    e.setFragmentTexture(skinDetails, index: 4)
-    for (part, tex) in zip(asset.parts, surfaces) {
-      e.setFragmentTexture(tex, index: 0)
-      e.drawIndexedPrimitives(
-        type: .triangle, indexCount: part.count, indexType: .uint32, indexBuffer: mesh,
-        indexBufferOffset: asset.vertices * asset.stride + part.first * 4)
-    }
+    draw(e)
     e.endEncoding()
     if let drawable {
       if let row = traceFrame { row.trace.watch(row.index, drawable: drawable, buffer: cb) }

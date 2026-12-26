@@ -14,6 +14,7 @@ struct DepthArticle: View {
   let scale: CGFloat
   let photo: Double
   let send: (DepthChoice) -> Void
+  var returnTo = "Elin"
 
   var body: some View {
     let width = min(size.width * 0.855, 875*scale)
@@ -28,7 +29,7 @@ struct DepthArticle: View {
         }.frame(maxHeight: .infinity)
         Rectangle().fill(ink.opacity(0.25)).frame(height: 0.7)
         HStack {
-          Label("Swipe right to return to Elin", systemImage: "arrow.right")
+          Label("Swipe right to return to \(returnTo)", systemImage: "arrow.right")
           Spacer()
           Text("Local news").bold()
         }.font(.system(size: 13*scale)).foregroundStyle(ink.opacity(0.72))
@@ -61,10 +62,10 @@ struct DepthArticle: View {
         .font(.system(size: 35*scale, weight: .black, design: .serif)).tracking(-1.6*scale)
       HStack {
         Button { send(.back) } label: {
-          Label("Elin", systemImage: "chevron.left")
+          Label(returnTo, systemImage: "chevron.left")
             .font(.system(size: 16*scale, weight: .semibold))
             .frame(minWidth: 60, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-        }.accessibilityLabel("Back to Elin")
+        }.accessibilityLabel("Back to \(returnTo)")
         Spacer()
         Text("Saturday").font(.system(size: 14*scale, weight: .medium))
       }

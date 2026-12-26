@@ -9,7 +9,7 @@ struct SplashProgress: Codable, Equatable {
   static var testing: Bool {
     let args = ProcessInfo.processInfo.arguments
     return args.contains("--splash-test") || args.contains("--morning-test")
-      || args.contains("--depth-test") || PierFilm.testing
+      || args.contains("--depth-test") || args.contains("--pool-test") || PierFilm.testing
   }
   var film: PierFilm
   var morning: MorningProgress
