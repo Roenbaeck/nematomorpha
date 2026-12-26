@@ -7,7 +7,7 @@ struct DepthArticle: View {
   static let linkTitle = "Lövvik pool closed for the afternoon"
   static let headline = "Woman dies after being pulled from pool"
   static let entrance = Album.load("Entrance", scene: "Depth")
-  static let description = "Empty tiled entrance to the indoor pool. A handwritten sign on the door says “Closed for the rest of the day” in Swedish."
+  static let description = "Through the left door, a ladder with yellow grips at the corner of the pool. A handwritten sign on the door says “Closed for the rest of the day” in Swedish."
   private let ink = Color(red: 0.085, green: 0.116, blue: 0.124)
   private let red = Color(red: 0.71, green: 0.167, blue: 0.113)
   let size: CGSize

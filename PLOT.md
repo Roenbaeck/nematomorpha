@@ -267,40 +267,107 @@ When the two of you are out of each other's sight, tap **Where are you?** and tu
 
 ### 1 · Two blue numbers
 
-*Monday, 08:35 · Lövvik swimming hall · 3–4 minutes*
+*Monday, 08:35 · Lövvik swimming hall · 4–5 minutes*
 
 You're supposed to be picking Elin up at the bus stop outside the pool. The bus has been and gone. Your coffee's getting cold. **Check your phone.**
 
 > **Elin** — I'm inside.\
 > **Elin** — Bring a ten if you've got one.
 
-**Go through the entrance in the photograph.** The handwritten notice is gone. Two little rectangles of tape are still on the glass. You can open Saturday's article and hold the picture up to the doors.
+**Go through the entrance in the photograph.** The handwritten notice is gone. Two little rectangles of tape are still on the glass. You can open Saturday's article and hold the picture up to the doors. That's as far as the photograph takes you. The pool has reopened.
 
 Through the glass a figure in a red swimming cap is quite motionless, upright in the water. As you come closer she pushes off the end and swims a length.
 
 Elin is in the public gallery trying to get a coffee out of a machine. Check the little pocket in your bag for a ten-krona coin or offer her your cup. If you give her yours she takes a mouthful before she remembers how much sugar you have in it.
 
-> **You** — Did you find out?\
-> **Elin** — The website says it's twenty-five metres long. I knew that when I was six.
+**Ask Elin how deep the water was.** Pick up the question she left on your phone on Saturday.
 
-**Walk the length of the gallery.** Tap the blue figures on the tiles just above the water. At the near end the sign reads **1,10 m**. From here the far wall is a strip of white in the glare. Go along to the second window. As the swimmer turns at the starting blocks, you can see the other number. **2,10 m**.
+> **You** — The woman they pulled out on Saturday. Did you find out how deep the water was?\
+> **Elin** — The website says it's twenty-five metres long. I knew that when I was six.\
+> **You** — You wanted to know if she could stand up.
 
-You can find the markings in either order. Elin reads each one aloud. If you miss one, she wipes a circle in the condensation on the glass in front of it.
+Elin looks past you at the glass.
 
-**Try to place the woman.** Tap the ladder in Saturday's photograph, then point it out to Elin through the glass. It's at the shallow end.
+> **Elin** — Did you see the woman in the red cap when you came in?\
+> **You** — Yeah. I waited for her to move.\
+> **Elin** — So did I.
 
-> **You** — That's where they took the picture.\
-> **Elin** — Yes. I got that far on Saturday.
+Give her a moment. She looks down at her phone.
 
-Nothing in the article says where the woman was found. You can go back to the desk with Elin and ask. The attendant glances at the queue of people behind you. “We aren't talking about Saturday.” Elin says sorry and gets you both out of there.
+> **Elin** — There was a woman on the radio yesterday. She was there when it happened.\
+> **You** — Did she see what happened?\
+> **Elin** — She was the one who found her. Listen.
 
-> **Elin** — I thought I'd be able to tell.\
-> **You** — From what?\
-> **Elin** — I don't know. I thought there'd be a bit nobody was swimming in.
+**Play the interview.** Elin holds her phone out over the ledge. On the screen is a short item from Sunday's local news, *Saturday at the pool*. Tap the screen to play or pause it. **Transcript** holds your place. The hall is still audible behind the little speaker.
 
-At the door you can say **He was only in up to his belt** or **I keep thinking about it too**. If you mention Tomas, she says, “He was standing there for ages.” If you take the second line, she says, “Good. Well. You know what I mean.”
+> **Radio Lövvik** — Can you tell us what happened?\
+> **Swimmer** — I was doing backstroke. I'd pushed off from the starting blocks and swum a length. When I reached back for the wall, I caught somebody's shoulder.
 
-Keep the two depths. Leave the question open.
+A pause.
+
+> **Swimmer** — I said sorry.
+
+She draws a breath.
+
+> **Swimmer** — I remember saying sorry twice before I realised she wasn't moving.
+
+Elin lowers the phone.
+
+> **Elin** — Which end has the starting blocks?
+
+**Find where the swimmer started.** Go to the window. You can see the woman in the red cap and a ladder with yellow grips. Walk to the far window or swipe left along the gallery. You can go back and forth and replay the interview. Neither ladder tells you anything about Saturday.
+
+Tap any of the five starting blocks.
+
+> **You** — There. Those are the starting blocks.\
+> **Elin** — They used to paint the depth on the tiles. Just above the water.
+
+**Read the blue figures.** If you're having trouble making them out, Elin wipes the glass with her sleeve. Tap **2,10 m** on the tiles.
+
+> **Elin** — Two metres ten.\
+> **You** — That's over my head.
+
+You can find the number before the blocks. In that case Elin skips the hint about the tiles. Once you've pointed out both, she looks down the length of the pool.
+
+> **Elin** — She swam a whole length. From here.
+
+**Follow the red cap.** Wait for the player to choose to follow her.
+
+> **You** — Watch the woman in the red cap.
+
+She turns at the blocks. Walk with her along the gallery. Let the player hear the splashes and the sound of their own shoes on the floor. Keep the same swimmer in sight all the way to the other wall. She's swimming front crawl this morning. She's just someone doing lengths.
+
+> **Elin** — There. That's the wall she reached for.
+
+Elin clears the glass. Leave the second number for the player to read. Tap **1,10 m**.
+
+> **Elin** — One metre ten.\
+> **You** — She could have stood up.\
+> **Elin** — Yeah.
+
+Let the woman in the red cap swim away.
+
+> **You** — That's where they found her, though. She could've gone under further out.\
+> **Elin** — I know.
+
+**Ask at the desk** or go straight to the door. If you ask, the attendant glances at the queue behind you.
+
+> **You** — Excuse me. The woman on Saturday. Did anyone see her go under?\
+> **Attendant** — We aren't talking about Saturday.\
+> **Elin** — I'm sorry. Come on.
+
+**At the door, bring up Tomas.** Give the player time to make the connection before either of you says his name.
+
+> **You** — You're thinking about Tomas, aren't you?\
+> **Elin** — He wasn't even swimming.
+
+She looks back through the glass.
+
+> **Elin** — He was just standing there.
+
+You can say **He was only in up to his belt**. Elin says, “He was standing there for ages.” Or say **I keep thinking about it too**. “Good. Well. You know what I mean.”
+
+The swimmer can place the moment she touched the woman's shoulder. Nobody here has told you what happened in the minutes before that.
 
 ### 2 · Round the other side
 
@@ -559,7 +626,7 @@ There's nothing underneath.
 
 | What the siblings can put together | Where they have to stop |
 | --- | --- |
-| The pool has a shallow end and a deep end. A man has died at a separate forest lake. | The reports give no names. Neither gives the depth where the person was found. |
+| A swimmer found the woman by the wall marked **1,10 m**, opposite the starting blocks. A man has died at a separate forest lake. | The swimmer didn't see the woman go under. The siblings don't know where that happened. Neither report gives a name. |
 | The notice at Talluddsbadet concerns the water there. | A precaution tells them very little about what happened at three different places. They don't have a test result. |
 | Elin called down before the search. You heard Johan count after Tomas was brought ashore. | If he meant that count, her first shout was over long before. You don't know if he counted at another time, what he heard or where it came from. |
 | Both swimmers used to answer, even in the middle of the night. | A silent phone can't identify either of the people in the paper. Leave that discovery to the player in **The Witnesses**. |
@@ -570,11 +637,11 @@ Keep the words of both voicemails. In Chapter 3 a relative who heard a particula
 
 ### First playable build of Still Water
 
-- **Places.** Two windows and a lobby at Lövvik. One continuous walk round the boathouses, with a working door and a real sightline through the shed. Dress the existing beach for the closure and the kitchen for night. Only the patch of light outside the kitchen door needs to be visible from the passage.
-- **Sound and access.** Let Nils's words reach the gravel through the opening at the water. As you walk round the shed, let the closed doors muffle him. Directional captions should point to the audible opening. Identify him when the door opens. Provide a transcript for Sara, large type for the quotations, spoken readings of the depth markings and a tap alternative to every drag.
+- **Places.** The lobby and the full length of the public gallery at Lövvik. One continuous walk round the boathouses, with a working door and a real sightline through the shed. Dress the existing beach for the closure and the kitchen for night. Only the patch of light outside the kitchen door needs to be visible from the passage.
+- **Sound and access.** Let Nils's words reach the gravel through the opening at the water. As you walk round the shed, let the closed doors muffle him. Directional captions should point to the audible opening. Identify him when the door opens. Provide transcripts for the radio interview and Sara, large type for the quotations, spoken readings of the depth markings and a tap alternative to every drag.
 - **Continuity.** Reuse the rescue as played, including who spoke and who went for help. Mark the recollections **The evening of the rescue** and return to exactly the same present-day view. Never insert an extra cry. For a direct start, let the player choose **Elin rang them**, **We found the rope together** or **We went straight to Maj**. Let them hear the exchange on the pier before trying to place the voices.
 - **Saving.** Save at each change of place, on handing Elin's phone back and after each voice is placed. Keep the group thread available to reread. A player returning at night can go straight to the unanswered exchange without repeating a call.
-- **Playtest.** Ask “What was Johan counting?” Then ask “How sure are you that's the time he meant?” Check whether players can explain why Elin is frightened without being certain who's died. Try all three leads, including the calls route with and without a visit to the pier. Play once with the sound off.
+- **Playtest.** At the door in Lövvik, ask “Where did the swimmer find her?” and “Where did she go under?” Later ask “What was Johan counting?” Then ask “How sure are you that's the time he meant?” Check whether players can explain why Elin is frightened without being certain who's died. Try all three leads, including the calls route with and without a visit to the pier. Play once with the sound off.
 
 ## The rest of the story
 

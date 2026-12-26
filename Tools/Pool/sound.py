@@ -1,5 +1,6 @@
 """Small acoustic events, all on the same 24 kHz clock as the English dialogue."""
 from pathlib import Path
+import json
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 import subprocess
@@ -176,3 +177,26 @@ for a in [2.67,2.77,3.28,5.91,6.12,6.49]:
 wash(5.58,1.31,206,1266,.069,.76)
 wash(6.31,1.13,765,3410,.07,-.63,1.5)
 finish('Queue',.09,.36)
+
+# First length, heard from behind the glass. Pan each impact across the
+# window, leaving the turn and the call to Elin on their own tracks.
+begin(6.6)
+for x, _, time, force in json.loads((out/'Impacts.json').read_text()):
+    if time > 5.9: break
+    pan = np.clip((x-5)*.11,-.41,.63)
+    splash(time, .38+.74*force, pan)
+    wash(time,.24,1340,4760,.092*force,pan,2.4)
+finish('Crawl',.128,.72)
+
+# Follow the swimmer for a length from her approach to the starting blocks
+# (lap second 19.2). Keep her near the centre as we walk beside her.
+begin(22.8)
+for x, _, time, force in json.loads((out/'Impacts.json').read_text()):
+    if not 19.2 <= time < 42:
+        continue
+    a = time-19.2
+    pan = np.clip((x-(18.9-(time-26)*1.107))*.15, -.31, .31)
+    gain = .62 if 4.7 < a < 19.65 else .37
+    splash(a, gain*(.32+.77*force), pan)
+    wash(a, .28, 820, 3690, .076*force, pan, 2.4)
+finish('Return', .097, .76)

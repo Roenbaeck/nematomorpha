@@ -6,21 +6,46 @@
 
 - Give the red cap a few seconds. She waits for **Go closer**. Try the scene with the sound off. **Where are you?** can be repeated, and the reply points right. Tap Elin or use the button.
 - Offer your coffee on one run. On another, open the pocket and tap the brass ten. Neither choice changes what Elin knows.
-- Walk past the first number. Return after reading the second. Elin should wipe the missed one if you pause. A wipe leaves the reading up to the player. Tapping the figures again repeats the spoken measurement.
-- Look for the ladder twice. **Read article** shows the original copy. You can match the photograph to the pool without learning where the woman was found. Ask at reception on only one run. Compare the two replies at the door.
+- Tap the phone to play the interview. Check the sound against the two lines either side. The reporter and the swimmer should sound like they’re coming from the handset. Pause and read the transcript. Closing it should leave the interview paused. If opened during playback it should resume where it left off.
+- At either window, replay the interview. You should come back to the same window and keep any depth you’ve read. At the far window, try pointing to a starting block first. Try the blue number first on the other run. The two actions together make **Follow the red cap** available.
+- Follow the same woman from the deep end to the shallow end. Tap the **1,10 m** marking after Elin wipes the glass. The radio swimmer’s description places the first contact at this wall. Where the woman went under remains unknown.
+- Try **Ask at the desk** on one run. At the door, both routes should wait for **You’re thinking about Tomas, aren’t you?** before the last exchange.
 - Leave the app between windows. The scene menu resumes the saved place. **Start again** resets only Monday. A completed playthrough retains the two readings, coffee choice, visit to the desk and final answer until a new playthrough begins. The next scene has an end card only.
 
 ## Camera and sound
 
-`hall.py` builds one 25 m set, including the entrance, gallery, counter, machine and the contents of the pocket. The length runs along X. Water is at Z = 0. Cycles renders ten camera views at 2280 × 1140. The gallery walk cuts between camera positions. `Views.json` carries the cameras and projected tile and ladder positions. The same crop is used for picking and for the Metal pass.
+`hall.py` builds one 25 m set, including the entrance, gallery, counter, machine and the contents of the pocket. The length runs along X. Water is at Z = 0. The door camera renders both Saturday's 2280 × 1520 photograph and Monday's 2280 × 1140 view. Saturday has the paper notice. Monday has two pieces of tape. Both look through the left pane at the yellow grips. `Views.json` carries the cameras, the projected depth markings and the five starting blocks. The photograph is only used to compare the entrance.
 
-`Hall.metal` adds water motion, the red cap swimmer, the condensation and hand, the counter performance and the paper cup. The swimmer uses an adult head from the pier cast and articulated volumes for the strokes. Reception uses the existing Anders rig and shirt with a new performance. Elin uses her kitchen mesh and facial curves. Her hand and the cup share the grip trajectory. If changing the rim or reach, check the sip in both Metal files. The same hall reflections are printed into each English line, with a stronger right channel and a longer reflection for the call across the gallery.
+The first view of the swimmer and the two tracking shots along the gallery use 3840 × 1920 images. Metal projects them through a narrower moving camera at the same eye position. The remaining views are 2280 × 1140.
 
-The runtime assets are in `Sources/Kitchen/Stage/Pool`. To regenerate them, use Blender with Cycles and the local [dialogue environment](../Morning/README.md) with PocketSphinx available in the environment or at `work/alignment`. The Blender script uses Arial and Arial Bold from the macOS supplemental fonts. Run from the repository root.
+`Hall.metal` adds water motion, the red cap swimmer, the condensation and hand, the counter performance and the paper cup. Reception uses the existing Anders rig and shirt with a new performance. Elin uses her kitchen mesh and facial curves. Her hand and the cup share the grip trajectory. If changing the rim or reach, check the sip in both Metal files. The same hall reflections are printed into each English line, with a stronger right channel and a longer reflection for the call across the gallery.
+
+`radio.py` uses Elin’s hand and the phone from [Before the splash](../Splash/insert.py). `Radio.json` locates the screen. The waveform uses the 30 Hz audio levels in `Lines.json`. The timing, captions, transcript and replay all use the same six clips in `PoolSequence.interview`.
+
+The two new voices are fictional. `pack.py` compresses the radio dialogue and sends it through a narrow speaker response with two midrange peaks and soft saturation. A 1.1 ms reflection from the wooden ledge and a diffuse stereo return put the phone in the hall. Elin’s live voice keeps its full range. The ambience drops during playback. Use the same mix on headphones and speakers.
+
+## Swimmer
+
+`swim.py` retargets the [CMU 125_06 freestyle recording](https://motion-database.humanoids.kit.edu/details/motions/1145/?listpage=148) to the adult swimmer and suit from the pier cast. The opening pose, push, glide, breathing turns and open turns at the walls are authored here. The two 22-second lengths face opposite ways and meet at the same pose. The swimmer loops while the player looks around. Following the red cap begins at lap second 19.2 as she approaches the blocks. Carry her clock through the four gallery views and into the shot where Elin clears the glass.
+
+The cap and goggles follow the head joint. `Impacts.json` contains the XY position, time and strength of each surface entry. The spray and the sounds of the opening crawl and the return length use those same events. Run `swim.py` before `sound.py` after changing the movement.
+
+Use the [same BVH conversion and acknowledgement as the beach](../Opening/README.md#motion-capture).
+
+> The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+## Regenerating the scene
+
+The runtime assets are in `Sources/Kitchen/Stage/Pool`. The paper's photograph goes in `Stage/Depth/Entrance.jpg`. To regenerate them, use Blender with Cycles and the local [dialogue environment](../Morning/README.md) with PocketSphinx available in the environment or at `work/alignment`. The Blender script uses Arial, Arial Bold and Bradley Hand Bold from the macOS supplemental fonts. The swimmer uses NumPy, SciPy and the local rig files from [the cast build](../Cast/cast.py). Run from the repository root.
 
 ```sh
-mkdir -p work/pool
+mkdir -p work/pool work/mocap/cmu
+curl -fsSL https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/125/125_06.bvh \
+  -o work/mocap/cmu/125_06.bvh
+python Tools/Pool/swim.py
 SAMPLES=21 blender -b --factory-startup --python-exit-code 1 --python Tools/Pool/hall.py
+SAMPLES=28 blender -b --factory-startup --python-exit-code 1 --python Tools/Pool/radio.py
+python Tools/Pool/voices.py design
 python Tools/Pool/voices.py takes
 python Tools/Pool/voices.py check
 python Tools/Pool/pack.py
@@ -31,7 +56,7 @@ Set `WIDTH=840 SAMPLES=5 SHOTS="Near Far"` for draft renders under `work/pool`. 
 
 ## Walkthrough
 
-The Mac preview sends actions to the live scene. The default route compares the doors, offers coffee, waits for the wipe, visits the desk and shares the thought. Add `--alternate` to **both** preview invocations to take the coin, read the far number first, skip reception and mention Tomas.
+The Mac preview sends actions to the live scene. The default route compares the doors, offers coffee, locates the blocks first, waits for the wipe, visits the desk and shares the thought. Add `--alternate` to **both** preview invocations to take the coin, read the deep number before pointing out the blocks, replay the interview, skip reception and mention the belt.
 
 ```sh
 swift test -c release

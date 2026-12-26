@@ -2,12 +2,13 @@
 import MetalKit
 import SwiftUI
 
-/// A patient player for the walkthrough. --alternate visits the far end first,
-/// takes the coin and leaves without asking at the desk.
+/// A patient player for the walkthrough. --alternate reads the deep end first,
+/// replays the eyewitness account, takes the coin and leaves without asking at the desk.
 @MainActor public final class PoolPreview {
   private let renderer: PoolRenderer
   private let alternate: Bool
   private var model: PoolSequence
+  private var replayed = false
   private var quiet: Double?
   public var device: MTLDevice { renderer.device }
   public var place: String { model.step.rawValue }
@@ -36,18 +37,21 @@ import SwiftUI
       return wait > 3.4 ? (alternate ? .pocket : .offer) : nil
     case .pocket: return .coin
     case .drink, .change: return .ask
-    case .question: return wait > 3.15 ? .walk : nil
+    case .interview: return wait > 3.2 ? .play : nil
+    case .heard: return wait > 3.15 ? .walk : nil
     case .window:
-      if model.both { return .photo }
-      if model.seen || alternate && model.progress.seen.isEmpty && model.window == .near {
-        return wait > 3 ? .walk : nil
+      if model.window == .near { return wait > 3.2 ? .walk : nil }
+      if model.canFollow {
+        if alternate && !replayed { replayed = true; return .play }
+        return wait > 3 ? .follow : nil
       }
-      if !alternate && model.window == .near && !model.progress.wiped.contains(.near) { return nil }
-      return wait > 4 ? .read : nil
-    case .photograph: return wait > 7.4 ? .point : nil
-    case .ladder: return wait > 3.2 ? (model.window == .near ? .point : .walk) : nil
+      if alternate && model.numberAvailable { return wait > 3 ? .read : nil }
+      if !model.progress.foundBlocks { return wait > 3.4 ? .blocks : nil }
+      return model.numberAvailable && wait > 2.8 ? .read : nil
+    case .destination: return model.numberAvailable && wait > 2.9 ? .read : nil
     case .matched: return wait > 3.55 ? (alternate ? .leave : .desk) : nil
-    case .outside: return wait > 4.5 ? .answer(alternate ? .belt : .think) : nil
+    case .outside: return wait > 3 ? .tomas : nil
+    case .memory: return wait > 3.5 ? .answer(alternate ? .belt : .think) : nil
     default: return nil
     }
   }

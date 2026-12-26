@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import ImageIO
 import Testing
+import simd
 @testable import Kitchen
 
 private func gallery(_ bookmark: PoolProgress = .init()) throws -> PoolSequence {
@@ -30,12 +31,14 @@ private extension PoolSequence {
   #expect(scene.step == .doors && scene.comparing)
   scene.act(.lower)
   scene.act(.enter)
-  let swimmer = scene.shot.swim
+  let swimmer = try #require(scene.shot.swim)
+  #expect(swimmer.act == "start" && swimmer.time == 0)
   scene.advance(by: 123)
   #expect(scene.step == .still && scene.shot.swim == swimmer)
   scene.act(.closer)
   scene.advance(by: 2)
-  #expect(scene.shot.swim.x > swimmer.x && scene.shot.swim.z == 1)
+  let moving = try #require(scene.shot.swim)
+  #expect(moving.act == "lap" && moving.time > 0)
   scene.advance(by: 4)
   for _ in 0..<2 {
     scene.act(.call)
@@ -49,6 +52,44 @@ private extension PoolSequence {
   }
   scene.act(.turn)
   #expect(scene.step == .machine && scene.shot.face != nil)
+}
+
+@Test func poolStrokeJoinsThePushAndBothTurns() throws {
+  struct Layout: Decodable { let people: [String: Cast.Member] }
+  let cast = try JSONDecoder().decode(Layout.self, from: Data(contentsOf: Resources.url("Pier/Cast.json")))
+  let rig = try #require(cast.people["sara"]?.skeleton)
+  let stroke = try Acts(Data(contentsOf: Resources.url("Pool/Acts.bin")),
+                        index: Data(contentsOf: Resources.url("Pool/Acts.json")))
+  let frames = try #require(stroke.act("lap")?.count)
+  #expect(stroke.duration("lap") == 44 && stroke.act("lap")?.loop == true)
+  let impacts = try JSONDecoder().decode([SIMD4<Float>].self,
+    from: Data(contentsOf: Resources.url("Pool/Impacts.json")))
+  #expect(!impacts.isEmpty)
+  for entry in impacts {
+    let pose = try #require(stroke.pose(.init(act: "lap", time: Double(entry.z)), on: rig))
+    let error = [9, 20, 15, 26].map { j in
+      simd_distance(pose[j] * SIMD4(rig.rest[j], 1), SIMD4(entry.x, entry.y, 0, 1))
+    }
+    #expect(error.min()! < 0.001)
+  }
+  var previous = try #require(stroke.pose(.init(act: "start", time: 0.8), on: rig))
+  var largest: Float = 0
+  var left: Float = -1, right: Float = -1
+  for i in 0...frames {
+    let pose = try #require(stroke.pose(.init(act: "lap", time: Double(i)/30), on: rig))
+    for j in rig.rest.indices {
+      // A shortest-path blend can jump to the opposite arc during a recovery.
+      let cosine = abs(simd_dot(simd_quatf(previous[j]).vector, simd_quatf(pose[j]).vector))
+      largest = max(largest, 2*acos(min(1, cosine)))
+      if i == 0 {
+        #expect(simd_distance(previous[j].columns.3, pose[j].columns.3) < 0.001)
+      }
+    }
+    left = max(left, (pose[18] * SIMD4(rig.rest[18], 1)).z)
+    right = max(right, (pose[7] * SIMD4(rig.rest[7], 1)).z)
+    previous = pose
+  }
+  #expect(largest < 0.55 && left > 0.15 && right > 0.15)
 }
 
 @Test(arguments: [PoolProgress.Coffee.cup, .ten])
@@ -72,45 +113,65 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   #expect(scene.progress.coffee == drink)
   scene.choose(.ask)
   #expect(scene.track.heard("site") && scene.track.heard("six"))
+  #expect(scene.track.heard("cap") && scene.track.heard("waited") && scene.track.heard("feet"))
+  #expect(scene.step == .interview && scene.shot.plate == .radio)
+  #expect(scene.track.heard("listen") && !scene.canReplay)
+  scene.act(.walk)
+  #expect(scene.step == .interview && scene.playback == nil)
+  scene.choose(.play)
+  #expect(scene.step == .heard && scene.track.heard("which"))
   scene.choose(.walk)
   scene.advance(by: 1.1)
-  let first: PoolProgress.Window = drink == .ten ? .far : .near
-  if first == .far { scene.choose(.walk) }
-  #expect(scene.window == first)
-  scene.choose(.read)
-  #expect(scene.progress.seen == [first] && scene.track.heard(first.line))
   scene.act(.read)
-  scene.advance(by: 0.3)
-  #expect(scene.track.line?.voice.name == first.line)
-  scene.settle()
-  scene.act(.photo)
-  #expect(scene.step == .window)
+  scene.act(.blocks)
+  #expect(scene.progress.seen.isEmpty && !scene.progress.foundBlocks)
   scene.act(.walk)
   scene.advance(by: 2)
   #expect(scene.shot.plate == .middle)
-  scene.act(.read)
-  #expect(scene.progress.seen.count == 1)
+  scene.act(.blocks)
+  #expect(!scene.progress.foundBlocks)
   scene.settle()
-  scene.advance(by: 10)
-  #expect(scene.wiping && !scene.seen)
-  scene.settle()
-  #expect(scene.shot.wipe == 1 && scene.progress.seen == [first])
-  scene.choose(.read)
-  #expect(scene.both && scene.track.heard(first.opposite.line))
-  scene.act(.point)
-  #expect(scene.step == .window)
-  scene.act(.photo)
-  #expect(scene.step == .photograph)
-  scene.choose(.point)
-  if scene.window == .far {
-    scene.act(.point)
-    #expect(scene.step == .ladder)
-    scene.choose(.walk)
+  scene.advance(by: 1.1)
+  let readFirst = drink == .ten
+  if !readFirst {
+    scene.advance(by: 10)
+    #expect(scene.wiping && !scene.seen)
+    scene.settle()
+    #expect(scene.shot.wipe == 1)
   }
-  scene.choose(.point)
-  #expect(scene.step == .matched && scene.track.heard("paper"))
-  #expect(!scene.progress.asked)
-  let answer: PoolProgress.Answer = first == .near ? .think : .belt
+  scene.choose(readFirst ? .read : .blocks)
+  scene.act(.follow)
+  #expect(!scene.canFollow && scene.step == .window)
+  scene.choose(readFirst ? .blocks : .read)
+  #expect(scene.canFollow && scene.progress.seen == [.far])
+  #expect(scene.track.heard("deep") && scene.track.heard("over") && scene.track.heard("across"))
+  #expect(!scene.track.knows("shallow") && !scene.track.knows("stand"))
+  scene.choose(.walk)
+  scene.act(.follow)
+  #expect(scene.step == .window && !scene.canFollow)
+  scene.choose(.walk)
+  scene.act(.read)
+  scene.advance(by: 0.3)
+  #expect(scene.track.line?.voice.name == "deep")
+  scene.settle()
+  scene.act(.follow)
+  #expect(scene.step == .following && !scene.ready)
+  scene.advance(by: 6)
+  #expect(scene.shot.plate == .east && abs((scene.shot.swim?.time ?? 0)-25.2) < 0.001)
+  scene.advance(by: 8)
+  #expect(scene.shot.plate == .west && abs((scene.shot.swim?.time ?? 0)-33.2) < 0.001)
+  #expect(scene.heard.contains { $0.name == "Return" })
+  scene.act(.read)
+  scene.advance(by: PoolSequence.crossing-14+0.01)
+  #expect(scene.step == .destination && scene.window == .near && scene.shot.plate == .near)
+  scene.act(.read)
+  #expect(!scene.both)
+  scene.settle()
+  #expect(scene.track.heard("wall") && scene.shot.wipe == 1 && scene.numberAvailable)
+  scene.choose(.read)
+  #expect(scene.both && scene.step == .matched && scene.track.heard("shallow"))
+  #expect(scene.track.heard("stand") && scene.track.heard("foundher") && scene.track.heard("know"))
+  let answer: PoolProgress.Answer = readFirst ? .belt : .think
   if answer == .think {
     scene.act(.desk)
     for _ in 0..<190 where scene.step == .desk { scene.advance(by: 0.1) }
@@ -120,11 +181,51 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
     #expect(!scene.track.knows("desk"))
   }
   scene.settle()
-  #expect(scene.step == .outside && scene.track.heard("nobody"))
+  #expect(scene.step == .outside)
+  scene.act(.answer(answer))
+  #expect(scene.progress.answer == nil && !scene.track.knows("tomas"))
+  scene.act(.tomas)
+  #expect(scene.step == .memory && !scene.ready)
+  scene.act(.answer(answer))
+  #expect(scene.progress.answer == nil && scene.track.knows("tomas"))
+  scene.settle()
+  #expect(scene.track.heard("swimming") && scene.track.heard("standing"))
   scene.choose(.answer(answer))
   #expect(scene.track.heard(answer == .belt ? "ages" : "good"))
   scene.advance(by: 10)
   #expect(scene.finished && scene.heard.isEmpty && scene.both && scene.progress.answer == answer)
+}
+
+@Test func poolRadioReplaysInPlace() throws {
+  for step in [PoolProgress.Step.heard, .window, .destination, .matched] {
+    var scene = try gallery(.init(step: step, window: step == .window ? .far : .near, seen: [.far],
+                                  wiped: [.near], foundBlocks: true, coffee: .ten))
+    scene.settle()
+    let progress = scene.progress
+    #expect(scene.waveform.max()! > 0.5 && scene.waveform.contains(0))
+    #expect((19...21).contains(scene.recordingLength))
+    for _ in 0..<2 {
+      #expect(scene.canReplay)
+      scene.act(.play)
+      #expect(scene.showingPhone && !scene.ready && scene.shot.plate == .radio)
+      #expect(scene.level("Hall") < 0.4)
+      var cursor = 0.0
+      for item in PoolSequence.interview {
+        cursor += item.gap
+        let line = try #require(scene.track.script[item.key])
+        scene.advance(by: cursor + 0.1 - scene.playhead)
+        #expect(scene.track.line?.voice.name == item.key)
+        #expect(scene.heard.contains { $0.name == item.key })
+        #expect(line.who == (item.key == "report" ? "reporter" : "witness"))
+        scene.act(.play)
+        scene.act(.walk)
+        #expect(abs(scene.playhead - cursor - 0.1) < 0.001)
+        cursor += line.seconds
+      }
+      scene.settle()
+      #expect(!scene.showingPhone && scene.progress == progress)
+    }
+  }
 }
 
 @Test func poolBookmarksLeaveSaturdayAlone() throws {
@@ -133,10 +234,16 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   defer { store.removePersistentDomain(forName: name) }
   let saturday = DepthProgress(chapter: nil, step: .end)
   saturday.save(to: store)
-  var saved = PoolProgress(step: .window, window: .far, seen: [.near], wiped: [.near], coffee: .ten)
-  for step in [PoolProgress.Step.window, .photograph, .ladder, .matched, .desk, .outside, .reply] {
+  let legacy = Data(#"{"step":"ladder","window":"far","seen":["far","near"],"wiped":["near"],"compared":true,"asked":false,"coffee":"ten"}"#.utf8)
+  store.set(legacy, forKey: "lovvik-gallery-1")
+  let migrated = try #require(PoolProgress.load(from: store))
+  #expect(migrated == PoolProgress(step: .question, compared: true, coffee: .ten))
+  var saved = migrated
+  for step in PoolProgress.Step.allCases where step != .end {
     saved.step = step
-    if step != .window { saved.seen = [.near, .far] }
+    if step == .window { saved.window = .far; saved.foundBlocks = true; saved.seen = [.far] }
+    if step == .destination { saved.window = .near }
+    if step == .matched { saved.wiped = [.near]; saved.seen = [.near, .far] }
     if step == .reply { saved.answer = .belt }
     saved.save(to: store)
     let scene = try gallery(.start(.resumed, store: store))
@@ -164,18 +271,31 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
       let view = try #require(views[shot.plate.rawValue])
       let p = shot.screen(view.number, aspect: aspect)
       #expect((0.2...0.8).contains(p.x) && (0.25...0.78).contains(p.y))
+      if side == .far {
+        #expect(view.blocks.count == 5)
+        for block in view.blocks {
+          let point = shot.screen(block, aspect: aspect)
+          #expect((0.03...0.8).contains(point.x) && (0.15...0.55).contains(point.y))
+          #expect(simd_distance(point, p) > 0.18)
+        }
+      }
     }
-    let near = try gallery(.init(step: .ladder)).shot
-    let rail = try #require(views["Near"]?.ladder)
-    #expect((0.12...0.46).contains(near.screen(rail, aspect: aspect).x))
+    let display = try #require(views["Radio"]?.display)
+    let crop = try gallery(.init(step: .interview)).shot.crop(aspect)
+    #expect(display.x < crop.z && display.y*2 < crop.w)
   }
+  let saturday = try #require(views["Entrance"])
+  let monday = try #require(views["Doors"])
+  #expect(saturday.eye == monday.eye && saturday.at == monday.at && saturday.lens == monday.lens)
 }
 
 @Test func poolDialogueAndFoley() throws {
   let script = try Line.load("Pool/Lines.json")
   let lips = try JSONDecoder().decode([String: Performance.Line].self,
     from: Data(contentsOf: Resources.url("Pool/Face.json")))
-  #expect(script.count == 31)
+  #expect(script.count == 47)
+  let files = (Array(script.keys) + PoolSequence.sounds).map { PoolSequence.file($0).lowercased() }
+  #expect(Set(files).count == files.count)
   #expect(Set(lips.keys) == Set(script.filter { $0.value.who == "elin" }.keys))
   #expect(script["desk"]?.who == "attendant")
   for key in Array(script.keys) + PoolSequence.sounds {
