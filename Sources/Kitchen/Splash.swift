@@ -6,6 +6,11 @@ import simd
 struct SplashProgress: Codable, Equatable {
   enum Stop: String, Codable { case arrival, search, proof, question, photo, shared, end }
   static let key = "talluddsbadet-splash-1"
+  static var testing: Bool {
+    let args = ProcessInfo.processInfo.arguments
+    return args.contains("--splash-test") || args.contains("--morning-test")
+      || args.contains("--depth-test") || PierFilm.testing
+  }
   var film: PierFilm
   var morning: MorningProgress
   var stop = Stop.arrival
