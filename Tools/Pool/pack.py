@@ -18,6 +18,7 @@ ear = Decoder(loglevel='ERROR')
 
 def articulate(key, words, dry):
     text = re.sub("[^a-z' ]", "", words.replace("’", "'").lower().replace('-', ' ').replace('metre', 'meter'))
+    text = text.replace('colour', 'color').replace('tomas', 'thomas')
     for word in text.split():
         if not ear.lookup_word(word):
             raise ValueError(f'No pronunciation for {word}')
@@ -49,11 +50,29 @@ def write(key, audio):
                     stage/(key+'.m4a')], check=True)
 
 
+def speaker(x):
+    """The broadcast mix played through one small driver. Preserve the intake
+    of breath before the last answer and enough treble for the sibilants."""
+    from scipy.signal import butter, sosfilt
+    x = sosfilt(butter(2, 118, fs=hz, btype='highpass', output='sos'), x)
+    envelope = sosfilt(butter(1, 8, fs=hz, output='sos'), x*x)
+    x *= (np.maximum(envelope, .014**2)/.08**2)**-.25
+    x = sosfilt(butter(4, [410, 4930], fs=hz, btype='bandpass', output='sos'), x)
+    x = studio.bell(x, 790, 1.4, -3.4)
+    x = studio.bell(x, 1640, 1.3, 4.7)
+    x = studio.bell(x, 2680, 2.4, 4.1)
+    x = np.tanh(.28*x/max(1e-8, np.sqrt(np.mean(x*x))))
+    return sosfilt(butter(5, [438, 4510], fs=hz, btype='bandpass', output='sos'), x)
+
+
 def gallery(x, key, actor):
     """Dry dialogue keeps its original clock. First reflections and a diffuse tile tail."""
     from scipy.signal import butter, sosfilt, fftconvolve
     call = key in ('where', 'here')
-    wet = .31 if call else .08 if actor == 'you' else .155
+    radio = actor in ('reporter', 'witness')
+    if radio:
+        x = speaker(x)
+    wet = .31 if call else .21 if radio else .08 if actor == 'you' else .155
     pan = .53 if key == 'here' else -.13 if actor == 'elin' else 0
     rng = np.random.default_rng(133)
     t = np.arange(round(.47*hz))/hz
@@ -64,6 +83,9 @@ def gallery(x, key, actor):
         ir *= wet*.56/np.linalg.norm(ir)
         for k,r in enumerate([.69,-.46,.37,.31,-.23]):
             ir[int((.008+.0095*k+.0022*ch)*hz)] += r*wet
+        if radio:
+            # One close reflection off the varnished ledge under the phone.
+            ir[round(.0011*hz)] += .22
         ir[0] = 1+(2*ch-1)*pan
         y[:,ch] = fftconvolve(x,ir)
     return y
@@ -77,8 +99,9 @@ def pack():
         assert rate == hz
         dry = dusk.enter(studio.trim(dusk.spread(raw)))
         y = gallery(dry, key, actor)
+        target = -17.5 if actor in ('reporter','witness') else -16 if key in quiet else -14.7
         for _ in range(4):
-            y = studio.limit(y * 10**(((-16 if key in quiet else -14.7) - studio.loudness(y.mean(1))) / 20))
+            y = studio.limit(y * 10**((target - studio.loudness(y.mean(1))) / 20))
         y[-1680:] *= np.linspace(1, 0, 1680)[:,None]
         write(key, y)
         length = round(len(y)/hz, 4)

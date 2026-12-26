@@ -1,0 +1,33 @@
+{
+  "id": "witness",
+  "speaker": "witness",
+  "text": "It was the same as any other Saturday. I usually go in just after eight. I still can't quite believe it happened.",
+  "model": {
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "revision": "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee",
+    "original": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "license": "Apache-2.0"
+  },
+  "seed": 88104,
+  "take": 1,
+  "settings": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "max_tokens": 700
+  },
+  "mlx_audio": "0.6.5",
+  "mlx": "0.32.4",
+  "direction": "A Swedish woman in her early fifties, a low, slightly grainy, clear female voice speaking natural contemporary British English with a light Scandinavian inflection. She is recalling yesterday's accident to a reporter. Slightly breathless and shaken, trying to keep her composure. Everyday talk with little hesitations. Restrained film acting. Dry close microphone, no background or music.",
+  "signature": "59425be46d52e69bc22fe53123f9fad3e590ebb6e7f2e0068a370b27ab988b17",
+  "generation_seconds": 8.00422558299033,
+  "audio": {
+    "seconds": 7.44,
+    "sample_rate": 24000,
+    "peak": 0.39516401290893555,
+    "rms": 0.06445685029029846,
+    "sha256": "b69088640668ff350e5974af6be3ae4ff5ed01a255302aa1c0f3e30608f918d4"
+  },
+  "peak_memory_gb": 6.543867333
+}

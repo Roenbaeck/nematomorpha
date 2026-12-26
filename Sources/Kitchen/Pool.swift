@@ -1,11 +1,10 @@
 import Foundation
 
-/// Monday has its own bookmark. In particular a measurement is a fact about
-/// the building. Neither the photograph nor a visit to reception places a person.
+/// The witness places the discovery at a wall. Where the woman went under stays unknown.
 struct PoolProgress: Codable, Equatable {
   enum Step: String, Codable, CaseIterable {
     case stop, texts, doors, still, closer, machine, pocket, drink, change, question
-    case window, photograph, ladder, matched, desk, outside, reply, end
+    case interview, heard, window, following, destination, matched, desk, outside, memory, reply, end
   }
   enum Window: String, Codable, CaseIterable {
     case near, far
@@ -16,20 +15,34 @@ struct PoolProgress: Codable, Equatable {
   enum Coffee: String, Codable { case ten, cup }
   enum Answer: String, Codable { case belt, think }
 
-  static let key = "lovvik-gallery-1"
+  static let key = "lovvik-gallery-2"
   var step = Step.stop
   var window = Window.near
   var seen: Set<Window> = []
   var wiped: Set<Window> = []
-  var missed: Set<Window> = []
+  var foundBlocks = false
   var compared = false
   var coffee: Coffee?
   var asked = false
   var answer: Answer?
 
   static func load(from store: UserDefaults) -> Self? {
-    guard let data = store.data(forKey: key) else { return nil }
-    return try? JSONDecoder().decode(Self.self, from: data)
+    if let data = store.data(forKey: key) { return try? JSONDecoder().decode(Self.self, from: data) }
+    // A save from the photograph puzzle has no account to follow. Pick up
+    // over coffee so those players also hear it, keeping their earlier choices.
+    guard let data = store.data(forKey: "lovvik-gallery-1"),
+          var old = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let step = old["step"] as? String else { return nil }
+    old["foundBlocks"] = false
+    if ["window", "photograph", "ladder", "matched", "desk", "outside", "memory", "reply"].contains(step) {
+      old["step"] = "question"
+      old["window"] = "near"
+      old["seen"] = []
+      old["wiped"] = []
+      old["asked"] = false
+      old["answer"] = nil
+    }
+    return try? JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: old))
   }
 
   static func start(_ entry: SceneEntry, store: UserDefaults) -> Self {
@@ -44,15 +57,22 @@ struct PoolProgress: Codable, Equatable {
 
 enum PoolChoice: Equatable {
   case phone, approach, compare, lower, enter, closer, call, turn, talk
-  case pocket, coin, offer, ask, walk, read, wipe, photo, point, desk, leave
+  case pocket, coin, offer, ask, play, walk, read, wipe, blocks, follow, desk, leave, tomas
   case answer(PoolProgress.Answer)
 }
 
 struct PoolSequence: Drama {
   typealias Step = PoolProgress.Step
   typealias Window = PoolProgress.Window
+  // A single schedule drives the speaker, captions, transcript and playhead.
+  static let interview: [(key: String, gap: Double)] = [
+    ("report", 0.18), ("backstroke", 0.49), ("length", 0.21), ("shoulder", 0.23),
+    ("apology", 1.16), ("twice", 0.72)
+  ]
+  static let crossing = 22.8
+  static let pushOff = 1.12
   static let loops: Set<String> = ["Street", "Hall"]
-  static let sounds = ["Street", "Hall", "Bus", "Walk", "Step", "Doors", "Turn", "Wipe",
+  static let sounds = ["Street", "Hall", "Bus", "Walk", "Step", "Doors", "Turn", "Crawl", "Return", "Wipe",
                        "Zip", "Coin", "Sip", "Queue", "In", "Cloth"]
   static func file(_ key: String) -> String {
     switch key {
@@ -62,6 +82,8 @@ struct PoolSequence: Drama {
     }
   }
 
+  let recordingLength: Double
+  let waveform: [Float]
   private(set) var progress: PoolProgress
   private(set) var track: Soundtrack
   private(set) var comparing = false
@@ -71,14 +93,30 @@ struct PoolSequence: Drama {
   private(set) var began = 0.0
   private(set) var wipedAt: Double?
   private(set) var walkedAt: Double?
-  private(set) var fromFar = false
+  private(set) var playback: Double?
   private(set) var entered = 0.0
   private(set) var lastRead: Double?
   private(set) var leaving = 0.0
 
   init(script: [String: Line], from bookmark: PoolProgress = .init()) {
+    // Bin the same 30 Hz audio envelopes used by the game for speech.
+    let length = Self.interview.reduce(0.0) { $0 + $1.gap + (script[$1.key]?.seconds ?? 0) }
+    var levels = [Float](repeating: 0, count: 88)
+    var cursor = 0.0
+    for item in Self.interview {
+      guard let line = script[item.key] else { continue }
+      cursor += item.gap
+      for (i, sample) in line.mouth.enumerated() {
+        let u = (cursor + Double(i)/30) / length
+        let j = min(levels.count-1, Int(u * Double(levels.count)))
+        levels[j] = max(levels[j], sample)
+      }
+      cursor += line.seconds
+    }
+    waveform = levels
+    recordingLength = length
     progress = bookmark
-    track = Soundtrack(script: script, loops: Self.loops, longest: 9)
+    track = Soundtrack(script: script, loops: Self.loops, longest: 24)
     if street { track.play("Street") }
     else if !finished { track.play("Hall") }
     arrive(step, resuming: true)
@@ -96,19 +134,28 @@ struct PoolSequence: Drama {
   var both: Bool { progress.seen.count == 2 }
   var walking: Bool { walkedAt.map { now - $0 < 3.92 } ?? false }
   var wiping: Bool { wipedAt.map { now - $0 < 1.6 } ?? false }
-  var ready: Bool { !track.talking && !walking && !wiping }
+  var ready: Bool { step != .following && playback == nil && !track.talking && !walking && !wiping }
   var heard: [Voice] { track.voices }
   var canTurn: Bool { step == .closer && elapsed > 4.65 && ready }
-  var numberAvailable: Bool { step == .window && ready && !seen && elapsed > 1 }
+  var looking: Bool { step == .window || step == .destination }
+  var canFollow: Bool { step == .window && progress.foundBlocks && seen && window == .far }
+  var numberAvailable: Bool {
+    ready && ((step == .window && window == .far && !seen && inView > 0.5)
+      || (step == .destination && progress.wiped.contains(.near)))
+  }
+  var showingPhone: Bool { step == .interview || playback != nil }
+  var playhead: Double { min(recordingLength, now - (playback ?? now)) }
+  var canReplay: Bool { ready && (step == .heard || looking || step == .matched) }
   var inView: Double { now - (walkedAt.map { $0 + 3.92 } ?? began) }
 
   func level(_ name: String) -> Float {
     switch name {
     case "Hall":
+      if playback != nil { return 0.32 }
       switch step {
       case .still: return min(1, Float(elapsed * 1.2))
-      case .window, .ladder, .closer: return 0.96
-      case .outside, .reply: return 0.38
+      case .window, .destination, .following, .closer: return track.talking ? 0.58 : 0.96
+      case .outside, .memory, .reply: return 0.38
       default: return 0.58
       }
     case "Cloth", "In": return 0.52
@@ -136,6 +183,7 @@ struct PoolSequence: Drama {
     case .closer:
       track.play("Step")
       track.play("Turn", after: 1.13)
+      track.play("Crawl", after: Self.pushOff)
     case .machine:
       track.play("Step")
     case .pocket: track.play("Zip"); track.say("found")
@@ -149,19 +197,35 @@ struct PoolSequence: Drama {
       track.say("find")
       track.say("site", after: 0.64)
       track.say("six", after: 0.44)
-      track.say("tiles", after: 1.22)
+      track.say("feet", after: 0.83)
+      track.say("cap", after: 0.85)
+      track.say("waited", after: 0.57)
+      track.say("same", after: 0.56)
+      track.say("broadcast", after: 1.28)
+      track.say("saw", after: 0.41)
+      track.say("listen", after: 0.51)
+    case .interview:
+      track.play("Cloth")
+    case .heard:
+      track.say("which", after: 0.85)
     case .window:
       entered = now
       if !resuming { track.play("Step") }
-      if window == .far { track.play("Turn", after: 1.5) }
-    case .photograph: track.play("Cloth")
-    case .ladder:
-      track.play("Cloth")
-      track.say("rail")
+    case .following:
+      track.say("follow", after: 0.36)
+      track.play("Return")
+      track.play("Turn", after: 2.71)
+      for foot in [4.1, 11.6, 18.8] { track.play("Walk", after: foot) }
+    case .destination:
+      entered = now
+      track.play("Turn", after: 1.94)
+      track.say("wall", after: 1.41)
     case .matched:
-      track.say("taken", after: 0.57)
-      track.say("saturday", after: 0.45)
-      track.say("paper", after: 1.46)
+      track.say("shallow", after: 0.37)
+      track.say("stand", after: 0.84)
+      track.say("yeah", after: 0.68)
+      track.say("foundher", after: 1.18)
+      track.say("know", after: 0.93)
     case .desk:
       track.play("Step")
       track.play("Queue", after: 0.6)
@@ -170,10 +234,10 @@ struct PoolSequence: Drama {
       track.say("sorry", after: 0.3)
     case .outside:
       track.play("Step")
-      track.say("tell", after: 2.42)
-      track.say("what", after: 0.77)
-      track.say("dunno", after: 1.2)
-      track.say("nobody", after: 0.7)
+    case .memory:
+      track.say("tomas", after: 0.24)
+      track.say("swimming", after: 1.17)
+      track.say("standing", after: 1.59)
     case .reply:
       let belt = progress.answer == .belt
       track.say(belt ? "belt" : "think", after: 0.32)
@@ -188,10 +252,23 @@ struct PoolSequence: Drama {
     guard !finished else { return }
     // A very quick player may already be reading the messages as the bus leaves.
     track.advance(to: now + seconds)
+    if let playback {
+      if now - playback < recordingLength + 0.62 { return }
+      self.playback = nil
+      if step == .interview { arrive(.heard) }
+      return
+    }
     switch step {
+    case .question: if ready { arrive(.interview) }
     case .window:
-      if numberAvailable, !progress.wiped.contains(window),
-         inView > (progress.missed.contains(window) ? 3.4 : 9) { act(.wipe) }
+      if numberAvailable, inView > 9 { act(.wipe) }
+    case .following:
+      if elapsed >= Self.crossing {
+        progress.window = .near
+        arrive(.destination)
+      }
+    case .destination:
+      if ready && elapsed > 3.2 { act(.wipe) }
     case .desk: if ready && elapsed > 2 { arrive(.outside) }
     case .reply: if now > leaving + 2.27 { arrive(.end) }
     default: break
@@ -233,18 +310,28 @@ struct PoolSequence: Drama {
       progress.coffee = .ten
       arrive(.change)
     case (.drink, .ask), (.change, .ask): arrive(.question)
-    case (.question, .walk): arrive(.window)
-    case (.window, .walk), (.ladder, .walk):
-      if !seen { progress.missed.insert(window) }
-      fromFar = window == .far
+    case (_, .play) where step == .interview || canReplay:
+      playback = now
+      var cursor = 0.0
+      for item in Self.interview {
+        cursor += item.gap
+        track.play(item.key, after: cursor)
+        cursor += track.script[item.key]?.seconds ?? 0
+      }
+    case (.heard, .walk): arrive(.window)
+    case (.window, .walk):
       progress.window = window.opposite
       walkedAt = now
       entered = now + 3.92
       wipedAt = nil
       lastRead = nil
       track.play("Walk")
-      if window == .far { track.play("Turn", after: 5.26) }
-    case (.window, .wipe) where numberAvailable:
+    case (.window, .blocks) where window == .far && !progress.foundBlocks:
+      progress.foundBlocks = true
+      track.say("blocks")
+      if seen { track.say("across", after: 0.73) }
+      else { track.say("tiles", after: 0.56) }
+    case (.window, .wipe) where numberAvailable, (.destination, .wipe):
       guard progress.wiped.insert(window).inserted else { return }
       wipedAt = now
       track.play("Wipe")
@@ -252,20 +339,23 @@ struct PoolSequence: Drama {
     case (.window, .read) where seen:
       track.play(window.line, after: 0.18)
     case (.window, .read) where numberAvailable:
-      progress.missed.remove(window)
-      progress.seen.insert(window)
+      progress.seen.insert(.far)
       lastRead = now
-      track.say(window.line, after: 0.31)
-      track.say(both ? "photo" : "other", after: 1.06)
-    case (.window, .photo) where both: arrive(.photograph)
-    case (.photograph, .point): arrive(.ladder)
-    case (.ladder, .photo): arrive(.photograph)
-    case (.ladder, .point) where window == .near: arrive(.matched)
+      track.say("deep", after: 0.31)
+      track.say("over", after: 0.52)
+      if progress.foundBlocks { track.say("across", after: 0.71) }
+    case (.window, .follow) where canFollow:
+      arrive(.following)
+    case (.destination, .read) where numberAvailable:
+      progress.seen.insert(.near)
+      lastRead = now
+      arrive(.matched)
     case (.matched, .desk):
       progress.asked = true
       arrive(.desk)
     case (.matched, .leave): arrive(.outside)
-    case (.outside, .answer(let reply)):
+    case (.outside, .tomas): arrive(.memory)
+    case (.memory, .answer(let reply)):
       progress.answer = reply
       arrive(.reply)
     default: break

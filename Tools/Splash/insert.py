@@ -252,29 +252,30 @@ def prepare():
     return pose
 
 
-pose = prepare()
-sc.render.engine = 'CYCLES'
-sc.render.use_persistent_data = True
-sc.cycles.samples = int(os.getenv('SAMPLES',12))
-sc.cycles.max_bounces = 4
-sc.cycles.use_denoising = True
-sc.render.resolution_x, sc.render.resolution_y = 1600, 900
-sc.render.resolution_percentage = int(os.getenv('SCALE',100))
-sc.view_settings.exposure = -1.43
-sc.view_settings.view_transform = 'AgX'
-sc.view_settings.look = 'AgX - Medium High Contrast'
-sc.render.image_settings.file_format = 'PNG'
-sc.render.image_settings.compression = 12
-if os.getenv('METAL'):
-    prefs = bpy.context.preferences.addons['cycles'].preferences
-    prefs.compute_device_type = 'METAL'
-    prefs.get_devices()
-    for device in prefs.devices:
-        device.use = device.type == 'METAL'
-    sc.cycles.device = 'GPU'
+if __name__ == '__main__':
+    pose = prepare()
+    sc.render.engine = 'CYCLES'
+    sc.render.use_persistent_data = True
+    sc.cycles.samples = int(os.getenv('SAMPLES',12))
+    sc.cycles.max_bounces = 4
+    sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+    sc.render.resolution_percentage = int(os.getenv('SCALE',100))
+    sc.view_settings.exposure = -1.43
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.compression = 12
+    if os.getenv('METAL'):
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        prefs.compute_device_type = 'METAL'
+        prefs.get_devices()
+        for device in prefs.devices:
+            device.use = device.type == 'METAL'
+        sc.cycles.device = 'GPU'
 
-frames = [int(i) for i in os.environ['FRAMES'].split(',')] if os.getenv('FRAMES') else list(range(78))
-for frame in frames:
-    pose(frame/30)
-    sc.render.filepath = str(out/f'take{frame:03}.png')
-    bpy.ops.render.render(write_still=True)
+    frames = [int(i) for i in os.environ['FRAMES'].split(',')] if os.getenv('FRAMES') else list(range(78))
+    for frame in frames:
+        pose(frame/30)
+        sc.render.filepath = str(out/f'take{frame:03}.png')
+        bpy.ops.render.render(write_still=True)

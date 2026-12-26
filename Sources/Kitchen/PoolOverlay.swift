@@ -12,6 +12,8 @@ struct PoolOverlay: View {
   var leave: (Exit) -> Void = { _ in }
   @State private var options = false
   @State private var reading = false
+  @State private var transcript = false
+  @State private var paused = false
   private var step: PoolProgress.Step { model.step }
   private var t: Double { model.elapsed }
   private var shot: PoolShot { model.shot }
@@ -21,14 +23,18 @@ struct PoolOverlay: View {
       let size = geo.size
       let side = max(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing, size.width * 0.066)
       ZStack {
-        if reading {
+        if transcript {
+          interviewText
+        } else if reading {
           DepthArticle(size: size, scale: min(size.width/730, size.height/420), photo: 0,
                        send: { _ in reading = false }, returnTo: "Photo")
         } else if model.finished {
           ending
         } else {
           Color.black.opacity(Double(shot.shade)).allowsHitTesting(false)
-          if step == .photograph || step == .texts || model.comparing {
+          if model.showingPhone {
+            radio(size)
+          } else if step == .texts || model.comparing {
             phone(size)
           } else {
             targets(size)
@@ -60,11 +66,11 @@ struct PoolOverlay: View {
     .font(.system(size: 15, weight: .medium)).preferredColorScheme(.dark)
   }
 
-  private func menu(_ open: Bool) { options = open; hold(open) }
+  private func menu(_ open: Bool) { options = open; hold(open || paused) }
 
   private var swipe: some Gesture {
     DragGesture(minimumDistance: 27).onEnded { v in
-      guard !options else { return }
+      guard !options, !transcript, !model.showingPhone else { return }
       let d = v.translation
       if reading {
         if d.width > max(54, abs(d.height)) { reading = false }
@@ -75,7 +81,7 @@ struct PoolOverlay: View {
         if step == .texts { send(.approach) }
       } else if abs(d.width) > max(54, abs(d.height)) {
         if step == .closer, d.width < 0 { send(.turn) }
-        if (step == .window || step == .ladder), (model.window == .near) == (d.width < 0) {
+        if step == .window, (model.window == .near) == (d.width < 0) {
           send(.walk)
         }
       }
@@ -83,7 +89,9 @@ struct PoolOverlay: View {
   }
 
   @ViewBuilder private func heading(_ size: CGSize) -> some View {
-    if model.comparing || step == .photograph {
+    if model.showingPhone {
+      PillButton("Transcript", "text.alignleft") { transcript = true; hold(true) }
+    } else if model.comparing {
       PillButton("Read article", "newspaper", icon: size.width < 904) { reading = true }
     } else if step == .stop {
       SceneTitle(time: "CHAPTER TWO   ·   STILL WATER", place: "Two blue numbers", height: size.height)
@@ -91,9 +99,12 @@ struct PoolOverlay: View {
         .opacity(min(1, max(0, (t-0.8)/0.88)))
     } else if step == .doors && !model.comparing {
       TextBar(text: "Monday, 08:35   ·   Lövvik swimming hall")
-    } else if [.window, .ladder, .matched].contains(step), !model.walking {
+    } else if [.window, .destination, .matched].contains(step), !model.walking {
       HStack(spacing: 12) {
-        ForEach(PoolProgress.Window.allCases, id: \.self) { end in
+        if model.canReplay {
+          PillButton("Replay interview", "waveform", icon: size.width < 790) { send(.play) }
+        }
+        ForEach(PoolProgress.Window.allCases.reversed(), id: \.self) { end in
           if model.progress.seen.contains(end) {
             Text(end.reading).monospacedDigit().foregroundStyle(Palette.cream)
               .padding(.horizontal, 15).frame(height: 39).background(Palette.coal.opacity(0.79), in: Capsule())
@@ -135,12 +146,22 @@ struct PoolOverlay: View {
       case .pocket:
         target("Ten-krona coin", .coin, at: shot.screen(.init(0.634, 0.502), aspect: aspect), in: size,
                width: h*0.29, height: h*0.29, hint: t-6)
-      case .window where model.numberAvailable || model.seen:
-        target(model.seen ? "Hear this number again" : "Read the blue number", .read, at: shot.screen(camera.number, aspect: aspect), in: size,
-               width: w*0.19, height: h*0.24, hint: model.seen ? 0 : model.inView-6.5)
-      case .ladder where model.window == .near:
-        target("Point out the ladder", .point, at: shot.screen(camera.ladder, aspect: aspect), in: size,
-               width: w*0.23, height: h*0.43, hint: model.inView-5)
+      case .window, .destination:
+        if model.numberAvailable || model.seen {
+          target(model.seen ? "Hear this number again" : "Read the blue number", .read,
+                 at: shot.screen(camera.number, aspect: aspect), in: size, width: w*0.18,
+                 height: h*0.2, hint: model.seen ? 0 : model.inView-6.5)
+            .accessibilityHint(model.window == .near ? "By the return wall" : "By the starting blocks")
+        }
+        if model.window == .far && !model.progress.foundBlocks {
+          ForEach(camera.blocks.indices, id: \.self) { i in
+            target("Point out the starting blocks", .blocks,
+                   at: shot.screen(camera.blocks[i], aspect: aspect), in: size,
+                   width: w*(i == 0 ? 0.15 : 0.11), height: h*(i == 0 ? 0.19 : 0.145),
+                   hint: i == 1 ? model.inView-6 : 0)
+              .accessibilityHint("Lane \(i+1)")
+          }
+        }
       default: EmptyView()
       }
     }
@@ -165,24 +186,92 @@ struct PoolOverlay: View {
         .background(Palette.coal, in: RoundedRectangle(cornerRadius: 27))
         .offset(y: -13+max(0, 1-t*3)*h)
     } else if model.comparing {
-      let w = min(h*0.847, size.width*0.41)
+      let w = min(h*0.79, size.width*0.34)
       DepthArticle.entrance.resizable().aspectRatio(1.5, contentMode: .fit).frame(width: w)
         .accessibilityLabel(DepthArticle.description)
         .padding(7).background(.black, in: RoundedRectangle(cornerRadius: 9))
         .shadow(color: .black.opacity(0.55), radius: 18)
-        .rotationEffect(.degrees(-3)).position(x: size.width*0.257, y: h*0.48)
-    } else {
-      let photo = CGSize(width: min(h*1.04, size.width*0.73), height: min(h*1.04, size.width*0.73)/1.5)
-      Color.black.opacity(0.78)
-      VStack(spacing: 5) {
-        Text(DepthArticle.name + "   ·   Saturday").font(.system(size: 15, weight: .bold, design: .serif))
-        ZStack {
-          DepthArticle.entrance.resizable().accessibilityLabel(DepthArticle.description)
-          target("Ladder in the photograph", .point, at: .init(0.224, 0.501), in: photo,
-                 width: photo.width*0.22, height: photo.height*0.29, hint: t-7)
-        }.frame(width: photo.width, height: photo.height)
-      }.padding(8).background(Palette.coal, in: RoundedRectangle(cornerRadius: 9)).offset(y: -15)
+        .rotationEffect(.degrees(-3)).position(x: size.width*0.465, y: h*0.47)
     }
+  }
+
+  /// Fit the controls to the glass of the handset in the Cycles shot.
+  @ViewBuilder private func radio(_ size: CGSize) -> some View {
+    if let display = views["Radio"]?.display {
+      let aspect = Float(size.width/size.height)
+      let unit = shot.screen(.init(0.5, 0.5), aspect: aspect)
+      let imageWidth = size.width / CGFloat(shot.crop(aspect).z)
+      let w = imageWidth * CGFloat(display.x), h = imageWidth * CGFloat(display.y)
+      let playing = model.playback != nil && !paused
+      let action = playing ? "Pause interview" : paused ? "Resume interview" : "Play interview"
+      Button {
+        if model.playback == nil { send(.play) }
+        else { paused.toggle(); hold(paused) }
+      } label: {
+        VStack(alignment: .leading, spacing: w*0.021) {
+          HStack(spacing: w*0.015) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+            Text("RADIO LÖVVIK").tracking(w*0.002)
+            Spacer()
+            Text("Sunday").foregroundStyle(.white.opacity(0.73))
+          }.font(.system(size: w*0.031, weight: .semibold)).foregroundStyle(Palette.brass)
+          Text("Saturday at the pool").font(.system(size: w*0.055, weight: .semibold))
+          HStack(spacing: w*0.034) {
+            Image(systemName: playing ? "pause.fill" : "play.fill")
+              .font(.system(size: w*0.049, weight: .bold)).foregroundStyle(Palette.coal)
+              .frame(width: w*0.111, height: w*0.111).background(Palette.brass, in: Circle())
+            VStack(spacing: w*0.011) {
+              PoolWaveform(levels: model.waveform, progress: model.playhead/model.recordingLength)
+                .frame(height: w*0.076)
+              HStack {
+                Text(model.playback == nil ? action : playing ? "Playing" : "Paused")
+                Spacer()
+                Text(String(format: "0:%02d  /  0:%02d", Int(model.playhead), Int(model.recordingLength)))
+                  .monospacedDigit()
+              }.font(.system(size: w*0.029, weight: .medium)).foregroundStyle(.white.opacity(0.87))
+            }
+          }.padding(.top, w*0.009)
+        }
+        .frame(width: w*0.786).offset(x: w*0.035)
+        .frame(width: w, height: h).contentShape(Rectangle())
+      }
+      .accessibilityLabel(action)
+      .rotationEffect(.radians(Double(display.z)))
+      .position(x: size.width*CGFloat(unit.x), y: size.height*CGFloat(unit.y))
+    }
+  }
+
+  private func speaker(_ name: String) -> String {
+    switch name {
+    case "reporter": "Reporter · Radio Lövvik"
+    case "witness": "Swimmer · Radio Lövvik"
+    default: name.capitalized
+    }
+  }
+
+  private var interviewText: some View {
+    VStack(spacing: 15) {
+      HStack {
+        Text("Saturday at the pool").font(.title3.bold())
+        Spacer()
+        PillButton("Close transcript", "xmark") { transcript = false; hold(paused) }
+      }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 9) {
+          ForEach(PoolSequence.interview.indices, id: \.self) { i in
+            if let line = model.track.script[PoolSequence.interview[i].key] {
+              if i < 2 {
+                Text(speaker(line.who)).font(.subheadline.bold()).foregroundStyle(Palette.brass)
+                  .padding(.top, 6)
+              }
+              Text(line.text).font(.body).fixedSize(horizontal: false, vertical: true)
+            }
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .frame(maxWidth: 620).padding(.horizontal, 63).padding(.vertical, 19)
+    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.coal)
   }
 
   private func button(_ label: String, _ icon: String, _ action: PoolChoice,
@@ -192,7 +281,7 @@ struct PoolOverlay: View {
 
   @ViewBuilder private func controls(_ size: CGSize) -> some View {
     if let line = model.track.line, captions {
-      let who = line.voice.name == "here" ? "Elin  →" : line.line.who.capitalized
+      let who = line.voice.name == "here" ? "Elin  →" : speaker(line.line.who)
       TextBar(speaker: who, text: line.line.text).frame(maxWidth: min(612, size.width*0.8))
     } else if model.ready && !(step == .window && model.window == .far && model.inView < 2.45) {
       HStack(spacing: 10) {
@@ -224,28 +313,30 @@ struct PoolOverlay: View {
             button("Offer your coffee", "cup.and.saucer", .offer)
           }
         case .pocket: TextBar(text: "Find a ten for Elin.")
-        case .drink, .change: button("Did you find out?", "bubble.left", .ask, main: true)
-        case .question: button("Go to the window", "figure.walk", .walk, main: true)
-        case .window, .ladder:
-          if step == .ladder && model.window == .near {
-            TextBar(text: "Point out the ladder to Elin.")
-            button("Look again", "photo", .photo)
+        case .drink, .change: button("How deep was the water?", "bubble.left", .ask, main: true)
+        case .heard:
+          button("Replay interview", "waveform", .play)
+          button("Go to the window", "figure.walk", .walk, main: true)
+        case .window:
+          if model.canFollow {
+            button("Follow the red cap", "figure.walk", .follow, main: true)
+          } else if model.window == .near {
+            TextBar(text: "Find the starting blocks.")
+          } else if !model.progress.foundBlocks {
+            TextBar(text: "Point out the starting blocks.")
           } else {
-            if step == .ladder {
-              TextBar(text: "Can you see the ladder from here?")
-            } else if model.both {
-              button("Saturday’s article", "newspaper", .photo, main: true)
-            } else if !model.seen {
-              TextBar(text: "Find the blue figures on the tiles.")
-            }
-            button(model.window == .near ? "Walk to the far window" : "Back to the first window",
-                   model.window == .near ? "arrow.right" : "arrow.left", .walk)
+            TextBar(text: "Read the blue figures on the tiles.")
           }
-        case .photograph: TextBar(text: "Find the ladder in Saturday’s photograph.")
+          button(model.window == .near ? "Walk to the far window" : "Back to the first window",
+                 model.window == .near ? "arrow.right" : "arrow.left", .walk)
+        case .destination:
+          if model.numberAvailable { TextBar(text: "Read the depth at this wall.") }
         case .matched:
           button("Ask at the desk", "person.fill.questionmark", .desk)
           button("Go to the door", "door.left.hand.open", .leave)
         case .outside:
+          if t > 1.8 { button("You’re thinking about Tomas, aren’t you?", "bubble.left", .tomas, main: true) }
+        case .memory:
           button("He was only in up to his belt", "bubble.left", .answer(.belt))
           button("I keep thinking about it too", "bubble.left", .answer(.think))
         default: EmptyView()
@@ -266,6 +357,31 @@ struct PoolOverlay: View {
           PillButton("Back to Mum’s photo", "photo") { leave(.opening) }
         }.padding(.top, 17)
       }
+    }
+  }
+}
+
+private struct PoolWaveform: View {
+  let levels: [Float]
+  let progress: Double
+
+  var body: some View {
+    GeometryReader { geo in
+      let stride = geo.size.width / CGFloat(levels.count)
+      let half = geo.size.height / 2
+      let bars = Path { path in
+        for (i, value) in levels.enumerated() {
+          let x = stride * (CGFloat(i) + 0.5)
+          let h = max(0.7, half * CGFloat(value))
+          path.move(to: CGPoint(x: x, y: half-h))
+          path.addLine(to: CGPoint(x: x, y: half+h))
+        }
+      }.stroke(style: StrokeStyle(lineWidth: stride * 0.56, lineCap: .round))
+      bars.foregroundStyle(.white.opacity(0.52))
+        .overlay {
+          bars.foregroundStyle(Palette.brass)
+            .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * progress) }
+        }
     }
   }
 }

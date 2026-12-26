@@ -1,4 +1,4 @@
-"""Lövvik simhall, Monday. Cycles backgrounds and matching camera calibration for Metal.
+"""Lövvik simhall, Saturday and Monday. Cycles backgrounds and matching camera calibration for Metal.
 Metres, Z up. Pool surface at zero, shallow end at X=0, deep end at X=25.
 """
 import bpy as b
@@ -250,10 +250,19 @@ for y in [2,4,6,8]:
         m=red if x<4.96 or x>20 else (blue if i//4%2 else white)
         lathe((x,y,.016),[(.023,-.067),(.054,-.057),(.055,-.035),(.035,-.028),(.054,-.01),
                            (.054,.009),(.036,.024),(.055,.032),(.054,.054),(.023,.067)],m,12).rotation_euler.y=pi/2
-for x in [.52,24.49,13.8]:
+# Same pair of ladders in the newspaper and on Monday. Non-slip yellow
+# sleeves distinguish the shallow rails even when the depth tile is hidden.
+shallow, deep = .52, 24.49
+rubber=mat('Yellow rail cover',(.987,.52,.008),.41,glow=.085,grain=483,amount=.091)
+for x in [shallow,deep]:
     for j in [-.265,.265]:
-        pipe([(x+j,-.68,.342),(x+j,-.67,.88),(x+j,-.55,1.02),(x+j,-.25,1.101),
-              (x+j,.11,1.112),(x+j,.233,1.01),(x+j,.239,.36),(x+j,.239,-.86)],.024,metal,True)
+        rail=[(x+j,-.68,.342),(x+j,-.678,.736),(x+j,-.67,.88),(x+j,-.55,1.02),
+              (x+j,-.25,1.101),(x+j,.11,1.112),(x+j,.233,1.01),
+              (x+j,.239,.79),(x+j,.239,.36),(x+j,.239,-.86)]
+        pipe(rail,.024,metal,True)
+        if x == shallow:
+            pipe(rail[1:-2],.038,rubber,True)
+            for p in (rail[1],rail[-3]):cyl(p,.039,.025,iron)
         cyl((x+j,-.68,.358),.057,.029,metal)
     for j in range(4):box((x,.235,.17-.25*j),(.54,.107,.041),dull,.006)
 for x in [5,20]:
@@ -321,7 +330,7 @@ for x in range(-1,28,3):
     box((x,-4,3.08),(1.59,.396,.083),white,.006)
     box((x,-4,3.03),(1.51,.324,.031),light)
     lamp((x,-4,2.98),(x,-3.8,.4),(1,.862,.694),37,1.5,.4)
-for x,w in [(0,4),(15.52,23.32)]:
+for x,w in [(-.135,3.73),(15.52,23.32)]:
     box((x,-5.75,1.85),(w,.18,3.18),wall)
     box((x,-5.647,2.066),(w,.033,.153),strip)
     box((x,-5.642,.46),(w,.044,.21),iron)
@@ -348,7 +357,7 @@ for x,d in [(2.853,-1),(3.007,1)]:
         for z in [1.307,1.81]:cyl((x,y,z),.029,.025,dull,'y')
 cyl((2.931,-7.229,1.48),.043,.038,metal,'y')
 box((2.931,-7.251,1.48),(.008,.01,.036),black,.002)
-for x,angle in [(3.342,.12),(3.643,-.21)]:
+for x,angle in [(3.227,.12),(3.503,-.21)]:
     box((x,-7.196,2.179),(.047,.001,.083),cream).rotation_euler.y=angle
     for j in range(74):
         box((x+R(-.017,.017),-7.198,2.18+R(-.037,.037)),(R(.001,.006),.0004,R(.001,.003)),cream)
@@ -548,14 +557,25 @@ def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0):
         return [round(u,5),round(1-v,5)]
     views[name]=dict(eye=eye,at=at,lens=lens,
         number=point((.009 if eye[0]<14 else 24.991,1.58,.18)),
-        ladder=point((.52,-.14,.828)))
+        blocks=[point((25.30,1+i*2,.81)) for i in range(5)] if name=='Far' else [])
     if not selected or name in selected:
-        sc.render.filepath=str(out/(name+'.jpg'))
+        folder=stage/'Depth' if name=='Entrance' and not draft else out
+        sc.render.filepath=str(folder/(name+'.jpg'))
         b.ops.render.render(write_still=True)
 
 shot('Stop',(.41,-14.7,1.95),(2.238,-7.2,2.36),28)
-shot('Doors',(2.79,-8.47,1.972),(2.96,-7.182,1.935),25,9)
-shot('Still',(2.415,-4.88,1.94),(2.162,1.6,.626),49,4)
+door=((2.87,-8.342,2.067),(2.934,-7.182,1.915),28,12,1.76)
+shot('Doors',*door)
+# The pan along the first lane uses the same eye with a narrower live lens.
+sc.render.resolution_x=draft or 3840
+sc.render.resolution_y=sc.render.resolution_x//2
+shot('Still',(1.62,-2.62,1.98),(3.23,1.29,.08),16.6,6)
+# Two views centred between the uprights. The live camera pans from
+# right to left as the red cap passes each length of glass.
+for name,x in [('East',17),('West',9)]:
+    shot(name,(x,-2.76,1.96),(x,1.29,.06),10,7)
+sc.render.resolution_x=draft or 2280
+sc.render.resolution_y=sc.render.resolution_x//2
 shot('Near',(5.09,-2.62,1.926),(1.244,1.3,.519),31)
 shot('Middle',(12.82,-2.617,1.92),(18.98,2.5,.967),26)
 shot('Far',(21.58,-2.712,1.945),(24.561,1,.758),32)
@@ -563,4 +583,20 @@ shot('Coffee',(4.44,-3.041,1.962),(4.611,-5.628,1.731),41,1.88,1.447)
 shot('Desk',(8.47,-2.611,1.922),(8.44,-5.56,1.687),35,2.8,2.136)
 shot('Exit',(3.29,-4.03,1.963),(2.18,-6.745,1.911),46,2.42,1.49)
 shot('Pocket',(-.15,-3.526,1.46),(-.15,-3.4,1.11),61,7)
+# The press photo is shot through these exact doors, before the notice comes down.
+# Keep the horizontal angle. A 3:2 still shows more above and below than the game.
+sc.render.resolution_y=sc.render.resolution_x*2//3
+paper=mat('Paper',(.915,.93,.924),.86,grain=306,amount=.081)
+ink=mat('Marker',(.024,.024,.037),.81)
+cx,cz=3.365,1.906
+sheet=box((cx,-7.201,cz),(.376,.001,.505),paper)
+sheet.rotation_euler.y=-.027
+for title,z,h,slant in [('STÄNGT',.145,.101,-.04),('resten av',.007,.093,-.012),('dagen',-.122,.102,-.052)]:
+    o=word(title,(cx+.025*z,-7.202,cz+z),h,ink,font='Bradley Hand Bold')
+    o.rotation_euler.y=slant
+for x,angle in [(3.227,.12),(3.503,-.21)]:
+    box((x,-7.204,2.173),(.043,.001,.083),glass).rotation_euler.y=angle
+    for _ in range(57):
+        box((x+R(-.017,.017),-7.205,2.173+R(-.037,.037)),(R(.001,.005),.0004,R(.001,.004)),cream)
+shot('Entrance',*door,ev=-.21)
 (out/'Views.json').write_text(json.dumps(views,indent=2)+'\n')

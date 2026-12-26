@@ -42,12 +42,6 @@ python3 Tools/Depth/sound.py
 
 ## Pool photograph
 
-[Entrance.jpg](../../Sources/Kitchen/Stage/Depth/Entrance.jpg) is an original game asset generated with the built-in imagegen tool in text-to-image mode. The full frame was encoded for the game at JPEG quality 94 with 4:4:4 chroma sampling. The sign means “Closed for the rest of the day.” The article, masthead and all controls are typeset separately in SwiftUI.
+[Entrance.jpg](../../Sources/Kitchen/Stage/Depth/Entrance.jpg) is the Saturday view from [the same Blender set](../Pool/hall.py) as Monday's visit. The yellow grips on the shallow ladder are visible to the left of the door handles. The sign on the right means “Closed for the rest of the day.” The two strips of tape stay on the glass on Monday.
 
-### Final generation prompt
-
-```text
-Use case: photorealistic-natural
-Asset type: A standalone landscape photo for a small Swedish local newspaper in an original game. Only the photograph, edge to edge, no interface or headline.
-An understated, authentic color photograph made by a local news reporter at a closed municipal swimming hall in a small Swedish town on a gray early September afternoon. From just inside the quiet lobby, looking slightly obliquely through the closed, teal-painted, metal-framed glass entrance doors to the indoor pool. Empty glazed off-white ceramic tile walls with a dark teal stripe, small warm gray square floor tiles, stainless steel pull handles, rubber entrance mat, realistic wear, a few drying traces of moisture. Through the left pane we can see a portion of the turquoise swimming pool in diffuse daylight and a stainless pool ladder, both slightly out of focus. A single slightly crooked white A4 sheet of paper fastened to the right-hand door glass with two real pieces of clear tape at eye level. It is the focal point, near the middle right of the photograph, one-quarter the image width. The only visible text is handwritten unevenly in thick black felt tip on the paper. EXACT Swedish in three lines: “STÄNGT” then “resten av” then “dagen”. Spell STÄNGT with two dots over the A. The paper curls very slightly at one corner. Believable mild reflections, muted overcast light, soft grain, natural ungraded press photography, crisp close details, 35mm lens, landscape 3:2. An ordinary well-kept public building, completely empty. No people or human reflections, no police tape, no other writing, no titles, no watermark, no logos, no horror effects.
-```
+The [pool build](../Pool/README.md) renders this 3:2 photograph from the same camera as the Monday entrance. Only the swimmer on Sunday’s radio programme places the discovery. Keep the whole frame when displaying the article. Its copy, masthead and controls are typeset separately in SwiftUI.
