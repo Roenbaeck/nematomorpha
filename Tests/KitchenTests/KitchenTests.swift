@@ -108,5 +108,6 @@ import Testing
   resumed.resume(from: held, progress: 1)
   // SIMD interpolation can round by a few ULPs at the end of the fade.
   #expect(simd_length(resumed.muscle - target) < 0.000001)
-  #expect(MemoryLayout<Uniforms>.stride == 8 * MemoryLayout<SIMD4<Float>>.stride)
+  #expect(at(0).saturday == .zero)
+  #expect(MemoryLayout<Uniforms>.stride == 9 * MemoryLayout<SIMD4<Float>>.stride)
 }

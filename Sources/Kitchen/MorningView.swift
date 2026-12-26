@@ -2,7 +2,7 @@ import MetalKit
 import SwiftUI
 
 struct MorningOverlay: View {
-  enum Exit { case again, opening, kitchen }
+  enum Exit { case again, opening, kitchen, onward }
   let model: MorningSequence
   let captions: Bool
   let send: (MorningChoice) -> Void
@@ -44,7 +44,10 @@ struct MorningOverlay: View {
             Text("Before the splash").font(.system(size: 34, design: .serif))
             Text(model.together ? "On the wall with Elin" : "Back at the kitchen table")
               .foregroundStyle(Palette.cream)
-            PillButton("Scene options", "ellipsis") { options = true }.padding(.top, 14)
+            HStack(spacing: 16) {
+              PillButton("Scene options", "ellipsis", icon: true) { options = true }
+              PillButton("Go on", "chevron.right", primary: true) { leave(.onward) }
+            }.padding(.top, 14)
           }
         } else {
           VStack(spacing: 8) {
@@ -228,14 +231,16 @@ private typealias MorningPlayer = ScenePlayer<MorningSequence>
 
 struct MorningView: View {
   @StateObject private var loader: MorningLoader
-  private let leave: (MorningOverlay.Exit) -> Void
-  init(entry: SceneEntry, leave: @escaping (MorningOverlay.Exit) -> Void) {
+  private let leave: (MorningOverlay.Exit, MorningProgress, PierRenderer?) -> Void
+  init(entry: SceneEntry, leave: @escaping (MorningOverlay.Exit, MorningProgress, PierRenderer?) -> Void) {
     _loader = StateObject(wrappedValue: MorningLoader(entry: entry))
     self.leave = leave
   }
   var body: some View {
     if let player = loader.player {
-      MorningStage(player: player, leave: leave)
+      MorningStage(player: player) {
+        leave($0, player.scene.progress, player.renderer as? PierRenderer)
+      }
     } else {
       ZStack {
         Color.black

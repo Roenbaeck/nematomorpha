@@ -2,6 +2,95 @@ import XCTest
 
 final class ScreenTests: XCTestCase {
     @MainActor
+    func testBeforeSplash() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--splash-test", "--splash-home", "--splash-search", "--splash-frame=345"]
+        app.launch()
+        func tap(_ title: String, _ timeout: Double = 25) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: timeout), title)
+            item.tap()
+        }
+        func shot(_ name: String) {
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        func mark(_ x: Double, _ y: Double) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        }
+        tap("Recall Maj", 45)
+        tap("Replay Maj")
+        shot("Maj at the kiosk")
+        tap("Back to the film")
+        let strip = app.descendants(matching: .any)["Filmstrip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["00:11.15"].exists)
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5)).tap()
+        mark(0.625, 0.53)
+        tap("Next frame")
+        XCTAssertFalse(app.buttons["Clear mark"].exists)
+        mark(0.625, 0.53)
+        XCTAssertTrue(app.buttons["Clear mark"].waitForExistence(timeout: 5))
+        shot("One picture")
+        mark(0.28, 0.29)
+        tap("Play it again")
+        tap("Hand Elin the phone", 42)
+        tap("All I can see is you", 40)
+        tap("Show Mum’s photo")
+        shot("An awkward choice")
+        tap("Send to Mum")
+        XCTAssertTrue(app.buttons["Put phone away"].waitForExistence(timeout: 10))
+        shot("The family thread")
+        app.terminate()
+        app.launchArguments = ["--splash-test", "--splash-home", "--splash-frame=345", "--keep"]
+        app.launch()
+        tap("Put phone away", 30)
+        XCTAssertTrue(app.staticTexts["The depth"].waitForExistence(timeout: 8))
+        app.terminate()
+    }
+
+    @MainActor
+    func testSplashSlow() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--splash-test", "--splash-search"]
+        app.launch()
+        let strip = app.descendants(matching: .any)["Filmstrip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 45))
+        func mark(_ x: Double, _ y: Double) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        }
+        func seek(_ fraction: Double) {
+            strip.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)).tap()
+        }
+        for fraction in [0.14, 0.81] {
+            XCTAssertFalse(app.buttons["Play slowly"].exists)
+            seek(fraction)
+            mark(0.28, 0.3)
+            mark(0.62, 0.55)
+            XCTAssertTrue(app.staticTexts["Tap two details in one frame"].waitForExistence(timeout: 15))
+        }
+        let slow = app.buttons["Play slowly"]
+        XCTAssertTrue(slow.waitForExistence(timeout: 6))
+        slow.tap()
+        XCTAssertTrue(app.buttons["Pause recording"].waitForExistence(timeout: 6))
+        seek(0.36)
+        mark(0.25, 0.46)
+        XCTAssertTrue(app.buttons["Clear mark"].waitForExistence(timeout: 5))
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "Two views of one instant"
+        image.lifetime = .keepAlways
+        add(image)
+        mark(0.75, 0.49)
+        XCTAssertTrue(app.buttons["Play it again"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.buttons["Full frame"].exists)
+        app.terminate()
+    }
+
+    @MainActor
     func testMorning() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -43,7 +132,22 @@ final class ScreenTests: XCTestCase {
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: back)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 15), .completed)
         back.tap()
-        XCTAssertTrue(button("The man").isEnabled)
+        button("The man").tap()
+        button("Did you lift it again?", 35).tap()
+        button("Take the chairs").tap()
+        button("Sit on the wall").tap()
+        button("Go on").tap()
+        button("Show Elin", 48).tap()
+        let earlier = button("Show Maj’s frame")
+        capture("The same frame we showed Maj")
+        earlier.tap()
+        button("Play it again").tap()
+        button("Hand Elin the phone", 42).tap()
+        button("I don’t know", 44).tap()
+        button("Show Mum’s photo").tap()
+        button("Send to Mum").tap()
+        button("Put phone away").tap()
+        XCTAssertTrue(app.staticTexts["The depth"].waitForExistence(timeout: 10))
     }
 
     @MainActor

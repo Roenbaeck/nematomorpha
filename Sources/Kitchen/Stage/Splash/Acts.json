@@ -1,0 +1,1 @@
+{"rate": 30, "acts": {"wall.listen": {"who": "elin", "first": 0, "count": 360, "loop": true}, "wall.doubt": {"who": "elin", "first": 360, "count": 360, "loop": true}, "wall.see": {"who": "elin", "first": 720, "count": 360, "loop": true}, "wall.replay": {"who": "elin", "first": 1080, "count": 720, "loop": true}}}

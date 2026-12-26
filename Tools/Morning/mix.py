@@ -1,4 +1,4 @@
-"""Lay the audible sources from KitchenPreview --morning --score under a 30 Hz capture."""
+"""Lay the audible sources from KitchenPreview --morning or --splash --score under a 30 Hz capture."""
 from pathlib import Path
 import math
 import subprocess
@@ -25,7 +25,7 @@ for (key, since, loop), points in cues.items():
         '-ar', str(hz), '-f', 'f32le', '-'])
     sound = np.frombuffer(samples, dtype='<f4').reshape(-1, 2)
     times, levels = np.array(points).T
-    fade = .025 if key == 'Review/Recording' else .36
+    fade = .025 if key in ('Review/Recording', 'Splash/Slow') else .36
     start = round(times[0]*hz)
     stop = round((times[-1]+1/30+fade)*hz)
     if not loop:

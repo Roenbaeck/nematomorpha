@@ -187,7 +187,17 @@ float3 someone(Person i,constant Shot& s,constant Guise& g,constant Stir& q,text
 }
 // The same division as for Elin: this for all that is clear of the water, the next for the rest.
 fragment float4 resident(COMPANY,texture2d<float> skin [[texture(1)]],texture2d<float> iris [[texture(9)]],
-                         bool clockwise [[front_facing]]) {
+                         texture2d<float> display [[texture(18)]],bool clockwise [[front_facing]]) {
+    if(i.kind==20) {
+        // The playing photograph is lit from behind, with a little daylight on the glass.
+        constexpr sampler film(filter::linear,address::clamp_to_edge);
+        float3 eye=normalize(s.eye.xyz-i.pos);
+        float incidence=saturate(dot(eye,normalize(i.n)));
+        float3 colour=display.sample(film,i.uv.xy).rgb;
+        if(abs(i.uv.x-.5)>.5)colour=.016;
+        float3 sky=float3(.58,.68,.77);
+        return record(mix(colour*.91,sky,.09+.49*pow(1.-incidence,4.)),i.clip,s);
+    }
     return record(develop(someone(i,s,g,q,env,depth,portrait,skin,iris,clockwise)),i.clip,s);
 }
 fragment Covered wader(COMPANY,texture2d<float> skin [[texture(1)]],texture2d<float> iris [[texture(9)]],

@@ -138,6 +138,7 @@ public struct Performance: Decodable, Sendable {
 
 struct Uniforms {
   var pose, face, gesture, frame, light, muscle, expression, speech: SIMD4<Float>
+  var saturday = SIMD4<Float>.zero
 
   // Both replies leave a living pose at an arbitrary point in its breathing
   // cycle. Bring the hands and head back onto the dialogue track gradually.

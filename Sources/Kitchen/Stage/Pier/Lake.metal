@@ -875,9 +875,19 @@ vertex Person perform(uint id [[vertex_id]],device const PersonVertex* data [[bu
     } else if(kind==2) {
         float3 c=float3(.02847*side,-.10933,1.48723);
         float3 q=pt-c;
-        q.xy=rot(q.xy,s.expression.z-side*.03);
-        bend.xy=rot(bend.xy,s.expression.z-side*.03);
-        q.yz=rot(q.yz,.045);
+        float across=s.expression.z-side*.03, pitch=.045;
+        if(s.hour.w>0.) {
+            // Aim each eye at the sibling independently. A glance begins before the head turns.
+            float4x4 head=poses[4];
+            float3 ray=normalize(s.eye.xyz-(head*float4(c,1.)).xyz);
+            float3 gaze=ray*float3x3(head[0].xyz,head[1].xyz,head[2].xyz);
+            across=mix(across,clamp(atan2(gaze.x,-gaze.y),-.41,.41),s.hour.w);
+            pitch=mix(pitch,clamp(-asin(clamp(gaze.z,-1.,1.)),-.27,.30),s.hour.w);
+        }
+        q.xy=rot(q.xy,across);
+        bend.xy=rot(bend.xy,across);
+        q.yz=rot(q.yz,pitch);
+        if(s.hour.w>0.)bend.yz=rot(bend.yz,pitch);
         pt=c+q;
     } else if(kind==3||kind==4) {
         bool lower=v.jaw.z<-.01;
