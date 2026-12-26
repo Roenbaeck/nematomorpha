@@ -31,13 +31,14 @@ struct Voice: Sendable, Equatable {
 /// the loudspeaker, so a test can play it through in a moment.
 protocol Drama: Equatable {
   associatedtype Choice
+  associatedtype Picture: Equatable
   /// Seconds since the scene began.
   var now: Double { get }
   /// Names the moment in a timing report.
   var mark: Double { get }
   /// Nothing more happens by itself.
   var finished: Bool { get }
-  var shot: PierShot { get }
+  var shot: Picture { get }
   /// All that sounds at this moment. The player starts and stops the recordings to match.
   var heard: [Voice] { get }
   /// How loud one of them is where the player stands, from 0 to 1.
@@ -53,6 +54,17 @@ extension Drama {
   func fading(_ name: String) -> Double { 0.45 }
 }
 
+/// A scene may move between the beach, the kitchen and the recorded image.
+@MainActor protocol SceneDrawing<Picture>: AnyObject {
+  associatedtype Picture
+  var device: MTLDevice { get }
+  var sampleCount: Int { get }
+  var traceFrame: (trace: FrameTrace, index: Int, paced: Bool)? { get set }
+  func render(into texture: MTLTexture, shot: Picture, drawable: CAMetalDrawable?) throws
+}
+
+extension PierRenderer: SceneDrawing {}
+
 /// Runs a scene: moves its clock, draws its picture and keeps its sounds in step.
 @MainActor final class ScenePlayer<Scene: Drama>: NSObject, ObservableObject, MTKViewDelegate {
   @Published var scene: Scene
@@ -62,13 +74,13 @@ extension Drama {
   @Published var captioned = true
   /// Time stands still while the menu is open.
   @Published var held = false { didSet { if held != oldValue { hush() } } }
-  let renderer: PierRenderer
+  let renderer: any SceneDrawing<Scene.Picture>
   let sounds: Sounds
   private var active = true
   /// A phone call or an alarm has taken the sound. The story waits.
   private var lost = false
   private var last = CACurrentMediaTime()
-  private var lastShot: PierShot?
+  private var lastShot: Scene.Picture?
   /// The picture of the end has been drawn.
   private var ended = false
   private var playing: [Voice] = []
@@ -82,7 +94,7 @@ extension Drama {
     private var benchmarkStart: Double?
   #endif
 
-  init(_ scene: Scene, renderer: PierRenderer, sounds: Sounds) {
+  init(_ scene: Scene, renderer: any SceneDrawing<Scene.Picture>, sounds: Sounds) {
     self.scene = scene
     self.renderer = renderer
     self.sounds = sounds

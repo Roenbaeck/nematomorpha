@@ -17,6 +17,7 @@ struct MorningProgress: Codable, Equatable {
   var cups = false
   var chairs = false
   var showedRise = false
+  var riseFrame: Int?
   var showedDescent = false
 
   static func load(from store: UserDefaults) -> Self? {
@@ -200,7 +201,10 @@ struct MorningSequence: Drama {
       let reply: String
       switch PierFilm.time(frame) {
       case 0.35..<2.63: reply = "down"; progress.showedDescent = true
-      case 4..<5.72: reply = "up"; progress.showedRise = true
+      case 4..<5.72:
+        reply = "up"
+        progress.showedRise = true
+        progress.riseFrame = frame
       default: reply = "unclear"
       }
       track.play("show", after: 0.14)

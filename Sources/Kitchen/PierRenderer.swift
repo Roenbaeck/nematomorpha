@@ -39,6 +39,8 @@ public struct PierShot: Sendable, Equatable {
   /// The ambulance and the equipment have come.
   var later = false
   var hour = Hour.evening
+  /// Eye contact at arm’s length, eased out when Elin looks away.
+  var eyeContact: Float = 0
   /// How far the dusk has come: 0 on the beach, 1 under the trees on the way home.
   var gloom: Float = 0
   /// The lamp with which the rescue service searches the lake. Only at dusk.
@@ -349,6 +351,21 @@ public final class PierRenderer {
   let cast: Cast
   let acts: Acts
   private let morningActs: Acts?
+  private var wallActs: Acts?
+  private var handset: PierMesh?
+
+  func prepareWall() throws {
+    guard wallActs == nil else { return }
+    handset = try PierMesh(device, name: "Handset", stride: 96, directory: "Splash")
+    wallActs = try Acts(
+      Data(contentsOf: Resources.url("Splash/Acts.bin")),
+      index: Data(contentsOf: Resources.url("Splash/Acts.json")))
+  }
+
+  private func movement(_ person: Person, in acts: Acts) -> Acts {
+    if let wallActs, person.acts.last?.act.hasPrefix("wall.") == true { return wallActs }
+    return acts
+  }
   private let morningObjects: PierMesh?
   private let speech: Speech
   /// Pipelines for the half-size reflection and for the multisampled view.
@@ -587,7 +604,7 @@ public final class PierRenderer {
         ($0.extra == true ? person.wears : elin ? [] : [$0.name]).contains($0.name)
           && !person.sheds.contains($0.name)
       }
-      guard !parts.isEmpty, let pose = acts.pose(person.acts, on: skeleton) else { return nil }
+      guard !parts.isEmpty, let pose = movement(person, in: acts).pose(person.acts, on: skeleton) else { return nil }
       let places = skeleton.places(pose)
       let low = places.reduce(places[0], simd_min) - 0.3
       let high = places.reduce(places[0], simd_max) + 0.3
@@ -654,6 +671,11 @@ public final class PierRenderer {
   public func render(into texture: MTLTexture, shot: PierShot, drawable: CAMetalDrawable? = nil)
     throws
   {
+    try render(into: texture, shot: shot, drawable: drawable, display: nil)
+  }
+
+  func render(into texture: MTLTexture, shot: PierShot, drawable: CAMetalDrawable?,
+              display: SplashFilm.Exposure?) throws {
     let w = texture.width
     let h = texture.height
     if sensor?.width != w || sensor?.height != h {
@@ -675,6 +697,7 @@ public final class PierRenderer {
     else {
       throw CocoaError(.fileReadUnknown)
     }
+    if let display { command.addCompletedHandler { [display] _ in withExtendedLifetime(display) {} } }
     let light = try lamplighter.light(shot.hour)
     let dusk = shot.hour == .dusk
     var u = shot.parameters(aspect: Float(w) / Float(h), pivot: hinge, facing: facing, mouth: speech.mouth(shot))
@@ -683,9 +706,10 @@ public final class PierRenderer {
     let objects = shot.take < 0 ? morningObjects : nil
     let acts = objects == nil ? self.acts : morningActs ?? self.acts
     if objects != nil { u.hour.z = 1 }
+    u.hour.w = shot.eyeContact
     let elin = shot.people.first { $0.id == "elin" }
     let pose =
-      elin.flatMap { acts.pose($0.acts, on: Skeleton(rest: performance.rest)) }
+      elin.flatMap { movement($0, in: acts).pose($0.acts, on: Skeleton(rest: performance.rest)) }
       ?? performance.pose(shot.cues)
     if let elin { u.performance.x = elin.mouth }
     u.performance.y = shot.stir.bare ? 1 : 0
@@ -769,6 +793,7 @@ public final class PierRenderer {
         enc.setFragmentTexture(splash.height, index: 13)
         enc.setFragmentTexture(splash.froth, index: 14)
         enc.setFragmentTexture(splash.rings, index: 15)
+        enc.setFragmentTexture(display?.texture ?? images[0], index: 18)
         enc.setFragmentBytes(&wave, length: MemoryLayout<PierSplash.Uniforms>.stride, index: 3)
       } else {
         enc.setFragmentTexture(images[9], index: 12)
@@ -833,6 +858,10 @@ public final class PierRenderer {
             enc.setRenderPipelineState(shadow ? light.castShadow : hair ? look.crown : look.resident)
             let solid = !shadow && !hair
             cut(!solid ? .whole : pass == .mirror ? .mirrored : one.dry ? .whole : .clear)
+            if display != nil, part.name == "phone", let handset {
+              handset.draw(enc)
+              continue
+            }
             cast.mesh.draw(enc, part: part)
             guard solid, world, !one.dry else { continue }
             enc.setRenderPipelineState(look.wader)

@@ -163,6 +163,7 @@ private func morningRoutes(calls: Bool, route: Visit) throws {
   try day.choose(.back)
   let restored = try morning(day.progress)
   #expect(restored.progress.showedDescent && restored.progress.showedRise)
+  #expect(restored.progress.riseFrame == 138)
   #expect(restored.options == [.man, .again, .phone])
 }
 

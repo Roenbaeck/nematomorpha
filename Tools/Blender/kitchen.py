@@ -8,6 +8,10 @@ from pathlib import Path
 b.ops.wm.read_factory_settings(use_empty=True)
 root=Path(__file__).resolve().parents[2]
 sc=b.context.scene
+morning=os.getenv('SATURDAY')=='1'
+out=root/'Sources/Kitchen/Stage'/('Splash' if morning else '')
+work=root/'work'/('splash' if morning else '')
+for folder in (out,work):folder.mkdir(parents=True,exist_ok=True)
 random.seed(123)
 def mat(name,c,r=.48,m=0,glow=0,grain=0):
     a=b.data.materials.new(name); a.use_nodes=True
@@ -59,8 +63,8 @@ sage=mat('Painted pine',(.083,.166,.134)); ivory=mat('Ivory enamel',(.72,.67,.5)
 wall=mat('Limewash',(.46,.45,.32));bronze=mat('Aged brass',(.45,.235,.079),.29,.83)
 steel=mat('Steel',(.5,.53,.52),.175,.93); leaf=mat('Basil',(.026,.123,.036)); jar=mat('Brown glass',(.102,.039,.008),.12,.4)
 tiles=[mat('Tile',(.37+j*.013,.405+j*.014,.345+j*.013),.18) for j in range(5)]
-dark=mat('Joint',(.10,.105,.093));sky=mat('Evening',(.055,.185,.32),glow=1.6)
-glow=mat('Bulb', (1,.44,.12),glow=8)
+dark=mat('Joint',(.10,.105,.093));sky=mat('Daylight',(.53,.73,.83),glow=3.15) if morning else mat('Evening',(.055,.185,.32),glow=1.6)
+glow=mat('Bulb', (1,.44,.12),glow=.03 if morning else 8)
 box('Rear wall',(0,1.855,1.5),(5,.1,3),wall)
 box('Dado',(0,1.784,1.5),(4,.035,.87),dark)
 for j in range(6):
@@ -76,7 +80,7 @@ for i in range(-4,5):
         ell('Latch',(x+(-1 if i%2 else 1)*.139,y-.045,z+(.254 if z<1 else -.29)),(.017,.02,.017),bronze)
 box('Valance',(.13,1.42,1.698),(3,.054,.052),wood)
 box('Warm strip',(.1,1.55,1.695),(2.2,.03,.01),glow)
-lamp('Counter light',(.18,1.54,1.678),(.18,1.56,1.1),(1,.49,.204),12.5,2,.07)
+if not morning:lamp('Counter light',(.18,1.54,1.678),(.18,1.56,1.1),(1,.49,.204),12.5,2,.07)
 # The deep blue pane and sash cut through the left of the frame.
 box('Pane',(-.919,1.23,1.71),(.88,.02,1.13),sky)
 for x in [-1.34,-1.126,-.919,-.71,-.489]:
@@ -123,10 +127,18 @@ for x,y in [(-.341,-.334),(.32,-.392)]:
     cylinder('Mug',(x,y,1.156),.046,.108,ivory if x<0 else clay,.006)
     cylinder('Coffee',(x,y,1.2105),.041,.001,jar,0)
     pipe('Handle',[(x-.04,y,1.197),(x-.082,y,1.193),(x-.083,y,1.144),(x-.04,y,1.125)],.008,ivory if x<0 else clay)
-lamp('Last light',(-1,.806,1.56),(.1,0,1.42),(.27,.56,1),27,1.14)
-lamp('Pendant',(.58,-.52,2.055),(.0,0,1.2),(1,.675,.393),19,.64)
-lamp('Window fill',(-.9,-.35,1.97),(0,1.33,1.41),(.42,.64,1),7,.84)
-sc.world=b.data.worlds.new('After sunset');sc.world.color=(.013,.018,.036)
+if morning:
+    # Saturday, light bouncing off the white pine table. No bulbs are on.
+    lamp('Sky through the sash',(-.97,1.12,1.85),(.12,-.16,1.12),(.75,.89,1),68,1.12)
+    lamp('Early sun',(-1.38,.65,1.89),(.53,1.65,1.34),(1,.80,.55),42,.43)
+    lamp('Reflected garden',(-.75,-.53,1.82),(.2,1.42,1.45),(.8,.89,1),38,1.68)
+    lamp('Pine bounce',(.39,-.52,1.48),(.18,1.48,1.25),(1,.81,.62),10,1.38)
+    sc.world=b.data.worlds.new('September');sc.world.color=(.054,.078,.092)
+else:
+    lamp('Last light',(-1,.806,1.56),(.1,0,1.42),(.27,.56,1),27,1.14)
+    lamp('Pendant',(.58,-.52,2.055),(.0,0,1.2),(1,.675,.393),19,.64)
+    lamp('Window fill',(-.9,-.35,1.97),(0,1.33,1.41),(.42,.64,1),7,.84)
+    sc.world=b.data.worlds.new('After sunset');sc.world.color=(.013,.018,.036)
 b.ops.object.camera_add(location=(-.055,-1.20,1.521));cam=sc.camera=b.context.object
 cam.rotation_euler=(Vector((-.055,-.13,1.411))-cam.location).to_track_quat('-Z','Y').to_euler()
 cam.data.lens=37;cam.data.sensor_width=36;cam.data.sensor_fit='HORIZONTAL';cam.data.dof.use_dof=True
@@ -135,7 +147,7 @@ sc.render.engine="CYCLES";sc.cycles.samples=int(os.getenv("SAMPLES",32));sc.cycl
 sc.cycles.max_bounces=4
 sc.render.resolution_x=2400;sc.render.resolution_y=1440;sc.render.resolution_percentage=int(os.getenv("SCALE",100))
 sc.view_settings.view_transform="AgX";sc.view_settings.look="AgX - Medium High Contrast"
-sc.render.filepath=str(root/'Sources/Kitchen/Stage/kitchen.jpg')
+sc.render.filepath=str(out/'kitchen.jpg')
 sc.render.image_settings.file_format='JPEG';sc.render.image_settings.quality=96
-b.ops.wm.save_as_mainfile(filepath=str(root/'work/Kitchen.blend'))
+b.ops.wm.save_as_mainfile(filepath=str(work/'Kitchen.blend'))
 b.ops.render.render(write_still=True)

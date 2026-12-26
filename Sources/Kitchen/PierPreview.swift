@@ -263,7 +263,7 @@
     }
   }
 
-  @MainActor private func lay(_ hud: some View, over bytes: inout Data, width: Int, height: Int) {
+  @MainActor func lay(_ hud: some View, over bytes: inout Data, width: Int, height: Int) {
     let scale = CGFloat(height) / 485
     let renderer = ImageRenderer(
       content: hud.frame(width: CGFloat(width) / scale, height: CGFloat(height) / scale))

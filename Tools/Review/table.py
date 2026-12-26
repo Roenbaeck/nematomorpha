@@ -123,37 +123,46 @@ def lamp(name, pos, tint, watts, width, height):
     o.rotation_euler = (-Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
 
 
-wood = oak()
-for j in range(-2, 3):
-    slab('Table', (j*.04, j*.085+.01, -.014), (.75,.085,.028), wood, .002, .00042)
-cup(.132, .047, (.35,.085,.035), 1)
-cup(-.136, -.06, (.72,.67,.5), -1)
-steel = finish('Graphite', (.12,.13,.14), .29, .72)
-rim = finish('Polished edge', (.34,.32,.29), .19, .9)
-glass = finish('Glass', (.002,.003,.004), .12)
-slab('Case', (0,0,.005), (.161,.081,.0096), steel, .013, .0014)
-slab('Bevel', (0,0,.0093), (.160,.080,.0014), rim, .0126, .00055)
-slab('Glass',(0,0,.0101), (.158,.078,.0014), glass, .0116, .00052)
-for x in (-.039, -.023):
-    slab('Volume', (x,-.0407,.005), (.013,.0015,.0031), rim, .00062, .00031)
-slab('Power', (-.025,.0407,.005), (.019,.0015,.0031), rim, .00062, .00031)
-slab('Speaker', (-.077,0,.01082), (.001,.012,.00016), steel, .00046, .00005)
-lamp('Window', (-.62,.12,.48), (.29,.54,1), 5, .38, .62)
-lamp('Pendant', (.30,.19,.61), (1,.608,.31), 10, .23, .23)
-lamp('Reflection', (.05,-.38,.29), (1,.75,.49), 1.8, .26, .12)
-sc.world = bpy.data.worlds.new('After sunset')
-sc.world.color = (.01,.014,.026)
-bpy.ops.object.camera_add(location=(0,0,.55))
-cam = sc.camera = bpy.context.object
-cam.data.type, cam.data.ortho_scale = 'ORTHO', .42
-sc.render.engine = 'CYCLES'
-sc.cycles.samples = 20
-sc.cycles.use_denoising = True
-sc.render.resolution_x, sc.render.resolution_y = 2520, 1512
-sc.view_settings.exposure = -1.65
-sc.view_settings.view_transform = 'AgX'
-sc.view_settings.look = 'AgX - Medium High Contrast'
-sc.render.image_settings.file_format = 'JPEG'
-sc.render.image_settings.quality = 96
-sc.render.filepath = str(root / 'Sources/Kitchen/Stage/Review/Table.jpg')
-bpy.ops.render.render(write_still=True)
+def table(extra=0):
+    wood = oak()
+    for j in range(-2, 3+extra):
+        slab('Table', (j*.04, j*.085+.01, -.014), (.75,.085,.028), wood, .002, .00042)
+    cup(.132+.014*extra, .047, (.35,.085,.035), 1)
+    cup(-.136, -.06, (.72,.67,.5), -1)
+
+
+def phone():
+    steel = finish('Graphite', (.12,.13,.14), .29, .72)
+    rim = finish('Polished edge', (.34,.32,.29), .19, .9)
+    glass = finish('Glass', (.002,.003,.004), .12)
+    slab('Case', (0,0,.005), (.161,.081,.0096), steel, .013, .0014)
+    slab('Bevel', (0,0,.0093), (.160,.080,.0014), rim, .0126, .00055)
+    slab('Glass',(0,0,.0101), (.158,.078,.0014), glass, .0116, .00052)
+    for x in (-.039, -.023):
+        slab('Volume', (x,-.0407,.005), (.013,.0015,.0031), rim, .00062, .00031)
+    slab('Power', (-.025,.0407,.005), (.019,.0015,.0031), rim, .00062, .00031)
+    slab('Speaker', (-.077,0,.01082), (.001,.012,.00016), steel, .00046, .00005)
+
+
+if __name__ == '__main__':
+    table()
+    phone()
+    lamp('Window', (-.62,.12,.48), (.29,.54,1), 5, .38, .62)
+    lamp('Pendant', (.30,.19,.61), (1,.608,.31), 10, .23, .23)
+    lamp('Reflection', (.05,-.38,.29), (1,.75,.49), 1.8, .26, .12)
+    sc.world = bpy.data.worlds.new('After sunset')
+    sc.world.color = (.01,.014,.026)
+    bpy.ops.object.camera_add(location=(0,0,.55))
+    cam = sc.camera = bpy.context.object
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', .42
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = 20
+    sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = 2520, 1512
+    sc.view_settings.exposure = -1.65
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    sc.render.image_settings.file_format = 'JPEG'
+    sc.render.image_settings.quality = 96
+    sc.render.filepath = str(root / 'Sources/Kitchen/Stage/Review/Table.jpg')
+    bpy.ops.render.render(write_still=True)

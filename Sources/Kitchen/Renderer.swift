@@ -26,7 +26,7 @@ public final class KitchenRenderer {
     let parts: [Part]
   }
 
-  public init() throws {
+  public init(morning: Bool = false) throws {
     guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue()
     else { throw Failure("Metal device unavailable") }
     device = dev
@@ -68,7 +68,7 @@ public final class KitchenRenderer {
       try loader.newTexture(
         URL: Resources.url(file), options: [.SRGB: false, .generateMipmaps: true])
     }
-    kitchen = try image("kitchen.jpg")
+    kitchen = try image(morning ? "Splash/kitchen.jpg" : "kitchen.jpg")
     pores = try image("skin_normal.jpg")
     complexion = try image("Complexion.png")
     features = try image("Features.png")
@@ -95,6 +95,18 @@ public final class KitchenRenderer {
     resuming: (wait: Double, progress: Float)? = nil, speaking: Performance.Line? = nil,
     drawable: CAMetalDrawable? = nil
   ) throws {
+    var u = performance.uniforms(
+      at: time, aspect: Float(target.width) / Float(target.height), focus: focus, waiting: waiting,
+      speaking: speaking)
+    if let resuming {
+      let held = performance.uniforms(at: performance.choice, aspect: u.frame.y, waiting: resuming.wait)
+      u.resume(from: held, progress: resuming.progress)
+    }
+    try render(into: target, score: u, drawable: drawable)
+  }
+
+  func render(into target: MTLTexture, score: Uniforms, drawable: CAMetalDrawable?) throws {
+    var u = score
     if depth?.width != target.width || depth?.height != target.height {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: .depth32Float, width: target.width, height: target.height, mipmapped: false)
@@ -127,13 +139,6 @@ public final class KitchenRenderer {
     guard depth != nil, let cb = queue.makeCommandBuffer(),
       let e = cb.makeRenderCommandEncoder(descriptor: pass)
     else { throw Failure("Cannot encode frame") }
-    var u = performance.uniforms(
-      at: time, aspect: Float(target.width) / Float(target.height), focus: focus, waiting: waiting,
-      speaking: speaking)
-    if let resuming {
-      let held = performance.uniforms(at: performance.choice, aspect: u.frame.y, waiting: resuming.wait)
-      u.resume(from: held, progress: resuming.progress)
-    }
     let size = MemoryLayout<Uniforms>.stride
     e.setVertexBytes(&u, length: size, index: 1)
     e.setFragmentBytes(&u, length: size, index: 1)

@@ -69,9 +69,21 @@ Saturday, 09:10 at Talluddsbadet. Choose **Before bed** at the kitchen title, pi
 * At the white board, look over the edge. Step down to the landing, then tap the moving strands. You can also wait for **Follow the strands**.
 * Drag the yellow hatch up. When it sticks, let go and push again. The buttons work too.
 * Ask Maj about the man, the question or the hatch. After she tells you what happened, you can get the phone out. Play or scrub the original recording and use **Show Maj** on any frame. Return to her with **Back to Maj**.
-* Collect the chairs. If Elin stayed home, answer her call at the landing or as you leave. The scene ends at the card for **Before the splash**.
+* Collect the chairs. If Elin stayed home, answer her call at the landing or as you leave. At the card for **Before the splash**, choose **Go on**.
 
 The [production notes](Tools/Morning/README.md) cover the Saturday props, characters, sound, replay and capture commands.
+
+## Before the splash
+
+Saturday morning, immediately after the kiosk. Continue from **The painted sun**, select **Before the splash** in the opening **…** menu, or launch with `--splash`. Elin sits with you on the wall if she came along. If she stayed home, you join her in the kitchen.
+
+* Choose **Show Elin**. The recording opens on the still you kept for Mum. **Recall Maj** lets you read or hear what she said at the kiosk. If you showed her the panel going up, you can show Elin that same frame.
+* Drag the filmstrip, step a frame at a time or play the recording. Pause and tap two details in the **same** picture. Tap a mark again to clear it. A different frame starts a new pair.
+* After two uncertain tries, **Play slowly** offers two enlarged views of the same instant. **Full frame** returns to the whole picture.
+* Play it again when Elin asks, hand her the phone, then answer her in your own time. Let her see the still you chose. **Send to Mum** puts one approved photo into the fictional family thread. It never uses Messages, Photos or the network.
+* Swipe down or choose **Put phone away** to end at the title for **The depth**.
+
+See [scene 6 production notes](Tools/Splash/README.md) for both walkthroughs and how to rebuild the performances.
 
 ### Check the scenes
 
@@ -88,7 +100,7 @@ The package tests play the beach through with and without the player’s help. T
 xcodebuild test -scheme Nematomorpha-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
 ```
 
-In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, the kitchen and the return to the kiosk. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
+In Xcode, **Product → Test** runs muted iPhone UI tests for the pier, the two scenes that follow on the beach, the kitchen, the return to the kiosk and the comparison with Elin. The test attachments include the hand and choice screens. Keep the lid of a MacBook open while they run. With it closed the Mac starts no sound, and the scenes follow the sound.
 
 **Tools/macos.sh** wraps the release build as a local Mac app in `work/`. **Tools/preview.sh** exports the original uninterrupted 48-second face performance for comparisons. It moves in on her fingers automatically. The interactive [kitchen review](Tools/Review/README.md) runs in the app.
 

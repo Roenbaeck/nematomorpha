@@ -1,6 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
-struct Score {float4 pose, face, gesture, frame, light, muscle, expression, speech;};
+struct Score {float4 pose, face, gesture, frame, light, muscle, expression, speech, saturday;};
 struct Mesh {float4 p, n, uv, jaw, blink, purse, brow, down, side, pinch, jawNormal, blinkNormal;};
 struct Out {float4 clip [[position]];float3 n, pos, rest;float4 uv;float2 xy;float4 aux, local;};
 struct Back {float4 clip [[position]];float2 xy;};
@@ -28,6 +28,7 @@ fragment float4 cottage(Back in [[stage_in]],constant Score& s [[buffer(1)]],tex
     float2 uv=(in.xy-center(s))/crop(s)/s.frame.z *float2(.5,-.5/.6)+.5;
     float3 c=room.sample(linearTex,uv).rgb;
     // The light in the cottage falls away on the lake side of the frame.
+    if(s.saturday.x>.5)return float4(finish(c*float3(.88,.90,.93),in.xy,s),1);
     c=pow(c,float3(1.48))*mix(float3(.32,.43,.50),float3(.74,.59,.43),smoothstep(.19,.62,uv.x));
     return float4(finish(c,in.xy,s),1);
 }
@@ -394,6 +395,12 @@ fragment float4 portrait(Out i [[stage_in]],constant Score& s [[buffer(1)]],
     float3 v=normalize(float3(-.055,-1.2,1.52)-pos);
     float3 key=normalize(float3(.87,-.47,.5)),rim=normalize(float3(-.85,.61,.21));
     float3 warm=float3(1.,.55,.29),cold=float3(.23,.60,.96);
+    if(s.saturday.x>.5){
+        key=normalize(float3(-.80,-.60,.43));
+        rim=normalize(float3(.82,.48,.28));
+        warm=float3(.94,.91,.86);
+        cold=float3(.61,.79,.96);
+    }
     float3 phone=normalize(float3(-.24,-.57,1.08)-pos);
     float4 t=tex.sample(linearTex,i.uv.xy);
     float3 albedo=pow(t.rgb,float3(2.2));
@@ -413,6 +420,7 @@ fragment float4 portrait(Out i [[stage_in]],constant Score& s [[buffer(1)]],
             surface=float4(face,1);
         }
         float3 c=max(surface.rgb,float3(0));
+        if(s.saturday.x>.5)c=c*float3(1.21,1.40,1.64)+.014;
         c=sqrt(c/(c+.79));
         return float4(finish(c,i.xy,s),surface.a);
     }
@@ -471,6 +479,7 @@ fragment float4 portrait(Out i [[stage_in]],constant Score& s [[buffer(1)]],
         color=albedo*float3(.72,.64,.59)*direct*(.58+.42*saturate(-n.y))*
             (1.-.76*smoothstep(.007,.023,abs(i.rest.x)));
     }
+    if(s.saturday.x>.5)color=color*float3(1.15,1.28,1.4)+.007;
     color=pow(max(float3(0),color/(color+.79)),float3(.50));
     return float4(finish(color,i.xy,s),alpha);
 }
