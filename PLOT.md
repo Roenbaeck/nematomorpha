@@ -249,17 +249,336 @@ Save the original take, the family still, the comparison the player showed Elin,
 - **Pacing.** Save at scene changes and when the player puts the phone away after comparing frames. A player returning after a break can reread Elin's question and replay Maj's words. Never require them to repeat the rescue.
 - **Playtest.** After the comparison, ask “What changed Elin's mind?” and “What do you think she was holding?” A good first test produces agreement on the first answer and an argument about the second.
 
+## Chapter 2 · Still Water
+
+**First-person play · About 27–36 minutes · The second Monday after the drowning and the small hours of Tuesday**
+
+You've come back to help Maj get the chest freezer out of the kiosk. Tomas was going to do it. It took her all week to ask somebody else.
+
+On Saturday Elin wanted to know whether the woman at the pool could have stood up. Today you get to ask her what she found out.
+
+Later she shows you a question Johan asked in the little group the three swimmers made on the beach. Elin thought she'd answered it. **Could the voice he heard under the pier have been hers?**
+
+### Playing with Elin
+
+You still have your own phone. The swimmers' conversation is on **Elin's**. She hands it over when she wants you to read something. Tap the small quotation above a reply to go back to the message it answers. Tap the return arrow to get back to where you were. You can hand her the phone at any time.
+
+When the two of you are out of each other's sight, tap **Where are you?** and turn towards the answer. You can call again as often as you like. Once you can see Elin, tap her to speak to her directly.
+
+### 1 · Two blue numbers
+
+*Monday, 08:35 · Lövvik swimming hall · 3–4 minutes*
+
+You're supposed to be picking Elin up at the bus stop outside the pool. The bus has been and gone. Your coffee's getting cold. **Check your phone.**
+
+> **Elin** — I'm inside.\
+> **Elin** — Bring a ten if you've got one.
+
+**Go through the entrance in the photograph.** The handwritten notice is gone. Two little rectangles of tape are still on the glass. You can open Saturday's article and hold the picture up to the doors.
+
+Through the glass a figure in a red swimming cap is quite motionless, upright in the water. As you come closer she pushes off the end and swims a length.
+
+Elin is in the public gallery trying to get a coffee out of a machine. Check the little pocket in your bag for a ten-krona coin or offer her your cup. If you give her yours she takes a mouthful before she remembers how much sugar you have in it.
+
+> **You** — Did you find out?\
+> **Elin** — The website says it's twenty-five metres long. I knew that when I was six.
+
+**Walk the length of the gallery.** Tap the blue figures on the tiles just above the water. At the near end the sign reads **1,10 m**. From here the far wall is a strip of white in the glare. Go along to the second window. As the swimmer turns at the starting blocks, you can see the other number. **2,10 m**.
+
+You can find the markings in either order. Elin reads each one aloud. If you miss one, she wipes a circle in the condensation on the glass in front of it.
+
+**Try to place the woman.** Tap the ladder in Saturday's photograph, then point it out to Elin through the glass. It's at the shallow end.
+
+> **You** — That's where they took the picture.\
+> **Elin** — Yes. I got that far on Saturday.
+
+Nothing in the article says where the woman was found. You can go back to the desk with Elin and ask. The attendant glances at the queue of people behind you. “We aren't talking about Saturday.” Elin says sorry and gets you both out of there.
+
+> **Elin** — I thought I'd be able to tell.\
+> **You** — From what?\
+> **Elin** — I don't know. I thought there'd be a bit nobody was swimming in.
+
+At the door you can say **He was only in up to his belt** or **I keep thinking about it too**. If you mention Tomas, she says, “He was standing there for ages.” If you take the second line, she says, “Good. Well. You know what I mean.”
+
+Keep the two depths. Leave the question open.
+
+### 2 · Round the other side
+
+*Monday, 09:20 · The boathouses at Lomtjärn · 4–5 minutes*
+
+Maj's brother Nils keeps his trailer at a little forest lake on the way to the cottage. He's going to tow it down to the kiosk. You've agreed to help him get it out. Maj's directions are on your phone. “The one with the blue doors. You can see them from the road.”
+
+All the doors are red.
+
+**Find Nils.** Get out of the car and walk down between the pines. Ahead of you the opposite shore meets its reflection so precisely that a little patch of bare rock looks like an island. Nothing is moving. Elin goes round the back of the sheds to look for the trailer.
+
+> **A man's voice, low and quite close** — Can you give me a hand?
+
+It sounds as if he's out in the water.
+
+**Look along the waterline.** Go to the end of the gravel or take the path behind the sheds. Call back. The man answers, “This side.” The words are clearest down by a black gap between the last two buildings. There's a narrow strip of water in there. You can't see a face.
+
+You can call for Elin. She answers from the car side of the sheds. If you take the back path first you can find her there, trying to get a pair of tall wooden doors apart. The bottom of one catches in the gravel. Something inside knocks against it.
+
+**Take the other handle.** Lift a little as you pull. Elin gets her foot against the bottom of the door and it comes free. Nils is inside with his shoulder to it. Daylight pours in behind him through a wide open door at the lake end of the shed. A rowing boat rocks once against a tyre.
+
+> **Nils** — I could hear you two perfectly.\
+> **Elin** — We thought you were out in the lake.
+
+Walk through to the open end. From inside you can see the gravel where the voice was clearest. Look back at the big doors. The insides are still blue.
+
+**Help Nils get the trailer out.** Take the handle and walk backwards with him. Drag left or right to steer the wheel past the doorpost. If you get stuck, Nils takes the weight while you move a loose oar out of the way. He stops at the edge of the road.
+
+> **Nils** — We'll leave that bit clear. They had a hell of a job getting the ambulance down here yesterday.
+
+Ask him **What happened?** or look over at Elin. She's already getting her phone out. Nils wasn't here for it. He was asked to come and move his car.
+
+**Read the short item in Lövviksposten.** A man died on Sunday evening after being brought ashore at Lomtjärn. The paper gives the name of the lake and very little else. The photograph is taken from the road. You recognise the three red doors.
+
+Lower the phone. For a few seconds you're free to look at the same place from the other end of the track. Elin calls, “Are you coming?” from behind the sheds. This time you know which way to turn.
+
+### 3 · The last thing in the kiosk
+
+*Monday, 10:15 · Talluddsbadet · 3–4 minutes*
+
+The car park is empty except for a council van. The road to the kiosk is open. A low barrier runs across the foot of the pier. Someone has tied a fresh bunch of flowers to the bathing place sign, just where you read out the address to the operator.
+
+**Find out what's closed.** Lift the flowers aside to read the notice. Swimming is suspended while the council investigates reports of a film on the water. Samples have been taken. There's a date and a number to ring. You can still walk along the sand and up to the kiosk.
+
+Anders, the man who called out from his towel, is helping Nils back the trailer in. He says people have been sharing a photograph of something yellow floating off the pier. His neighbour reckons it's what's killing people.
+
+> **Anders** — They've shut the right place, anyway.\
+> **Elin** — One of them was in a swimming pool.\
+> **Anders** — Where'd she swim last week?
+
+**Choose what to show Anders.** Take him over to the notice and he asks when the results are due. Show him the pool story and he asks if you know her. Open the news from Lomtjärn and he recognises Nils's shed. There's no answer to his question in any of them.
+
+**Clear a way out for the freezer.** Inside the kiosk, stack the empty wire baskets, unhook the little folding shelf and hold the door while Nils and Anders wheel the freezer out on a trolley. Do the first two in either order. If you try the door first, the shelf catches it halfway round.
+
+There's a child's drawing, three coins and a single ice cream cone in a paper sleeve on the floor behind the freezer. You can pick up any of them. Maj wants the drawing. If you hand her the cone she goes to put it in the bin, then stops.
+
+> **Maj** — I used to save him the broken ones.\
+> **You** — Tomas?\
+> **Maj** — For his dog. She wasn't fussy.
+
+If you asked about Tomas when you came for the chairs, you can get there first. “For the dog.” Maj gives you a little smile. She puts the cone on the windowsill.
+
+Out in the yard, Elin is holding her phone flat against one ear with a finger in the other. When you get to her she takes it away.
+
+> **Elin** — How long do you leave it before you try someone again?
+
+### 4 · Something to ask them
+
+*Monday, 10:45 · The kiosk yard · 4–6 minutes*
+
+Elin tried Sara yesterday. This morning she's been trying Johan as well. She doesn't know either of them well enough to know when they're at work. She'd like an ordinary reason to ring back.
+
+**Sit on the wall with her.** What the two of you have to go on depends on what you did the morning after Tomas died. Play one of the following visits. Each gives you something specific to ask and a reason to look at the swimmers' conversation.
+
+#### If Elin stayed home and made the calls
+
+**Listen to Sara's message together.** Last time you heard it down the phone from the beach. Elin has kept the original. She puts the phone between you on the wall.
+
+> **Sara** — I remember her shaking her hand. Like she was trying to get something off it. I couldn't see what it was. I was looking at her face.
+
+On the first play Elin stops it after “off it” and asks where you were looking. Tap **Your hand** or **Tomas**. She turns her palm up on the wall. Play the rest or open the transcript. Tap the part you'd like her to hear again.
+
+If you pick the part about the hand, Elin asks you to show her the movement. Swipe outwards across your character's open palm. “Like that?” If you pick the last sentence she tries to remember meeting Sara's eyes. “I didn't even know she was looking at me.”
+
+If you found the rope on your own, you can point out the lower landing from here. Elin asks how far it was from the white board. Sara never mentions a rope. Elin wants to ask her **Which side of me were you on?**
+
+#### If you found the rope together
+
+**Go round the counter with Maj.** Ask when the rope went on. “Last spring. No, hang on. That was the handrail.” She keeps photographs of jobs at the beach so she can chase up the ones that don't get done.
+
+**Find the right repair.** On her phone, swipe through three photographs of the pier. There's one of the crooked ladder, one of a split board and one taken from down on the landing. Tap the knot beside the white board, then open the date on the photograph. It was taken in June.
+
+> **Elin** — Was it coming apart like that then?\
+> **Maj** — Can you see the end of it?\
+> **Elin** — No.\
+> **Maj** — Neither can I.
+
+The rope was there before the rescue. What's below the surface is lost in the reflection. Elin wants to ask Johan **Did you catch your hands on it too?**
+
+#### If you went together and left without visiting the pier
+
+**Read Johan's last text.**
+
+> **Johan** — Did either of you see fishing line under there?
+
+Elin had taken him to mean a length of clear nylon. Maj has a tobacco tin full of things she's cut off the ladder over the summer. She tips it out onto the bare counter.
+
+**Look through what she kept.** Slide the floats and a tangle of green cord apart. Turn the tin lid so it catches the light. A length of almost invisible line runs right across it. Tilt it back and it disappears.
+
+Maj can't tell you when she cut that particular bit free. All of it came off the ladder, across the pier from where Tomas went under. Elin wants to ask Johan **Where exactly did you see it?** You can point out he only asked a question. She changes it to **What made you ask about fishing line?**
+
+#### Back on the wall
+
+**Choose who to try first.** Tap a name and Elin rings them. Try the other number when she's done. Both calls go to voicemail. When you reach the person you wanted to ask, choose **Leave the question** or **Just ask them to ring**. For the other, Elin leaves a simple “It's Elin from the beach. Give me a ring when you've got a minute.”
+
+Elin leaves the phone on the wall between you.
+
+> **Elin** — Would you read what he wrote on Friday? I think I might've misunderstood him.
+
+### 5 · Anyone up?
+
+*Monday, 11:10 · The low wall · 4–5 minutes*
+
+**Take Elin's phone.** The group has no title. Just the three first names at the top. Underneath Johan's question about fishing line is Elin's reply, “I didn't. I'll ask.” After that, a couple of messages from Elin asking how they are.
+
+**Go back to the first night Johan couldn't sleep.** Elin says, “Start here,” and taps last Monday in the date strip. There's a week of the sort of conversation you have with people you know very well for one evening.
+
+> **Last Monday, 03:07 · Johan** — Anyone up?\
+> **03:08 · Sara** — Me.\
+> **03:08 · Johan** — Oh good.\
+> **03:09 · Sara** — What do you need?\
+> **03:09 · Johan** — That was it.
+
+You can scroll a little further back to Sara's photograph of a watch with a new strap. “I can do this one with mittens on.” If you helped her on the beach, tell Elin about trying to fasten the clasp with Sara's hands shaking.
+
+By Wednesday Elin's answering too. Sometimes it's a picture of the view out of a window at four in the morning. Open Johan's picture of an upside-down chair and you learn he's put felt under all the legs so he can get up without waking the house. On Thursday he says he got an hour and a half.
+
+**Find Friday evening, a week after the rescue.** Scroll there or tap Friday in the date strip. Two conversations run through one another. Keep the little quotations attached to the replies, even when the player enlarges the type.
+
+| Friday | From | Message |
+| --- | --- | --- |
+| 20:05 | Johan | It's always the same bit that wakes me up. |
+| 20:06 | Johan | That night at the beach. Did either of you hear someone calling out under the pier? |
+| 20:08 | Elin | I did that. I was leaning right over the edge. |
+| 20:09 | Sara | I shouted for help too. |
+| 20:12 | Sara | Did you try what I said about getting up and reading? |
+| 20:14 | Johan | Got through most of a book last night. |
+| 20:14 | Sara | Any good? |
+| 20:15 | Johan | Couldn't tell you a thing about it. |
+| 20:21 | Johan | When I was counting? |
+| 20:22 | Johan | Did either of you see fishing line under there? |
+
+**Find out who he was answering.** Tap the quotation on “When I was counting?” The conversation scrolls back to Elin's “I did that.” Let the player take the phone back down the thread once more if they want to check. Tap **Show Elin** on either end of the exchange.
+
+The quotation on “Got through most of a book” takes you to Sara's question about reading. If you show Elin the fishing line instead, she says, “That's the one I answered. Try the one just above it.” After two detours offer **Follow replies**. Hold each question beside its answer for as long as the player likes.
+
+> **Elin** — I thought he was counting the seconds. How long Tomas was under. I was doing it too.\
+> **You** — I heard him count.\
+> **Elin** — You did?
+
+You can answer **On the sand** right now or say **Give me a minute**. Hand the phone back. The two of you go down to the edge of the beach.
+
+### 6 · Eleven, twelve
+
+*Monday, 11:20 · Talluddsbadet · 6–8 minutes*
+
+Elin stops at the barrier. You can see the white repair board from here, the steps down into the lake and the strip of sand between the sign and the water. The paper round the flowers rattles in the wind.
+
+> **Elin** — Show me where he was.
+
+**Put the voices back on the beach.** Walk between the foot of the pier, the sign and the low wall. When you tap a place to point it out, Elin looks along your arm. You can ask her to stay there while you change position. Neither of you needs to cross the barrier.
+
+At each place you can choose **Think back**. Cut briefly to the view you had on the evening of the rescue. Let the player look around within that moment and hear the original exchange. Tap **Back to Elin** to lower your hand and come back to Monday, with Elin still looking where you pointed.
+
+These are recollections. Keep the phone in your pocket. The film ended when Elin surfaced after her jump. There is no recording of your emergency call to play back.
+
+| Point towards | What comes back | What you can tell Elin |
+| --- | --- | --- |
+| The white repair board | Elin drops to her knees. “Hey! Are you okay?” Across the water Sara turns round. | “That's where you called down to him.” |
+| The sign or the gate | The operator asks for the address. You turn inland. Somebody runs up the road to meet the ambulance. | “I had my back to you for a while.” |
+| The shallows beside the pier | Johan calls, “We've got him!” He and Sara come backwards towards the shore. Elin stops, looks down and shakes her hand. | “You stopped here. They carried on without you.” |
+| The sand on the kiosk side | Sara is down by Tomas's head. Johan is on his knees beside him. Over the sound of his own breathing he says, “Eleven. Twelve. Thirteen. Fourteen.” | “He was counting the compressions.” |
+
+**Find the count.** If you point out into the lake, Elin says, “That's where he was when he shouted we'd got him.” Think back to the three of them bringing Tomas in. Tap **Stay with Johan** as he backs onto the sand or **Look at Elin** as she opens her hand. You can move between those two memories as often as you like. There's no need to catch the instant the three of them separate.
+
+The player who remembers can point straight to the sand. Accept the whole patch where the three of them were. If you already told her **On the sand**, she goes and stands beside it for you. Tap **He was counting here** to tell her what you remember.
+
+**Show her where she called from.** Once you've found the count, Elin asks where she was when she shouted down. Point to the boards. If you started there she'll remember and point for you. Now you can walk the few steps back along the shore with her.
+
+> **Elin** — I was up there when I called.\
+> **You** — Yes.\
+> **Elin** — And he was down here counting.
+
+She looks from the sand at her feet to the board. It takes her a moment.
+
+> **Elin** — We got him out in between. All three of us.
+
+**Crouch where Johan knelt.** Look back at the white board. Ask Elin to stand where you last saw her before you turned towards the sand. She walks a few paces, then stops at the water's edge.
+
+> **Elin** — I'd have to go in.\
+> **You** — Stay there. That's near enough.
+
+From down here you can see how much of the white board her body hides. On Friday, when you turned to Johan, you lost sight of her altogether.
+
+> **Elin** — Did I say anything else?\
+> **You** — I don't know. I was looking at him.
+
+At any point you can ask Elin to **Walk it with me**. She stops on dry land opposite the board, points to where she let go, then leads you to the sand. You can still point out the two places yourself. Keep any answer you've already given.
+
+**Decide how much you're willing to say.**
+
+- **It couldn't have been that shout.** “If he meant the counting I heard, you'd already been in the water by then.” Elin asks if you heard anyone else. You can tell her about Sara calling for help. That was earlier too.
+- **He might have counted twice.** “I don't know what he was doing while I was up by the sign.” Elin nods. “We could ask him which time.”
+
+In both cases she gets out her phone. She starts to type, deletes a few words and holds it out to you.
+
+> **Elin** — Does that sound all right?\
+> **On her screen** — When you said counting, did you mean when you were doing the compressions?
+
+Keep her wording or suggest **What were you counting?** Elin sends the question herself.
+
+When you leave, the only sound from under the pier is the little slap of water against wood. Don't put a voice in it.
+
+### 7 · The other chair
+
+*Monday evening and Tuesday, 03:16 · Cottage kitchen · 3–4 minutes*
+
+Elin's bus home has gone without her. Over supper she decides to ring the officer who took your accounts. She'd like to know if somebody could check on Sara and Johan.
+
+**Help her explain why she's worried.** You can put the dates of the unanswered calls in front of her or find Johan's messages about sleep. She gives the officer both first names and numbers, describes the change in their routine and asks if your own numbers can be passed on to their families. The officer takes the details. You learn nothing about the identities of the two people in the paper.
+
+Elin leaves the sound on her phone turned all the way up. You can offer to stay up with her. She says she'll go to bed if you will.
+
+Cut to the light from your phone on the bedroom ceiling.
+
+> **03:16 · Elin** — Anyone up?
+
+**Answer her.** Tap **Me** or put the phone down and go to her. There's a line of light across the floor of the passage. If you answered, you can hear her phone sound through the kitchen door. If you didn't, she looks up when you come in and you say it from the doorway.
+
+Elin has made two cups of tea. She pushes one across to you.
+
+> **You** — How did you know I'd be awake?\
+> **Elin** — I didn't.
+
+She turns her phone round. **Look at the screen.** It's the swimmers' conversation. Her question to Johan about counting is still there. Below it is one more message.
+
+> **02:41 · Elin** — Anyone up?
+
+There's nothing underneath.
+
+> **Elin** — I asked them first.
+
+**Pull out the other chair and sit down.** The legs scrape on the tiles. You both wince. If you read what Johan did to his kitchen chairs, you can lift yours clear of the floor instead. End the chapter sitting opposite her, at the same height as her eyes.
+
+### What carries into Chapter 3
+
+| What the siblings can put together | Where they have to stop |
+| --- | --- |
+| The pool has a shallow end and a deep end. A man has died at a separate forest lake. | The reports give no names. Neither gives the depth where the person was found. |
+| The notice at Talluddsbadet concerns the water there. | A precaution tells them very little about what happened at three different places. They don't have a test result. |
+| Elin called down before the search. You heard Johan count after Tomas was brought ashore. | If he meant that count, her first shout was over long before. You don't know if he counted at another time, what he heard or where it came from. |
+| Both swimmers used to answer, even in the middle of the night. | A silent phone can't identify either of the people in the paper. Leave that discovery to the player in **The Witnesses**. |
+
+Keep both news items, the group thread, the lead the siblings followed and the question Elin sent. Remember whether the player opened the chair photograph, what they told the officer and how they answered Elin at night. Preserve the Chapter One saves.
+
+Keep the words of both voicemails. In Chapter 3 a relative who heard a particular question can ask Elin why she wanted to know. A simple request to ring back gets a different opening to the same conversation. Either way, let the player put the names to the reports.
+
+### First playable build of Still Water
+
+- **Places.** Two windows and a lobby at Lövvik. One continuous walk round the boathouses, with a working door and a real sightline through the shed. Dress the existing beach for the closure and the kitchen for night. Only the patch of light outside the kitchen door needs to be visible from the passage.
+- **Sound and access.** Let Nils's words reach the gravel through the opening at the water. As you walk round the shed, let the closed doors muffle him. Directional captions should point to the audible opening. Identify him when the door opens. Provide a transcript for Sara, large type for the quotations, spoken readings of the depth markings and a tap alternative to every drag.
+- **Continuity.** Reuse the rescue as played, including who spoke and who went for help. Mark the recollections **The evening of the rescue** and return to exactly the same present-day view. Never insert an extra cry. For a direct start, let the player choose **Elin rang them**, **We found the rope together** or **We went straight to Maj**. Let them hear the exchange on the pier before trying to place the voices.
+- **Saving.** Save at each change of place, on handing Elin's phone back and after each voice is placed. Keep the group thread available to reread. A player returning at night can go straight to the unanswered exchange without repeating a call.
+- **Playtest.** Ask “What was Johan counting?” Then ask “How sure are you that's the time he meant?” Check whether players can explain why Elin is frightened without being certain who's died. Try all three leads, including the calls route with and without a visit to the pier. Play once with the sound off.
+
 ## The rest of the story
 
-*Writer's outline. Chapters 2–7 contain spoilers.*
-
-### 2 · Still Water
-
-In the second week a man drowns in a forest lake. People blame the water at Talluddsbadet. A precautionary closure there does little to explain a death in an indoor pool. Elin follows up with the swimmers. Neither is answering now.
-
-If Elin made the calls, listen to Sara's account together. If you saw the rope together, Elin takes you back to ask Maj when it was fitted. If you both skipped the pier, the question comes from Johan's last text. “Did either of you see fishing line under there?”
-
-All three paths bring you back to the swimmers' chat. Johan's last few messages mention how little he's been sleeping. In one he asks if anyone heard someone calling out under the pier.
+*Writer's outline. Chapters 3–7 contain spoilers.*
 
 ### 3 · The Witnesses
 
