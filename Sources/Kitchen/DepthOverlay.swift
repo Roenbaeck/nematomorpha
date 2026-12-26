@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DepthOverlay: View {
-  enum Exit { case again, opening, splash }
+  enum Exit { case again, opening, splash, onward }
   let model: DepthSequence
   let send: (DepthChoice) -> Void
   @Binding var options: Bool
@@ -90,6 +90,7 @@ struct DepthOverlay: View {
     VStack(spacing: 13) {
       Text("END OF CHAPTER ONE").font(.caption.bold()).tracking(2.6).foregroundStyle(Palette.cream)
       Text("The Drowning").font(.system(size: 34, design: .serif))
+      PillButton("Chapter Two · Still Water", "chevron.right", primary: true) { leave(.onward) }
       HStack(spacing: 10) {
         PillButton("Read again", "bubble.left.and.bubble.right") { leave(.again) }
         PillButton("Back to Mum’s photo", "photo") { leave(.opening) }

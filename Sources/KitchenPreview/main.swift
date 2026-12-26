@@ -33,8 +33,9 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
     known: args.contains("--known"), kept: option("--mum-frame").flatMap(Int.init),
     aspect: Float(width)/Float(height)) : nil
   var depth = args.contains("--depth") ? DepthPreview() : nil
-  let r = opening || comparison || depth != nil ? nil : try KitchenRenderer()
-  let device = splash?.device ?? pier?.device ?? r?.device
+  let pool = args.contains("--pool") ? try PoolPreview(alternate: args.contains("--alternate")) : nil
+  let r = pool != nil || opening || comparison || depth != nil ? nil : try KitchenRenderer()
+  let device = pool?.device ?? splash?.device ?? pier?.device ?? r?.device
   let movie = args.contains("--frames")
   let d = MTLTextureDescriptor.texture2DDescriptor(
     pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -57,7 +58,8 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // Scene 5: --morning [--calls] [--kiosk-first] [--skip-pier] [--score]
   // Scene 6: --splash [--home] [--known] [--uncertain] [--mum-frame N] [--score]
   // Scene 7: --depth [--score]
-  if depth != nil || comparison || morning || shallows || evening || option("--stage") != nil {
+  // Chapter 2: --pool [--alternate] [--score]
+  if pool != nil || depth != nil || comparison || morning || shallows || evening || option("--stage") != nil {
     let patient = args.contains("--patient")
     var scene: (any ScenePreview)? =
       morning
@@ -68,6 +70,14 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
           pier!, from: option("--from"), patient: patient, straight: args.contains("--straight")) : nil
     let stage = try option("--stage").map { try StagePreview($0) }
     let start = Double(option("--start") ?? "0")!
+    if args.contains("--score"), let pool {
+      for frame in 0..<18000 {
+        pool.advance(to: Double(frame) / fps)
+        for sound in pool.soundtrack { print(sound) }
+        if pool.place == "end" { print("end", frame); return }
+      }
+      throw CocoaError(.fileReadUnknown)
+    }
     if args.contains("--score"), var visit = depth {
       for frame in 0..<18000 {
         visit.advance(to: Double(frame) / fps)
@@ -104,7 +114,10 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
           depth?.draw(&picture, width: width, height: height)
         } else {
           guard let texture else { throw CocoaError(.fileReadUnknown) }
-          if let splash {
+          if let pool {
+            pool.advance(to: time)
+            try pool.render(into: texture)
+          } else if let splash {
             splash.advance(to: time)
             try splash.render(into: texture)
           } else if let pier {
@@ -124,6 +137,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
         }
         if !args.contains("--bare") {
           scene?.overlay(&picture, width: width, height: height)
+          pool?.overlay(&picture, width: width, height: height)
           splash?.overlay(&picture, width: width, height: height)
         }
         if movie {
@@ -131,6 +145,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
         } else {
           let name = option("--still")!.replacingOccurrences(of: "%d", with: String(i))
           try save(picture, width: width, height: height, to: name)
+          if let pool { print(name, time, pool.place) }
           if let depth { print(name, time, depth.place) }
           if let splash { print(name, time, splash.place.0, splash.place.1) }
           if let scene {

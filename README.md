@@ -95,6 +95,19 @@ The following Saturday, eight days after the drowning. Continue from **Before th
 
 The paper and all messages are part of the game and work offline. See [scene 7 production notes](Tools/Depth/README.md) for the walkthrough, artwork and sound.
 
+## Chapter Two · Still Water
+
+### Two blue numbers
+
+On Monday at 08:35, meet Elin at Lövvik swimming hall. Continue from the end of **The depth**, choose **… → Two blue numbers** on the opening screen or launch with `--pool`. Allow three to four minutes.
+
+* Check the messages. At the doors, hold up Saturday’s photograph or go straight in. Get closer to the window. Call out as often as you like and turn towards the answer by swiping left or tapping the arrow.
+* Tap Elin by the coffee machine. Look for a ten in the little pocket or give her your coffee.
+* Tap the blue figures on the tiles. Swipe left to go to the far window and right to come back, or use the walk buttons. You can read either end first, wait for Elin to clear the glass and tap a number again to hear it.
+* Pick out the ladder in the photograph and show it to Elin through the glass. You can reread the report, decide whether to ask at reception and choose what to say at the door.
+
+The scene saves independently of Saturday’s conversation. **Round the other side** is the next scene on the title card. See the [walkthrough and production notes](Tools/Pool/README.md).
+
 ### Check the scenes
 
 ```sh
