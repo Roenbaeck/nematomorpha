@@ -92,8 +92,8 @@ struct AttendantAct {
     return Moment(
       look: .init(f[0], f[1], f[7], min(1, jaw * 2.2)), more: .init(f[2], width, 0, 0),
       mouth: .init(jaw, 0.62 * l[1], 0.30 * l[2], max(f[5], 0.85 * l[3])),
-      lids: .init(0.34 * l[5] + 0.16 * l[0] - 0.45 * l[4], f[2], 0.10 + 0.25 * f[3], f[4] + 0.20 * l[7]),
-      lower: .init(0.8 * f[3], f[0] / 0.6, -f[1] / 0.5, 0),
+      lids: .init(0.34 * l[5] + 0.16 * l[0] - 0.45 * l[4], f[2] - 0.12 * (1 - f[2]), 0.10 * f[3], 0.08 + f[4] + 0.20 * l[7]),
+      lower: .init(0.28 * f[3], f[0] / 0.6, -f[1] / 0.5, 0),
       head: .init(index.head, 1), eyeRight: .init(index.eyes[0], 1), eyeLeft: .init(index.eyes[1], 1),
       across: .init(simd_cross(index.up, index.gaze), 0), ahead: .init(index.gaze, 0), up: .init(index.up, 0))
   }
@@ -180,7 +180,7 @@ struct AttendantAct {
     let joints = act.pose(seconds)
     var now = act.moment(seconds, line: answer, width: Float(width))
     e.setRenderPipelineState(counter)
-    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: 4)
+    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6 * 294, instanceCount: 4)
     e.setVertexBuffer(points, offset: 0, index: 0)
     e.setVertexBytes(joints, length: joints.count * MemoryLayout<simd_float4x4>.stride, index: 2)
     e.setFragmentBytes([joints[4]], length: MemoryLayout<simd_float4x4>.stride, index: 2)

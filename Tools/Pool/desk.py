@@ -69,6 +69,11 @@ def act():
     aim = aim-np.outer(.05*ease(3.2, 4.6, t)*(1-ease(ASKED-.3, ASKED+.4, t)), [0, 0, 1])
     a = take.settle(flat, hands=hands, look=dict(at=aim-[0, 0, FLOOR], weight=.94, live=.55, down=.02, smooth=1.2),
                     still=True, curl=.36, hips=.45, tidy=1.1)
+    # The hands carry some of his weight. They do not move at all.
+    for s in 'rl':
+        for b in ('hand', 'fingers', 'tips'):
+            j = B[f'{b}_{s}']
+            a.r[:, j], a.p[:, j] = a.r[0, j], a.p[0, j]
     acting.judge('desk', a)
     a.p = a.p+[0, 0, FLOOR]
     # The eyes: what is left to turn once the head has done its part. Sixty times a second.
@@ -115,7 +120,7 @@ def act():
 # His face lies on its side in this part of the skin sheet of the body.
 SHEET = np.array([.700, .285, 1.000, .755])
 WIDE, TALL = 768, 1200
-SKIN = np.array([.595, .405, .315])
+SKIN = np.array([.560, .352, .258])
 HAIR = np.array([.088, .057, .034])
 CREASES = [  # centimetres from the joint of the head, sideways and up; depth and width
     ([(4.75, 5.75), (5.35, 6.25), (5.95, 6.95)], .55, 1.2), ([(4.85, 5.50), (5.50, 5.70), (6.20, 6.05)], .65, 1.2),
@@ -281,7 +286,7 @@ def lips():
 # ---------------------------------------------------------------- what the game reads
 
 CAMERA = np.array([8.47, -2.611, 1.922])
-TONES = np.array([[.088, .060, .038], [.062, .043, .029], [.100, .062, .037]])  # hair, brows, beard
+TONES = np.array([[.080, .054, .034], [.068, .047, .031], [.115, .070, .041]])  # hair, brows, beard
 KINDS = dict(skin=0, arm=1, cloth=2, tipped=3, button=4, plate=5, steel=6, eye=7, tooth=8, tongue=9, lash=10)
 MORPHS = ('jaw', 'purse', 'wide', 'press', 'lower', 'blink', 'slit', 'brow', 'knit', 'left', 'down')
 REACH = .06       # metres in the largest number of a morph
@@ -346,8 +351,9 @@ def lines(t):
     return e[e[:, 0] != e[:, 1]]
 
 
-def scattered(c, p, t, amount=(3.2, 1.2, .55)):
-    """Light spreads under skin before it leaves again, red the farthest. Millimetres."""
+def scattered(c, p, t, amount=(3.2, 1.2, .55), sharp=0):
+    """Light spreads under skin before it leaves again, red the farthest. Millimetres. Where the points lie
+    closer than `sharp` there is a shadow to keep."""
     group = np.unique(np.round(p, 5), axis=0, return_inverse=True)[1].ravel()
     n = group.max()+1
     q = np.zeros((n, 3))
@@ -365,6 +371,8 @@ def scattered(c, p, t, amount=(3.2, 1.2, .55)):
     for i, mm in enumerate(amount):
         rounds = 12
         k = np.clip(mm*mm/rounds/np.maximum(step, .2), 0, .75)
+        if sharp:
+            k = k*np.clip((np.sqrt(step)*.001/sharp)**2, .06, 1)
         for _ in range(rounds):
             y = np.zeros(n)
             np.add.at(y, e[:, 0], w*x[e[:, 1], i])
@@ -522,6 +530,13 @@ def pack():
     moments = [Turned(act, x) for x in (0, GLANCE)]
     r0, p0 = act['r'][0, 4], act['p'][0, 4]
     colour = lambda c_: np.sqrt(np.clip(c_, 0, 1))
+    sheet, seen = surroundings()
+
+    def chalk(n):
+        from scipy.ndimage import map_coordinates
+        u = (np.arctan2(n[:, 0], n[:, 1])/(2*np.pi)+.5)*96-.5
+        v = np.arccos(np.clip(n[:, 2], -1, 1))/np.pi*48-.5
+        return np.stack([map_coordinates(sheet[-48:, :, i], [v, u], order=1, mode='grid-wrap') for i in range(3)], 1)
     parts, morphs, drawn = [], [], []
     head = np.zeros((1, 27))
     head[0, 4] = 1
@@ -591,10 +606,12 @@ def pack():
         scattered(light['a_arms'], p, t), scattered(light['b_arms'], p, t))
     for i, name in enumerate(c['names']):
         p, t = c[f'p{i}'], c[f't{i}']
-        tone = dict(button=(.60, .59, .55), plate=(.8, .8, .8), steel=(.42, .42, .41)).get(str(name), (.030, .055, .128))
+        tone = dict(button=(.60, .59, .55), plate=(.8, .8, .8), steel=(.42, .42, .41)).get(str(name), (.030, .049, .104))
         la, lb = light[f'a_cloth{i}'], light[f'b_cloth{i}']
         if name in ('cloth', 'tipped'):
-            la, lb = (scattered(x, p, t, (1.6, 1.6, 1.6)) for x in (la, lb))
+            # What the hall as a whole gives such a surface is known without noise. The rest is smoothed.
+            whole = chalk(c[f'n{i}'])
+            la, lb = (scattered(x/whole, p, t, (5, 5, 5), .003)*whole for x in (la, lb))
         hem = c[f'uv{i}'][:, 0] if name in ('cloth', 'tipped') else None
         add(str(name), p, c[f'n{i}'], c[f'w{i}'], c[f'uv{i}'] if hem is None else np.zeros((len(p), 2)), t, tone, la, lb,
             extra=None if hem is None else hem/.05, keep=None if hem is None else hem < .045)
@@ -628,7 +645,8 @@ def pack():
     for m in ('blink', 'left', 'down'):
         lash[:, MORPHS.index(m)] = b['Eyelashes_'+m]
     add('lash', b['Eyelashes_p'], made['Eyelashes_n']@r0.T, head, made['Eyelashes_uv'], made['Eyelashes_t'], (.030, .020, .014),
-        *(light[k+'_head'][of] for k in 'abc'), morph=lash, keep=np.ones(len(of), bool))
+        *(light[k+'_head'][of] for k in 'abc'), morph=lash,
+        extra=(np.linalg.norm(b['Eyelashes_blink'], axis=1) > .001).astype(float), keep=np.ones(len(of), bool))
 
     # The hair that can be seen in either pose.
     points, start, kind = hair['points'], hair['start'], hair['kind']
@@ -663,13 +681,15 @@ def pack():
         np.add.at(thick, tuple(i.T), (hair['width']*long/3)[on]*1.5/cell**3)
     f = b['head_p'][made['head_t']]
     n = unit(np.cross(f[:, 1]-f[:, 0], f[:, 2]-f[:, 0]))
+    # Only the outside. The inside of the mouth would throw its shadow through the lips.
+    outer = light['a_head'].mean(1)[made['head_t']].min(1) > .06
+    f, n = f[outer], n[outer]
     for u, v in ((.33, .33), (.7, .15), (.15, .7), (.15, .15), (.5, .5), (0, .5), (.5, 0)):
         x = f[:, 0]*(1-u-v)+f[:, 1]*u+f[:, 2]*v
         for deep in (.006, .010):
             i = ((x-n*deep-origin)/cell).round().astype(int)
             i = i[((i >= 0) & (i < size)).all(1)]
             thick[tuple(i.T)] = 900
-    sheet, seen = surroundings()
     rng = np.random.default_rng(12)
     each = rng.lognormal(0, .30, len(start)-1)[strand]
     warm = rng.normal(0, .06, len(start)-1)[strand]
@@ -687,7 +707,7 @@ def pack():
     own[kind[use] == 0] = 65535
     h['m'] = own
     h['a'], h['b'] = shared(glow[0]), shared(glow[1])
-    h['w'] = np.round(np.clip(hair['width'][use]*2/.001, 0, 1)*255)
+    h['w'] = np.round(np.clip(hair['width'][use]*np.array([2.3, 1.6, 1.35])[kind[use]]/.001, 0, 1)*255)
     h['f'] = kind[use]+4*begins[use]+8*ends[use]
     h['s'] = np.round(hair['seed'][use]*255)
 

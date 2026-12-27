@@ -179,7 +179,14 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   let answer: PoolProgress.Answer = readFirst ? .belt : .think
   if answer == .think {
     scene.act(.desk)
-    for _ in 0..<190 where scene.step == .desk { scene.advance(by: 0.1) }
+    #expect(scene.shot.answer == nil && scene.shot.asked < -5)
+    for _ in 0..<190 where scene.step == .desk {
+      scene.advance(by: 0.1)
+      // He answers a second and a half after she has finished.
+      if scene.shot.plate == .desk, let answer = scene.shot.answer {
+        #expect(answer >= 0 && abs(scene.shot.asked - answer - 1.57) < 0.01)
+      }
+    }
     #expect(scene.progress.asked && scene.track.heard("sorry"))
   } else {
     scene.act(.leave)
@@ -470,5 +477,111 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
       #expect(!line.text.isEmpty && !line.mouth.isEmpty)
       if let face = lips[key] { #expect(!face.lips.isEmpty && face.text == line.text) }
     }
+  }
+}
+
+/// A point of the attendant as the shader reads it.
+private struct AttendantPoint {
+  let at: SIMD3<Float>
+  let weights, joints: SIMD4<UInt8>
+  let kind: UInt8
+  func placed(_ pose: [simd_float4x4]) -> SIMD3<Float> {
+    (0..<4).reduce(into: SIMD3<Float>()) { sum, i in
+      let p = pose[Int(joints[i])] * SIMD4(at, 1)
+      sum += Float(weights[i]) / 255 * SIMD3(p.x, p.y, p.z)
+    }
+  }
+}
+
+private func attendantPoints(_ act: AttendantAct) -> [AttendantPoint] {
+  act.data.withUnsafeBytes { raw in
+    (0..<act.index.vertices[1] / AttendantAct.point).map { i in
+      let start = act.index.vertices[0] + i * AttendantAct.point
+      func value<T>(_ offset: Int, _: T.Type) -> T { raw.loadUnaligned(fromByteOffset: start + offset, as: T.self) }
+      return .init(at: .init(value(0, Float.self), value(4, Float.self), value(8, Float.self)),
+                   weights: value(16, SIMD4<UInt8>.self), joints: value(20, SIMD4<UInt8>.self),
+                   kind: value(31, UInt8.self))
+    }
+  }
+}
+
+@Test func theAttendantsBadgeStaysOnHisShirtAndHisHandsOnTheCounter() throws {
+  let act = try AttendantAct.load()
+  let points = attendantPoints(act)
+  #expect(points.allSatisfy { p in
+    (0..<4).reduce(0) { $0 + Int(p.weights[$1]) } == 255 && (0..<4).allSatisfy { p.joints[$0] < 27 }
+  })
+  let indices = act.data.subdata(in: act.index.triangles[0]..<act.index.triangles[0] + act.index.triangles[1])
+    .withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }
+  #expect(indices.count == act.index.solid + act.index.lashes && indices.allSatisfy { $0 < points.count })
+
+  // The back of the plate, and the cloth under each point of it.
+  let cloth = points.filter { $0.kind == 3 }
+  let badge = points[act.index.badge[0]..<act.index.badge[0] + act.index.badge[1]]
+  let pairs = badge.map { p in (p, cloth.min { simd_distance($0.at, p.at) < simd_distance($1.at, p.at) }!) }
+  #expect(pairs.allSatisfy { simd_distance($0.0.at, $0.1.at) < 0.009 })
+  // Fingertips and palms that touch the counter.
+  let top: Float = 1.3975
+  let resting = points.filter { $0.kind == 1 && $0.at.z < top + 0.004 && $0.at.y > -4.62 }
+  #expect(resting.count > 100)
+  let still = act.pose(0)
+  for time in stride(from: 0, through: 24, by: 0.25) {
+    let pose = act.pose(time)
+    let strayed = pairs.map { abs(simd_distance($0.0.placed(pose), $0.1.placed(pose)) - simd_distance($0.0.at, $0.1.at)) }
+    #expect(strayed.max()! < 0.002, "The badge leaves the shirt at \(time)")
+    let slid = resting.map { simd_distance($0.placed(pose), $0.placed(still)) }
+    #expect(slid.max()! < 0.006, "A hand slides at \(time)")
+  }
+}
+
+@Test func theAttendantLooksAtTheQueueBeforeHeAnswers() throws {
+  let act = try AttendantAct.load()
+  let asked = act.index.asked
+  func face(_ time: Double, line: Double? = nil) -> AttendantAct.Moment { act.moment(asked + time, line: line, width: 1600) }
+  // The eyes go first. The head comes after them, and both are back when he speaks.
+  #expect(face(-1).look.z == 0 && abs(face(-1).look.x) < 0.1)
+  #expect(face(0).look.x > 0.3 && face(0).look.z < 0.1)
+  #expect(face(0.8).look.z > 0.98 && face(0.8).look.x < face(0).look.x)
+  #expect(face(1.9).look.z < 0.05 && abs(face(1.9).look.x) < 0.2)
+  let front = act.pose(asked - 1)[4], aside = act.pose(asked + 0.8)[4]
+  let turned = acos(min(1, simd_dot(front.columns.0, aside.columns.0)))
+  #expect(turned > 0.15 && turned < 0.7)
+  // Blinks close the lids.
+  let lids = stride(from: -8.0, to: 10, by: 1.0/60).map { face($0).more.x }
+  #expect(lids.max()! > 0.98 && lids.filter { $0 > 0.5 }.count < 100)
+  // The mouth belongs to the line.
+  let line = try #require(Line.load("Pool/Lines.json")["desk"])
+  let words = stride(from: 0, to: line.seconds, by: 1.0/60).map { face(1.6, line: $0).mouth.x }
+  #expect(words.max()! > 0.15 && face(1.6).mouth.x == 0 && face(4, line: line.seconds + 1).mouth.x == 0)
+  // Nothing jumps, not even long after the recorded movement has ended.
+  for time in stride(from: 0, through: 60, by: 1.0/30) {
+    let a = act.pose(time)[4], b = act.pose(time + 1.0/30)[4]
+    #expect(simd_distance(a * SIMD4(act.index.head, 1), b * SIMD4(act.index.head, 1)) < 0.008)
+  }
+  #expect(act.pose(9.37) == act.pose(9.37))
+}
+
+@Test func theAttendantsShirtGoesOnBehindTheCounter() throws {
+  let act = try AttendantAct.load()
+  let eye = try #require(PoolShot.Camera.load()["Desk"]).eye
+  // The far edge of the counter. Seen from here its rounding takes away 15 mm.
+  let edge = SIMD2<Float>(-4.648, 1.3975)
+  let shirt = attendantPoints(act).filter { $0.kind == 3 && $0.at.z < 1.45 }
+  let middle = shirt.reduce(SIMD3<Float>()) { $0 + $1.at } / Float(shirt.count)
+  // The lowest point in each of twelve directions around him.
+  let hem = (0..<12).compactMap { part in
+    shirt.filter {
+      let turn = (atan2($0.at.x - middle.x, $0.at.y - middle.y) / (2 * .pi) + 1).truncatingRemainder(dividingBy: 1)
+      return Int(turn * 12) == part
+    }.min { $0.at.z < $1.at.z }
+  }
+  try #require(hem.count == 12)
+  for time in stride(from: 0, through: 24, by: 0.1) {
+    let pose = act.pose(time)
+    let above = hem.map { point in
+      let p = point.placed(pose)
+      return p.z - (eye.z + (edge.y - eye.z) * (p.y - eye.y) / (edge.x - eye.y))
+    }
+    #expect(above.max()! < -0.02, "The hem shows above the counter at \(time)")
   }
 }

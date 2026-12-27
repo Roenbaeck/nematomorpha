@@ -7,7 +7,7 @@ of the steps. Everything is made in the pose he stands in, in the metres of hall
     blender -b --factory-startup -P Tools/Pool/attendant.py -- figure
 """
 from pathlib import Path
-import json, math, sys
+import heapq, json, math, sys
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -419,8 +419,10 @@ def groom():
             edge = float(np.interp(growth(x[None])[0], [0, .010, .022], [.45, .8, 1]))
             long = length(x)*rng.uniform(.72, 1.10)*edge
             high = np.interp(x[2], [.03, .09, .13, .16], [.0020, .0045, .0110, .0150])*rng.uniform(.15, 1.1)*edge
-            q = grow(x, m, long, rng.uniform(.35, 1.0), high, steps_, rng.normal(size=3)*(.10 if zone == 'long' else .16))
-            _, i, far = near.find(Vector(x))
+            q = grow(x, m, long, rng.uniform(.35, 1.0) if zone == 'long' else rng.uniform(.18, .60), high*(1 if zone == 'long' else .6), steps_, rng.normal(size=3)*(.10 if zone == 'long' else .16))
+            # Not towards a hair on the other side of the parting.
+            side_ = lambda y: y[0] < .034
+            i = next((j for _, j, _ in near.find_n(Vector(x), 12) if side_(gx[j]) == side_(x)), near.find(Vector(x))[1])
             s = np.linspace(0, 1, len(q))[:, None]
             if zone == 'long' and rng.random() > .06:
                 g = guides[i]
@@ -668,6 +670,12 @@ def sew():
     sleeve = smooth(.13*k, .17*k, abs(start[:, 0]))
     a = a+(relax(edges(o), a, 5, .5, fixed=rim)-a)*sleeve[:, None]
     a = relax(edges(o), a, 2, .5, fixed=rim)
+    # Smoothing took some of the folds with it. Give them back beside the sleeves and above the
+    # waist, but not in the sleeves, at the shoulders, along the buttons or where the badge will sit.
+    away_ = np.hypot(start[:, 0]-.089*k, start[:, 2]-(joints['neck'][2]-.18*k))
+    folds = smooth(joints['neck'][2]-.07*k, joints['neck'][2]-.14*k, start[:, 2])*smooth(.025*k, .07*k, abs(start[:, 0]))
+    folds = relax(edges(o), (folds*(1-sleeve)*smooth(.06*k, .10*k, away_))[:, None], 4)
+    a = a+1.6*(a-relax(edges(o), a, 30, .5, fixed=rim))*folds
     of = levels(o, 1)
     fine = of(a)
     begun = of(start)
@@ -697,6 +705,8 @@ def sew():
     p, n, w, _, f = triangles(o)
     low = p[f][:, :, 2].max(1) > 1.20
     data, f = compact(np.column_stack([p, n, w]), f[low])
+    # The shirt goes on behind the counter, further down than anyone can see when he leans.
+    data[:, 2] -= .06*smooth(1.375, 1.31, data[:, 2])
     front = tree(data[:, :3], f)
     dress_ = dresser(o)
     parts = []
@@ -717,7 +727,15 @@ def sew():
     upward = np.cross(away, across)
     across, upward = across*math.cos(.035)+upward*math.sin(.035), upward*math.cos(.035)-across*math.sin(.035)
     frame = np.column_stack([across, upward, away])
-    c = c+away*(((spots-c)@away).max()+.0004)
+    c = c+away*(np.quantile((spots-c)@away, .80)+.0004)
+    # The cloth is pinned to it: under the plate it lies flat, and around it the folds find their way back.
+    x = (data[:, :3]-c)@frame
+    gap = np.hypot(np.maximum(abs(x[:, 0])-w_/2+.012, 0), np.maximum(abs(x[:, 1])-h_/2+.012, 0))
+    held_ = np.exp(-(np.maximum(gap-.010, 0)/.026)**2)*smooth(.085, .055, gap)*(abs(x[:, 2]) < .03)*(data[:, 3:6]@away > .2)
+    data[:, :3] -= away*((x[:, 2]+.0007)*held_)[:, None]
+    fresh = surface_normals(data[:, :3], f)
+    data[:, 3:6] = np.where(held_[:, None] > 0, fresh, data[:, 3:6])
+    front = tree(data[:, :3], f)
     p1, n1, uv1, f1 = slab(w_, h_, thick, .0045, .0006, frame, c)
     if np.cross(p1[f1[0, 1]]-p1[f1[0, 0]], p1[f1[0, 2]]-p1[f1[0, 0]])@n1[f1[0, 0]] < 0:
         f1 = f1[:, ::-1]
@@ -725,6 +743,8 @@ def sew():
     own = dress_(spots).mean(0)
     own[own < .02] = 0
     own /= own.sum()
+    # The cloth under it moves as it does.
+    data[:, 6:33] += (own-data[:, 6:33])*held_[:, None]
     parts.append(('plate', p1, n1, np.tile(own, (len(p1), 1)), uv1, f1))
     # A clip of spring steel holds it. Its lip comes up behind the plate.
     p2, n2, uv2, f2 = slab(.0150, .0090, .0014, .0022, .0004, frame, c+upward*(h_/2-.0014)-away*.0006)
@@ -769,6 +789,46 @@ def sew():
         data, f = finer(data, f, on[f].any(1) & (long > longest))
     p, n, w = data[:, :3], unit(data[:, 3:6]), data[:, 6:33]
     hem = np.array([trim.find(Vector(v))[2] for v in p])
+    # What lies under the collar is near its edge too, but not along the cloth.
+    group = welded(p)
+    links = [[] for _ in range(group.max()+1)]
+    for a_, b_ in {tuple(sorted((int(group[i]), int(group[j])))) for x in f for i, j in ((x[0], x[1]), (x[1], x[2]), (x[2], x[0]))}:
+        if a_ != b_:
+            links[a_].append(b_)
+            links[b_].append(a_)
+    place = np.zeros((len(links), 3))
+    place[group] = p
+    along = np.full(len(links), 9.)
+    start_ = np.full(len(links), 9.)
+    np.minimum.at(start_, group, hem)
+    # A hem is long. Where the collar only touches the shirt, a few points are as near to its edge.
+    close = start_ < .0030
+    mark = np.zeros(len(links), int)
+    for i in np.flatnonzero(close):
+        if mark[i] == 0:
+            found, todo = [int(i)], [int(i)]
+            mark[i] = 1
+            while todo:
+                for j in links[todo.pop()]:
+                    if close[j] and mark[j] == 0:
+                        mark[j] = 1
+                        found.append(j)
+                        todo.append(j)
+            mark[found] = len(found)
+    queue = [(float(v), i) for i, v in enumerate(start_) if v < .0012 and mark[i] > 150]
+    heapq.heapify(queue)
+    for v, i in queue:
+        along[i] = v
+    while queue:
+        v, i = heapq.heappop(queue)
+        if v > along[i] or v > .08:
+            continue
+        for j in links[i]:
+            w_2 = v+float(np.linalg.norm(place[i]-place[j]))
+            if w_2 < along[j]:
+                along[j] = w_2
+                heapq.heappush(queue, (w_2, j))
+    hem = np.where(along[group] < hem*1.45+.002, hem, .05)
     parts.insert(0, ('tipped', p, n, w, np.column_stack([np.minimum(hem, .05), np.zeros(len(p))]), f))
     out = dict(names=np.array([a[0] for a in parts]))
     for i, a in enumerate(parts):
@@ -889,7 +949,6 @@ def light():
         begun = time.time()
         scene = hall()
         made = stand(scene, Pose(seconds), mouth, blink)
-        scene.cycles.samples = 288
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.max_bounces = 6
         scene.render.bake.target = 'VERTEX_COLORS'
@@ -898,6 +957,8 @@ def light():
             if group is None or (key == 'c' and name not in ('head', 'Teeth', 'Tongue', 'Eyes')):
                 continue
             activate(o)
+            # Smooth cloth shows every grain of noise.
+            scene.cycles.samples = 1024 if name == 'cloth0' else 288
             bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS')
             c = np.empty(4*len(o.data.vertices), 'f')
             o.data.color_attributes['light'].data.foreach_get('color', c)

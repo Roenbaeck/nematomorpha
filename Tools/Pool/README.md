@@ -19,7 +19,7 @@
 
 The six views of the pool are panoramas, 32 to 35 pixels to the degree. `around` in `Views.json` says how far each one reaches to the left, right, below and above the line of sight. Metal projects them through a narrower camera at the same eye position, so the player can turn their head and the two tracking shots can follow the swimmer. They cannot step aside: the ladders and the window frames would slide wrongly against the pool. `PoolShot.room` stops the view at the edge of the panorama on every screen. The ends of the gallery stay outside it, since Elin would be standing there. So does the deep number at the first sight of the pool. The remaining views are 2280 × 1140 and fixed.
 
-`Hall.metal` adds the condensation and hand, the counter performance and the paper cup. `Water.metal` replaces the rendered water in every view of the pool and draws the red cap swimmer. Reception uses the existing Anders rig and shirt with a new performance. Elin uses her kitchen mesh and facial curves. Her hand and the cup share the grip trajectory. If changing the rim or reach, check the sip in both Metal files. The same hall reflections are printed into each English line, with a stronger right channel and a longer reflection for the call across the gallery.
+`Hall.metal` adds the condensation and hand and the paper cup. `Water.metal` replaces the rendered water in every view of the pool and draws the red cap swimmer. `Desk.metal` draws the attendant. Elin uses her kitchen mesh and facial curves. Her hand and the cup share the grip trajectory. If changing the rim or reach, check the sip in both Metal files. The same hall reflections are printed into each English line, with a stronger right channel and a longer reflection for the call across the gallery.
 
 `radio.py` uses Elin’s hand and the phone from [Before the splash](../Splash/insert.py). `Radio.json` locates the screen. The waveform uses the 30 Hz audio levels in `Lines.json`. The timing, captions, transcript and replay all use the same six clips in `PoolSequence.interview`.
 
@@ -45,6 +45,16 @@ Use the [same BVH conversion and acknowledgement as the beach](../Opening/README
 
 > The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
+## The attendant
+
+Patrik, 38, is made for this one shot. He is seen from two metres, so he has his own mesh, hair and clothes. He is built from the same CC0 body as [the cast](../Cast/cast.py) and with its tailoring. He looks at the queue behind you, eyes first, then the head and a little of the shoulders. Then he answers.
+
+- `attendant.py` runs in Blender. `figure` makes face, arms and expressions, `bind` lays each finger on the counter, `groom` grows hair, brows and beard, `dress` lets the shirt fall on him and `sew` adds the hems, the placket, the buttons and the badge. `probe` and `light` bake the light of the hall onto every point of him: as he looks at you, as he looks at the queue, and with his mouth open and his lids closed. `plate` renders `Desk.jpg` once more with his shadow and his reflection in the varnish, but without him. Run it after every new `Desk.jpg` from `hall.py`.
+- `desk.py` needs no Blender. `act` settles the CMU recording 18_08 with both hands on the counter and sets eyes, lids and breathing. `lips` finds the sounds of his line in `desk.m4a`. `paint` makes his skin and `pack` writes `Attendant.bin`, `.json` and `.jpg`.
+- `PoolAttendant.swift` plays the act. Its clock is tied to the end of Elin's question, and the mouth to the start of his line. A player who waits sees him stand and breathe.
+
+The badge is a plate of its own. The cloth lies flat beneath it and turns with the same joints. Its shadow on the shirt is in the baked light, so run `light` again after moving it. If you change the counter, the screen or the card reader in `hall.py`, change the boxes at the end of `Desk.metal` too. They hide what is behind them. Give them the same rounding, or a strip of wall shows between him and the edge. His shirt continues well below the counter.
+
 ## Regenerating the scene
 
 The runtime assets are in `Sources/Kitchen/Stage/Pool`. The paper's photograph goes in `Stage/Depth/Entrance.jpg`. To regenerate them, use Blender with Cycles and the local [dialogue environment](../Morning/README.md) with PocketSphinx available in the environment or at `work/alignment`. The Blender script uses Arial, Arial Bold and Bradley Hand Bold from the macOS supplemental fonts. The swimmer uses NumPy, SciPy and the local rig files from [the cast build](../Cast/cast.py). Run from the repository root.
@@ -62,6 +72,11 @@ python Tools/Pool/voices.py takes
 python Tools/Pool/voices.py check
 python Tools/Pool/pack.py
 python Tools/Pool/sound.py
+attendant() { blender -b --factory-startup --python-exit-code 1 --python Tools/Pool/attendant.py -- "$@"; }
+attendant figure
+python Tools/Pool/desk.py act lips
+attendant bind groom dress sew probe light plate
+python Tools/Pool/desk.py paint pack
 ```
 
 Set `WIDTH=840 SAMPLES=5 SHOTS="Near Far"` for draft renders under `work/pool`. Audition newly generated takes before changing the selections in `voices.py`. The checker can write the spoken depths and the length as digits.
