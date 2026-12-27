@@ -11,12 +11,12 @@ import simd
   let device: MTLDevice
   let views: [String: PoolShot.Camera]
   private let portrait: KitchenRenderer
-  private let background, swim, equipment, spray, worker, hand, detail: MTLRenderPipelineState
+  private let background, hand, detail: MTLRenderPipelineState
+  private let pool: PoolSurface
+  private let attendant: PoolAttendant
   private let depth: MTLDepthStencilState
   private let lips: [String: Performance.Line]
   private let plates: [PoolShot.Plate: MTLTexture]
-  private let impacts: [SIMD4<Float>]
-  private let stroke: Acts
   private let cast: Cast
   private let skin: MTLTexture
   var sampleCount: Int { portrait.sampleCount }
@@ -25,21 +25,23 @@ import simd
     set { portrait.traceFrame = newValue }
   }
 
+  /// The hall, the water and the man at the desk share a camera and helpers, and are compiled as one.
+  static func shaders() throws -> String {
+    try ["Hall", "Water", "Desk"].map {
+      try String(contentsOf: Resources.url("Pool/\($0).metal"), encoding: .utf8)
+    }.joined(separator: "\n")
+  }
+
   init() throws {
     let kitchen = try KitchenRenderer(morning: true)
     let dev = kitchen.device
     device = dev
     portrait = kitchen
     cast = try Cast(dev)
-    impacts = try JSONDecoder().decode([SIMD4<Float>].self,
-                                       from: Data(contentsOf: Resources.url("Pool/Impacts.json")))
-    stroke = try Acts(Data(contentsOf: Resources.url("Pool/Acts.bin")),
-                      index: Data(contentsOf: Resources.url("Pool/Acts.json")))
     views = try PoolShot.Camera.load()
     lips = try JSONDecoder().decode([String: Performance.Line].self,
                                     from: Data(contentsOf: Resources.url("Pool/Face.json")))
-    let source = try String(contentsOf: Resources.url("Pool/Hall.metal"), encoding: .utf8)
-    let library = try dev.makeLibrary(source: source, options: nil)
+    let library = try dev.makeLibrary(source: Self.shaders(), options: nil)
     func pipeline(_ vertex: String, _ fragment: String, blend: Bool = false) throws -> MTLRenderPipelineState {
       let state = MTLRenderPipelineDescriptor()
       state.vertexFunction = library.makeFunction(name: vertex)
@@ -57,10 +59,6 @@ import simd
       return try dev.makeRenderPipelineState(descriptor: state)
     }
     background = try pipeline("wall", "gallery")
-    swim = try pipeline("swimmer", "lengthLight", blend: true)
-    equipment = try pipeline("equipment", "lengthLight", blend: true)
-    spray = try pipeline("droplets", "sprayLight", blend: true)
-    worker = try pipeline("reception", "clerk")
     hand = try pipeline("fingers", "detail")
     detail = try pipeline("gesture", "detail")
     let state = MTLDepthStencilDescriptor()
@@ -75,6 +73,8 @@ import simd
       try loader.newTexture(URL: Resources.url(name + ".jpg"), options: [.SRGB: false])
     }
     skin = try image("skin_albedo")
+    pool = try PoolSurface(dev, library: library, cast: cast, samples: kitchen.sampleCount)
+    attendant = try PoolAttendant(dev, library: library, samples: kitchen.sampleCount)
     plates = try Dictionary(uniqueKeysWithValues: PoolShot.Plate.allCases.map { plate in
       try autoreleasepool { (plate, try image("Pool/" + plate.rawValue)) }
     })
@@ -104,60 +104,33 @@ import simd
       eye: .init(view.eye, lens/36), forward: .init(forward, shot.time), right: .init(right, aspect),
       up: .init(simd_cross(right,forward), shot.offset), crop: shot.crop(aspect),
       window: .init(view.number.x, view.number.y, shot.condensation, shot.wipe), swimmer: .zero,
-      cup: .init(x, y, zoom, shot.turn), movement: .init(shot.sip, shot.glance, shot.mouth, follow ? 1 : 0),
+      cup: .init(x, y, zoom, shot.turn), movement: .init(shot.sip, 0, 0, follow ? 1 : 0),
       leftHand: .zero, rightHand: .zero, bakedForward: .init(baked, view.lens/36),
       bakedRight: .init(across, 0), bakedUp: .init(simd_cross(across, baked), 0))
-    var swimmerPose: Skeleton.Pose?
-    if let cue = shot.swim, let member = cast.members["sara"],
-       let pose = stroke.pose(cue, on: member.skeleton) {
-      // The wake follows the same joints as the mesh, including during the turn.
-      func joint(_ i: Int) -> SIMD4<Float> { pose[i] * SIMD4(member.rest[i], 1) }
-      let head = joint(4), hips = joint(0)
-      let direction: Float = head.x >= hips.x ? 1 : -1
-      h.swimmer = .init(head.x, direction, min(1, abs(head.x-hips.x)*1.6), head.y)
-      h.leftHand = joint(21)
-      h.rightHand = joint(10)
-      // Outside the camera we still want animated reflections on the empty water.
-      let center = SIMD3(hips.x, hips.y, hips.z) - view.eye
-      if abs(simd_dot(center, right)) < 1.7 + simd_dot(center, forward) * 18/lens {
-        swimmerPose = pose
+    let live = shot.swim.flatMap { cue in pool.covers(shot.plate) ? cue : nil }
+    let eye = view.eye
+    try portrait.frame(into: texture, drawable: drawable, before: { buffer in
+      guard let live else { return }
+      try withUnsafeBytes(of: &h) {
+        try self.pool.prepare(live, time: shot.time, eye: eye, plate: shot.plate, hall: $0, skin: self.skin,
+                              size: SIMD2(texture.width, texture.height), on: buffer)
       }
-    }
-    try portrait.frame(into: texture, drawable: drawable) { e in
+    }) { e in
       func uniforms() {
         e.setVertexBytes(&h, length: MemoryLayout<Hall>.stride, index: 1)
         e.setFragmentBytes(&h, length: MemoryLayout<Hall>.stride, index: 1)
       }
       uniforms()
-      e.setRenderPipelineState(background)
-      e.setFragmentTexture(image, index: 0)
-      e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-      e.setDepthStencilState(depth)
-      if let pose = swimmerPose, let person = cast.members["sara"] {
-        e.setFragmentTexture(skin, index: 1)
-        pose.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
-        e.setRenderPipelineState(swim)
-        for part in person.parts where part.name == "body" || part.name == "clothes" {
-          cast.mesh.draw(e, part: part)
-        }
-        e.setRenderPipelineState(equipment)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 24*14*6, instanceCount: 5)
-        if let cue = shot.swim, cue.act == "lap" {
-          let t = Float(cue.time.truncatingRemainder(dividingBy: stroke.duration("lap")))
-          for var entry in impacts where t >= entry.z && t < entry.z + 0.53 {
-            entry.z = t-entry.z
-            e.setRenderPipelineState(spray)
-            e.setVertexBytes(&entry, length: MemoryLayout<SIMD4<Float>>.stride, index: 2)
-            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: 112)
-          }
-        }
+      if let live {
+        pool.draw(live, plate: shot.plate, image: image, skin: skin, fogged: shot.condensation > 0, on: e)
+      } else {
+        e.setRenderPipelineState(background)
+        e.setFragmentTexture(image, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
       }
-      if shot.plate == .desk, let attendant = cast.members["anders"] {
-        e.setRenderPipelineState(worker)
-        e.setFragmentTexture(skin, index: 1)
-        for part in attendant.parts where part.extra != true || part.name == "tee" {
-          cast.mesh.draw(e, part: part)
-        }
+      e.setDepthStencilState(depth)
+      if shot.plate == .desk {
+        attendant.draw(e, asked: shot.asked, answer: shot.answer, width: texture.width)
       }
       if var score = face {
         score.saturday = .init(1, shot.offset, -0.041, 1 + shot.sip)

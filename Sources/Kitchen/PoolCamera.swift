@@ -43,8 +43,9 @@ struct PoolShot: Equatable {
   var tracking: Bool { plate == .still || plate == .east || plate == .west }
   var turn: Float = 0
   var sip: Float = 0
-  var glance: Float = 0
-  var mouth: Float = 0
+  /// At the desk: seconds since she finished her question, and since he began his answer.
+  var asked = 0.0
+  var answer: Double?
 
   /// xy is the centre of the frame on the negative, zw its size. Both axes start top left.
   func crop(_ aspect: Float) -> SIMD4<Float> {
@@ -163,7 +164,9 @@ extension PoolSequence {
         if progress.wiped.contains(far ? .far : .near) {
           s.wipe = wipedAt.map { ease(0.11, 1.48, now-$0) } ?? 1
         }
-        let phase = (now - entered) + (far ? 5 : 39.5)
+        // She swims on in the window being left until the picture has gone dark.
+        let since = walking && inView+3.92 <= 0.75 ? enteredBefore : entered
+        let phase = (now - since) + (far ? 5 : 39.5)
         s.swim = ActCue(act: "lap", time: phase)
       }
     case .following:
@@ -204,9 +207,8 @@ extension PoolSequence {
     case .desk:
       s.plate = .desk
       s.shade = 0.88*(1-ease(0, 0.99))
-      s.mouth = track.mouth("attendant")
-      let response = (track.script["ask"]?.seconds ?? 4.68) + 1.54
-      s.glance = ease(response-0.29, response+0.46) - ease(response+1.23, response+1.86)
+      s.asked = elapsed - 1.54 - (track.script["ask"]?.seconds ?? 4.68)
+      s.answer = track.voices.last { $0.name == "desk" }.map { now - $0.since }
     case .outside, .memory, .reply, .end:
       s.plate = .exit
       s.offset = -0.117
