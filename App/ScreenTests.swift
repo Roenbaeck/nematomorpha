@@ -56,16 +56,16 @@ final class ScreenTests: XCTestCase {
         tap("Point out the starting blocks")
         let number = app.buttons["Read the blue number"]
         XCTAssertTrue(number.waitForExistence(timeout: 22))
-        // A drag that begins on the number turns the view. It does not read the number.
-        let place = number.frame.midX
-        drag(number.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), 90, 0)
-        XCTAssertTrue(number.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(number.frame.midX, place + 40)
-        XCTAssertFalse(app.buttons["Follow the red cap"].exists)
-        shot("Looking away from the number")
         app.terminate()
         app.launchArguments = ["--pool-test", "--keep"]
         app.launch()
+        // A drag that begins on the number turns the view. It does not read the number.
+        XCTAssertTrue(number.waitForExistence(timeout: 36))
+        let place = number.frame.midX
+        drag(number.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), 90, 0)
+        XCTAssertGreaterThan(number.frame.midX, place + 40)
+        XCTAssertFalse(app.buttons["Follow the red cap"].exists)
+        shot("Looking away from the number")
         tap("Read the blue number", 36)
         XCTAssertTrue(app.buttons["Follow the red cap"].waitForExistence(timeout: 18))
         shot("Deep end")

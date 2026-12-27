@@ -42,7 +42,11 @@ def aim(name):
     cam.data.dof.use_dof = True
     cam.data.dof.aperture_fstop = {'Still': 6}.get(name, 7 if name in WIDE else 5.6)
     cam.data.dof.focus_distance = (Vector(view['at'])-cam.location).length
-    sc.render.resolution_x, sc.render.resolution_y = b.data.images.load(str(stage/(name+'.jpg'))).size
+    w, h = b.data.images.load(str(stage/(name+'.jpg'))).size
+    left, right, low, high = view['around']
+    if abs(w/h-(right-left)/(high-low)) > .003:
+        raise SystemExit(name+'.jpg does not reach as far as hall.py says. Render it again first.')
+    sc.render.resolution_x, sc.render.resolution_y = w, h
 
 
 def picture(folder, name):
