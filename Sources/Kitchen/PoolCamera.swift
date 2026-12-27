@@ -163,7 +163,9 @@ extension PoolSequence {
         if progress.wiped.contains(far ? .far : .near) {
           s.wipe = wipedAt.map { ease(0.11, 1.48, now-$0) } ?? 1
         }
-        let phase = (now - entered) + (far ? 5 : 39.5)
+        // She swims on in the window being left until the picture has gone dark.
+        let since = walking && inView+3.92 <= 0.75 ? enteredBefore : entered
+        let phase = (now - since) + (far ? 5 : 39.5)
         s.swim = ActCue(act: "lap", time: phase)
       }
     case .following:

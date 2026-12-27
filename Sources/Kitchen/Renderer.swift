@@ -138,6 +138,7 @@ public final class KitchenRenderer {
 
   /// Keep the portrait, its depth buffer and the display clock together in both locations.
   func frame(into target: MTLTexture, drawable: CAMetalDrawable?,
+             before: ((MTLCommandBuffer) throws -> Void)? = nil,
              draw: (MTLRenderCommandEncoder) -> Void) throws {
     if depth?.width != target.width || depth?.height != target.height {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
@@ -168,9 +169,9 @@ public final class KitchenRenderer {
     pass.depthAttachment.loadAction = .clear
     pass.depthAttachment.clearDepth = 1
     pass.depthAttachment.storeAction = .dontCare
-    guard depth != nil, let cb = queue.makeCommandBuffer(),
-      let e = cb.makeRenderCommandEncoder(descriptor: pass)
-    else { throw Failure("Cannot encode frame") }
+    guard depth != nil, let cb = queue.makeCommandBuffer() else { throw Failure("Cannot encode frame") }
+    try before?(cb)
+    guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { throw Failure("Cannot encode frame") }
     draw(e)
     e.endEncoding()
     if let drawable {
