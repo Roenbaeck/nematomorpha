@@ -239,6 +239,8 @@ struct PoolSequence: Drama {
       entered = now
       if !resuming { track.play("Step") }
     case .following:
+      // The far figures are behind her. The camera leans in again when the near ones are read.
+      lastRead = nil
       track.say("follow", after: 0.36)
       track.play("Return")
       track.play("Turn", after: 2.71)

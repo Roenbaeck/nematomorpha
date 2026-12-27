@@ -99,7 +99,7 @@ struct PoolShot: Equatable {
     return { turn in
       let live = aim(view, turn)
       // The edges of the frame are curved in the panorama.
-      for x: Float in [-1, -0.5, 0, 0.5, 1] {
+      for x in stride(from: Float(-1), through: 1, by: 0.25) {
         for y: Float in [-1, 0, 1] where y != 0 || abs(x) == 1 {
           let ray = simd_normalize(live.forward + live.right*x*edge.x + live.up*y*edge.y)
           let across = atan2(simd_dot(ray, baked.right), simd_dot(ray, baked.forward))

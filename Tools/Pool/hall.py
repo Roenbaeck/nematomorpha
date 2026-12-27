@@ -100,6 +100,7 @@ def lamp(p, target, color, power, size, depth):
     sc.collection.objects.link(o)
     o.location=p
     o.rotation_euler=(Vector(target)-Vector(p)).to_track_quat('-Z','Y').to_euler()
+    return o
 
 def mat(name,c,r=.48,m=0,glow=0,grain=0,tile=None,amount=.18):
     a=b.data.materials.new(name)
@@ -287,8 +288,9 @@ for x in [-2.08,27.08]:
     for i in range(12):
         t=i*pi/6
         box((x+d*.247,3.2+.302*sin(t),2.5+.302*cos(t)),(.008,.015,.05),black).rotation_euler.x=-t
-    for t,col in [(2.8,red),(4.15,iron)]:
-        pipe([(x+d*.26,3.2,2.5),(x+d*.26,3.2+.292*sin(t),2.5+.292*cos(t))],.012,col)
+    # Two minutes after they have met at the doors. Both dials are read from the pool.
+    for t,reach,thick in [((8+37/60)*pi/6,.185,.014),(37*pi/30,.285,.009)]:
+        pipe([(x+d*.26,3.2-d*.05*sin(t),2.5-.05*cos(t)),(x+d*.26,3.2+d*reach*sin(t),2.5+reach*cos(t))],thick,iron)
 for x in range(-2,28):
     box((x,12,2.89),(.07,.103,5.81),iron,.005)
     if x%4==0:
@@ -326,10 +328,10 @@ box((12.5,-2.004,1.8),(29,.018,2.522),glass)
 box((12.5,-2.17,.617),(29,.421,.047),wood,.008)
 box((12.5,-3.93,.274),(29,3.92,.14),lobby)
 box((12.5,-3.93,3.18),(29,3.92,.174),cream)
+gallery=[]
 for x in range(-1,28,3):
-    box((x,-4,3.08),(1.59,.396,.083),white,.006)
-    box((x,-4,3.03),(1.51,.324,.031),light)
-    lamp((x,-4,2.98),(x,-3.8,.4),(1,.862,.694),37,1.5,.4)
+    gallery+=[box((x,-4,3.08),(1.59,.396,.083),white,.006),box((x,-4,3.03),(1.51,.324,.031),light),
+              lamp((x,-4,2.98),(x,-3.8,.4),(1,.862,.694),37,1.5,.4)]
 for x,w in [(-.135,3.73),(15.52,23.32)]:
     box((x,-5.75,1.85),(w,.18,3.18),wall)
     box((x,-5.647,2.066),(w,.033,.153),strip)
@@ -572,6 +574,8 @@ def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0,around=None):
             # As sharp at the eye as the flat pictures were.
             sc.render.resolution_x=draft or round((32 if lens<20 else 35)*(around[1]-around[0])/16)*16
             sc.render.resolution_y=round(sc.render.resolution_x*(high-low)/(right-left)/2)*2
+        # Overhead, the lamps behind her would lie in the old pane as grey smears on the ceiling and walls.
+        for o in gallery:o.visible_glossy=not around
         folder=stage/'Depth' if name=='Entrance' and not draft else out
         sc.render.filepath=str(folder/(name+'.jpg'))
         b.ops.render.render(write_still=True)

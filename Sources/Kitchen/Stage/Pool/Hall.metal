@@ -74,7 +74,7 @@ float condensation(float2 uv, float grain, constant Hall& h, thread float& drop)
     float r=length(delta);
     float arc=atan2(delta.y,delta.x)+3.142;
     float wiped=(1.-smoothstep(.198,.229,r+sin(arc*6.)*.006))*
-                 smoothstep(arc-.29,arc+.01,h.window.w*6.66);
+                 smoothstep(arc,arc+.3,h.window.w*6.66);
     float fog=cloud(uv*6.)*.6+cloud(uv*16.)*.3+cloud(uv*40.)*.1;
     float cover=(.08+.36*fog+.09*grain)*h.window.z;
     cover+=.39*h.window.z*smoothstep(.265,.015,r);

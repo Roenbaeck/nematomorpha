@@ -447,6 +447,24 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   for _ in 0..<19 { scene.advance(by: 1); if scene.shot.tracking { try check(scene.shot) } }
 }
 
+@Test func poolCameraLeansInOnceForEachReading() throws {
+  var scene = try gallery(.init(step: .window, window: .far, foundBlocks: true))
+  var before = scene.shot, leaned = 0
+  // From the far figures to the near ones, without a jump in the size of the picture.
+  for _ in 0..<3000 where scene.step != .desk {
+    if scene.numberAvailable { scene.act(.read) } else if scene.canFollow { scene.act(.follow) }
+    scene.advance(by: 1.0/30)
+    let shot = scene.shot
+    if shot.plate == before.plate, shot.shade < 0.9, scene.step != .following {
+      #expect(abs(shot.zoom-before.zoom) < 0.02, "\(scene.step) \(scene.elapsed)")
+      if shot.zoom > 1.2, before.zoom <= 1.2 { leaned += 1 }
+    }
+    before = shot
+    if scene.step == .matched, scene.elapsed > 3 { break }
+  }
+  #expect(scene.step == .matched && leaned == 2)
+}
+
 @Test func poolLooksAboutAndReturnsToTheStory() throws {
   // At a window the view stays where it was left, and nothing is read or wiped behind the player's back.
   var scene = try gallery(.init(step: .window, window: .far))
