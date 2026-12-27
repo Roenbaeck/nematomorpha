@@ -246,13 +246,26 @@ fragment float4 attendantStrand(front::Strand i [[stage_in]],constant Hall& h [[
 }
 
 // The counter, the screen with its foot, and the card reader stand in front of him.
-// They are in the plate. Only their depth is drawn.
+// They are in the plate. Only their depth is drawn. Their edges are as round as in hall.py:
+// sharp ones would cut him off before the picture of them begins.
+// The screen is half a pixel smaller, because its edge in the plate is soft.
 constant float3 deskMiddle[4]={{8.45,-4.353,1.344},{7.936,-4.35,1.727},{7.936,-4.35,1.569},{8.892,-4.214,1.421}};
-constant float3 deskSize[4]={{4.113,.62,.107},{.592,.08,.374},{.114,.23,.36},{.09,.13,.045}};
-constant uchar deskCorner[36]={0,2,1,1,2,3,4,5,6,5,7,6,0,1,4,1,5,4,2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,3,7,5};
+constant float4 deskSize[4]={{4.113,.62,.107,.017},{.5905,.08,.3725,.014},{.114,.23,.36,.014},{.09,.13,.045,.006}};
+constant uchar2 deskCell[6]={{0,0},{1,0},{0,1},{0,1},{1,0},{1,1}};
 vertex float4 attendantCounter(uint id [[vertex_id]],uint box [[instance_id]],constant Hall& h [[buffer(1)]]) {
-    uint c=deskCorner[id];
-    float3 p=(float3(c&1,(c>>1)&1,c>>2)-.5)*deskSize[box];
+    // Six sides of seven by seven cells, three of them on each side for the rounding.
+    uint side=id/294, cell=id/6%49, axis=side/2;
+    uint2 g=uint2(cell%7,cell/7)+uint2(deskCell[id%6]);
+    float3 whole=deskSize[box].xyz*.5, flat=whole-deskSize[box].w, p;
+    float2 along=select(float2(g)-4.,3.-float2(g),g<4u);
+    along=tan(along*(M_PI_F/12.))*deskSize[box].w;
+    p[axis]=side&1?whole[axis]:-whole[axis];
+    for(uint i=0;i<2;i++) {
+        uint a=(axis+1+i)%3;
+        p[a]=(flat[a]+along[i])*(g[i]<4?-1.:1.);
+    }
+    float3 inside=clamp(p,-flat,flat);
+    p=inside+normalize(p-inside)*deskSize[box].w;
     if(box==1)p.yz=rotate(p.yz,-.174);
     return project(deskMiddle[box]+p,h);
 }

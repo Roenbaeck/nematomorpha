@@ -180,7 +180,7 @@ struct AttendantAct {
     let joints = act.pose(seconds)
     var now = act.moment(seconds, line: answer, width: Float(width))
     e.setRenderPipelineState(counter)
-    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: 4)
+    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6 * 294, instanceCount: 4)
     e.setVertexBuffer(points, offset: 0, index: 0)
     e.setVertexBytes(joints, length: joints.count * MemoryLayout<simd_float4x4>.stride, index: 2)
     e.setFragmentBytes([joints[4]], length: MemoryLayout<simd_float4x4>.stride, index: 2)

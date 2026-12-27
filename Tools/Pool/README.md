@@ -52,7 +52,7 @@ Patrik, 38, is made for this one shot. He is seen from two metres, so he has his
 - `desk.py` needs no Blender. `act` settles the CMU recording 18_08 with both hands on the counter and sets eyes, lids and breathing. `lips` finds the sounds of his line in `desk.m4a`. `paint` makes his skin and `pack` writes `Attendant.bin`, `.json` and `.jpg`.
 - `PoolAttendant.swift` plays the act. Its clock is tied to the end of Elin's question, and the mouth to the start of his line. A player who waits sees him stand and breathe.
 
-The badge is a plate of its own. It rests on the highest folds of the cloth beneath it and turns with the same joints. Its shadow on the shirt is in the baked light, so run `light` again after moving it. If you change the counter, the screen or the card reader in `hall.py`, change the boxes at the end of `Desk.metal` too. They hide what is behind them.
+The badge is a plate of its own. The cloth lies flat beneath it and turns with the same joints. Its shadow on the shirt is in the baked light, so run `light` again after moving it. If you change the counter, the screen or the card reader in `hall.py`, change the boxes at the end of `Desk.metal` too. They hide what is behind them. Give them the same rounding, or a strip of wall shows between him and the edge. His shirt continues well below the counter.
 
 ## Regenerating the scene
 

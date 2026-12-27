@@ -452,3 +452,28 @@ private func attendantPoints(_ act: AttendantAct) -> [AttendantPoint] {
   }
   #expect(act.pose(9.37) == act.pose(9.37))
 }
+
+@Test func theAttendantsShirtGoesOnBehindTheCounter() throws {
+  let act = try AttendantAct.load()
+  let eye = try #require(PoolShot.Camera.load()["Desk"]).eye
+  // The far edge of the counter. Seen from here its rounding takes away 15 mm.
+  let edge = SIMD2<Float>(-4.648, 1.3975)
+  let shirt = attendantPoints(act).filter { $0.kind == 3 && $0.at.z < 1.45 }
+  let middle = shirt.reduce(SIMD3<Float>()) { $0 + $1.at } / Float(shirt.count)
+  // The lowest point in each of twelve directions around him.
+  let hem = (0..<12).compactMap { part in
+    shirt.filter {
+      let turn = (atan2($0.at.x - middle.x, $0.at.y - middle.y) / (2 * .pi) + 1).truncatingRemainder(dividingBy: 1)
+      return Int(turn * 12) == part
+    }.min { $0.at.z < $1.at.z }
+  }
+  try #require(hem.count == 12)
+  for time in stride(from: 0, through: 24, by: 0.1) {
+    let pose = act.pose(time)
+    let above = hem.map { point in
+      let p = point.placed(pose)
+      return p.z - (eye.z + (edge.y - eye.z) * (p.y - eye.y) / (edge.x - eye.y))
+    }
+    #expect(above.max()! < -0.02, "The hem shows above the counter at \(time)")
+  }
+}

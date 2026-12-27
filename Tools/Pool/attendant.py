@@ -670,6 +670,12 @@ def sew():
     sleeve = smooth(.13*k, .17*k, abs(start[:, 0]))
     a = a+(relax(edges(o), a, 5, .5, fixed=rim)-a)*sleeve[:, None]
     a = relax(edges(o), a, 2, .5, fixed=rim)
+    # Smoothing took some of the folds with it. Give them back beside the sleeves and above the
+    # waist, but not in the sleeves, at the shoulders, along the buttons or where the badge will sit.
+    away_ = np.hypot(start[:, 0]-.089*k, start[:, 2]-(joints['neck'][2]-.18*k))
+    folds = smooth(joints['neck'][2]-.07*k, joints['neck'][2]-.14*k, start[:, 2])*smooth(.025*k, .07*k, abs(start[:, 0]))
+    folds = relax(edges(o), (folds*(1-sleeve)*smooth(.06*k, .10*k, away_))[:, None], 4)
+    a = a+1.6*(a-relax(edges(o), a, 30, .5, fixed=rim))*folds
     of = levels(o, 1)
     fine = of(a)
     begun = of(start)
@@ -699,6 +705,8 @@ def sew():
     p, n, w, _, f = triangles(o)
     low = p[f][:, :, 2].max(1) > 1.20
     data, f = compact(np.column_stack([p, n, w]), f[low])
+    # The shirt goes on behind the counter, further down than anyone can see when he leans.
+    data[:, 2] -= .06*smooth(1.375, 1.31, data[:, 2])
     front = tree(data[:, :3], f)
     dress_ = dresser(o)
     parts = []
@@ -735,6 +743,8 @@ def sew():
     own = dress_(spots).mean(0)
     own[own < .02] = 0
     own /= own.sum()
+    # The cloth under it moves as it does.
+    data[:, 6:33] += (own-data[:, 6:33])*held_[:, None]
     parts.append(('plate', p1, n1, np.tile(own, (len(p1), 1)), uv1, f1))
     # A clip of spring steel holds it. Its lip comes up behind the plate.
     p2, n2, uv2, f2 = slab(.0150, .0090, .0014, .0022, .0004, frame, c+upward*(h_/2-.0014)-away*.0006)
