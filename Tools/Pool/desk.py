@@ -229,7 +229,10 @@ def paint():
         for k in made['knuckles_'+s].reshape(-1, 3):
             knuckles = np.maximum(knuckles, np.exp(-(((a-k)**2).sum(1))/.011**2))
     c = c*(1+np.maximum(.55*tips, knuckles)[:, None]*[.02, -.17, -.16])
-    np.save(folder/'arms.npy', c)
+    # The sheet of the head ends at the neck. From there on it is coloured point by point as well.
+    uv = made['head_uv']
+    neck = np.stack([map_coordinates(photo[..., i], [uv[:, 1]*size-.5, uv[:, 0]*size-.5], order=1) for i in range(3)], -1)**2.2
+    np.savez(folder/'tint.npz', arms=c, head=SKIN*(neck*.45+.50))
     print('skin', (folder/'skin.png').stat().st_size, 'bytes')
 
 
@@ -467,12 +470,12 @@ def shine(points, tangent, tone, turn, thick, origin, cell, seen, count=192):
         h = chalf*(1+a*(.6-.8*cosphi))
         f = fresnel(cd*np.sqrt(np.clip(1-h*h, 0, 1)))
         tint = tone**(.5*np.sqrt(np.clip(1-(h*a)**2, 0, 1))/cd)[:, None]
-        s = s+(gauss(rough**2/2, sl+sv-shift)*(1-f)**2*np.exp(-3.65*cosphi-3.98))[:, None]*tint*soft_[:, None]
+        s = s+(gauss(rough**2/2, sl+sv-shift)*(1-f)**2*np.exp(-3.65*cosphi-3.98)*.6)[:, None]*tint*soft_[:, None]
         f = fresnel(cd*.5)
         s = s+(gauss(rough**2*2, sl+sv-4*shift)*(1-f)**2*f*np.exp(17*cosphi-16.78))[:, None]*tone**(.8/cd)[:, None]*through[:, None]
         # Light that has met many hairs has their colour.
         wrap = np.clip(((away@w)+1)/4, 0, 1)
-        s = s+(np.sqrt(tone)*((wrap*.67+(1-abs(sl))*.33)/np.pi)[:, None])*tone**(np.minimum(depth, 6)*.10)[:, None]*soft_[:, None]
+        s = s+(tone**.80*((wrap*.67+(1-abs(sl))*.33)/np.pi)[:, None])*tone**(np.minimum(depth, 6)*.10)[:, None]*soft_[:, None]
         out += s*l
     return out
 
@@ -515,7 +518,7 @@ def badge(wide, tall):
 def pack():
     from PIL import Image
     made, b, c, act, light = (np.load(folder/(n+'.npz')) for n in ('figure', 'bound', 'cloth', 'act', 'light'))
-    hair = np.load(folder/'hair.npz')
+    hair, tint = np.load(folder/'hair.npz'), np.load(folder/'tint.npz')
     moments = [Turned(act, x) for x in (0, GLANCE)]
     r0, p0 = act['r'][0, 4], act['p'][0, 4]
     colour = lambda c_: np.sqrt(np.clip(c_, 0, 1))
@@ -575,16 +578,16 @@ def pack():
     p, t = b['head_p'], made['head_t']
     la, lb, lc = (scattered(light[k+'_head'], p, t) for k in 'abc')
     tell = np.stack([b['head_'+m] for m in MORPHS], 1)
-    uv = (made['head_uv']-SHEET[:2])/(SHEET[2:]-SHEET[:2])
+    uv = (made['head_uv']-SHEET[:2])/(SHEET[2:]-SHEET[:2])*.5+.25
     # Which part of the face needs the third light: near the eyes for the lids, below for the mouth.
     z = (p-p0)@r0
     lid = (z[:, 2] > .022).astype(float)
-    where = add('skin', p, smooth_normals(p, t), b['head_w'], uv, t, SKIN, la, lb, lc, tell, lid)
+    where = add('skin', p, smooth_normals(p, t), b['head_w'], uv, t, tint['head'], la, lb, lc, tell, lid)
     head_index = where
     p, t = b['arms_p'], made['arms_t']
     # The upper arms are inside the sleeves.
     hidden = np.min([np.linalg.norm(p-act['p'][0, j], axis=1) for j in (9, 20)], 0)
-    add('arm', p, smooth_normals(p, t), b['arms_w'], made['arms_uv'], t, np.load(folder/'arms.npy'),
+    add('arm', p, smooth_normals(p, t), b['arms_w'], made['arms_uv'], t, tint['arms'],
         scattered(light['a_arms'], p, t), scattered(light['b_arms'], p, t))
     for i, name in enumerate(c['names']):
         p, t = c[f'p{i}'], c[f't{i}']

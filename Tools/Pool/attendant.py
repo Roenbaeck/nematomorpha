@@ -726,12 +726,11 @@ def sew():
     own[own < .02] = 0
     own /= own.sum()
     parts.append(('plate', p1, n1, np.tile(own, (len(p1), 1)), uv1, f1))
-    # The pin that holds it goes through the cloth over the plate.
-    for x in (-.013, .013):
-        p2, n2, uv2, f2 = slab(.0062, .0085, .0015, .0014, .0004, frame, c+upward*(h_/2+.0012)+across*x-away*.0002)
-        if np.cross(p2[f2[0, 1]]-p2[f2[0, 0]], p2[f2[0, 2]]-p2[f2[0, 0]])@n2[f2[0, 0]] < 0:
-            f2 = f2[:, ::-1]
-        parts.append(('steel', p2, n2, np.tile(own, (len(p2), 1)), uv2, f2))
+    # A clip of spring steel holds it. Its lip comes up behind the plate.
+    p2, n2, uv2, f2 = slab(.0150, .0090, .0014, .0022, .0004, frame, c+upward*(h_/2-.0014)-away*.0006)
+    if np.cross(p2[f2[0, 1]]-p2[f2[0, 0]], p2[f2[0, 2]]-p2[f2[0, 0]])@n2[f2[0, 0]] < 0:
+        f2 = f2[:, ::-1]
+    parts.append(('steel', p2, n2, np.tile(own, (len(p2), 1)), uv2, f2))
     print('badge at', c.round(3), 'looks', away.round(2), 'on', {BONES[i]: round(float(v), 2) for i, v in enumerate(own) if v > 0})
 
     # The placket, two layers more, with its two buttons.
@@ -890,7 +889,7 @@ def light():
         begun = time.time()
         scene = hall()
         made = stand(scene, Pose(seconds), mouth, blink)
-        scene.cycles.samples = 400
+        scene.cycles.samples = 288
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.max_bounces = 6
         scene.render.bake.target = 'VERTEX_COLORS'
@@ -903,7 +902,7 @@ def light():
             c = np.empty(4*len(o.data.vertices), 'f')
             o.data.color_attributes['light'].data.foreach_get('color', c)
             out[f'{key}_{name}'] = c.reshape(-1, 4)[group, :3]
-        print(key, 'mean light', {n: out[f'{key}_{n}'].mean(0).round(3).tolist() for n in ('head', 'arms', 'cloth0', 'Eyes')},
+        print(key, 'mean light', {n: out[f'{key}_{n}'].mean(0).round(3).tolist() for n in ('head', 'arms', 'cloth0', 'Eyes') if f'{key}_{n}' in out},
               round(time.time()-begun), 's')
     np.savez(folder/'light.npz', **out)
 

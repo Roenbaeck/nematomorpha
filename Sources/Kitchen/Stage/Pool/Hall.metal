@@ -2,13 +2,13 @@
 using namespace metal;
 
 // The frame and all the moving objects look through the same 36 mm camera.
-// All colours are in display space except the desk actor's lighting.
+// All colours are in display space. Water.metal and Desk.metal develop theirs from linear light.
 struct Hall {
     float4 eye, forward, right, up; // lens / 36, seconds, aspect, Elin's shift
     float4 crop, window;           // centre, extent / depth sign, condensation, wipe
     float4 swimmer;                // head x, direction, prone, head y
     float4 cup;
-    float4 movement;               // sip, glance, mouth, still view
+    float4 movement;               // sip, two spare, still view
     float4 leftHand, rightHand;    // fingertips in the pool
     float4 bakedForward, bakedRight, bakedUp;
 };
@@ -140,71 +140,6 @@ Form worn(uint id,uint piece,constant Hall& h) {
     }
     return f;
 }
-// The reception worker uses an existing adult rig, re-costumed, with his own
-// blocking, glance and mouth track. The counter conceals him below the waist.
-vertex Vertex reception(uint id [[vertex_id]],device const Local* data [[buffer(0)]],
-                        constant Hall& h [[buffer(1)]]) {
-    Local a=data[id];
-    int kind=int(a.p.w+.5);
-    float3 p=a.p.xyz, n=a.n.xyz;
-    float t=h.forward.w;
-    float glance=h.movement.y;
-    if(kind==16)p+=h.movement.z*a.jaw.xyz;
-    if(kind==16||kind==18)p.yz+=a.blink*saturate(1.-abs(fmod(t,4.16)-1.24)*10.);
-    float face=smoothstep(1.48,1.574,p.z);
-    float lift=p.z-1.534;
-    float turn=face*(.024*sin(t*1.58)+.51*glance-.05);
-    p.yz=rotate(float2(p.y,lift),face*(-.093+.073*glance+.037*h.movement.z));
-    p.z+=1.534;
-    p.xy=rotate(p.xy,turn);
-    n.xy=rotate(n.xy,turn);
-    float side=sign(p.x);
-    uint4 j=uint4(a.joint,a.joint>>8,a.joint>>16,a.joint>>24)&255u;
-    float4 w=unpack_unorm4x8_to_float(a.weight);
-    float arm=dot(w,select(float4(0.),float4(1.),((j>=6u)&(j<=11u))|((j>=17u)&(j<=22u))));
-    p.xz=rotate(p.xz-float2(.178*side,1.44),-.66*side*arm)+float2(.178*side,1.44);
-    n.xz=rotate(n.xz,-.66*side*arm);
-    p.x+=.021*sin(t*1.04)+glance*.023;
-    p.z+=.004*sin(t*1.97);
-    p.y*=1.+face*.025;
-    p=float3(8.539-p.x,-5.012-p.y,.34+p.z);
-    n.xy=-n.xy;
-    return {project(p,h),p,n,float3(a.n.w,a.tint.xy),a.uv.xy,float(kind)};
-}
-fragment float4 clerk(Vertex i [[stage_in]],constant Hall& h [[buffer(1)]],
-                      texture2d<float> skin [[texture(1)]]) {
-    float3 p=i.p;
-    float height=(p.z-h.eye.z)*(-4.61-h.eye.y)/(p.y-h.eye.y)+h.eye.z;
-    if(height<1.399 || (p.x<8.126 && height<1.90))discard_fragment();
-    float3 n=normalize(i.n), v=normalize(h.eye.xyz-p);
-    float3 key=normalize(float3(-.72,.68,1.));
-    float ao=clamp(i.albedo.x,.24,1.);
-    float3 base;
-    int part=int(i.kind+.5);
-    if(part==16) {
-        base=pow(skin.sample(linearTex,i.uv).rgb,float3(2.2))*float3(.634,.367,.253);
-    } else if(part==19) {
-        float2 u=i.uv-(i.uv.x>.5?float2(.707,.294):float2(.294,.707));
-        base=mix(float3(.024,.031,.029),float3(.462,.431,.384),smoothstep(.085,.108,length(u)));
-        ao=.68;
-    } else if(part==18) {
-        base=float3(.075,.052,.04);
-        ao=.82;
-    } else {
-        base=float3(.018,.111,.117)*(.93+.06*cloud(153.*p.xz)+.12*sin(40.*p.z+27.*p.x));
-        float2 badge=p.xz-float2(8.424,1.708);
-        if(abs(badge.x)<.051&&abs(badge.y)<.022&&p.y> -4.97)
-            base=(abs(badge.y)<.004 && abs(badge.x)<.036)?float3(.12,.15,.13):float3(.64,.61,.504);
-    }
-    float light=saturate(dot(n,key)*.55+.45);
-    float grain=hash(floor(i.clip.xy));
-    float3 c=base*(float3(.19,.254,.306)+light*light*float3(.987,.913,.819))*ao;
-    c+=pow(saturate(dot(n,normalize(key+v))),part==19?104.:39.)*(part==19?.67:.024);
-    c+=float3(.093,.14,.148)*pow(1.-saturate(dot(n,v)),3.);
-    c*=.46+.54*smoothstep(1.37,1.81,p.z);
-    return float4(pow(c/(.77+c),float3(.455))+(grain-.5)*.028,1);
-}
-
 // Use a real hand from the cast in the wipe. Turn its resting palm flat to
 // the glass. The only other thing in view is the ribbed end of her sleeve.
 float2 contact(constant Hall& h) {
