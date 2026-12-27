@@ -829,6 +829,8 @@ def sew():
                 along[j] = w_2
                 heapq.heappush(queue, (w_2, j))
     hem = np.where(along[group] < hem*1.45+.002, hem, .05)
+    # Behind the neck the collar hangs down onto the shoulders, or the wall shows under it when he turns.
+    p[:, 2] -= .014*smooth(.030, 0, hem)*smooth(-4.848, -4.866, p[:, 1])*(p[:, 2] > 1.85)
     parts.insert(0, ('tipped', p, n, w, np.column_stack([np.minimum(hem, .05), np.zeros(len(p))]), f))
     out = dict(names=np.array([a[0] for a in parts]))
     for i, a in enumerate(parts):
