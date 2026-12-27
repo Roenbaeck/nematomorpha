@@ -168,8 +168,11 @@ struct PoolSequence: Drama {
   }
   /// The camera moves along with the red cap, and returns to her when the finger is lifted.
   private var tied: Bool { step == .following || (step == .closer && elapsed < 6.3) }
-  /// Nothing happens by itself in front of someone who is looking elsewhere just then.
-  private var calm: Bool { !turning && turnedAt.map { now - $0 > 3 } ?? true }
+  /// Seconds since the view was last turned.
+  private var still: Double { turnedAt.map { now - $0 } ?? .infinity }
+  /// Nothing happens by itself in front of someone who is just looking elsewhere. A finger that only
+  /// rests on the screen holds up nothing.
+  private var calm: Bool { still > 3 }
   var inView: Double { now - (walkedAt.map { $0 + 3.92 } ?? began) }
 
   func level(_ name: String) -> Float {
@@ -280,7 +283,7 @@ struct PoolSequence: Drama {
       gaze = .zero
     }
     if !canLook { aim = .zero }
-    else if tied, !turning, let turnedAt, now - turnedAt > 0.9 { aim *= Float(exp(-seconds/0.8)) }
+    else if tied, still > (turning ? 5 : 0.9) { aim *= Float(exp(-seconds/0.8)) }
     gaze += (aim-gaze)*Float(1-exp(-seconds/(turning ? 0.045 : 0.24)))
     if simd_length(aim-gaze) < 1e-5 { gaze = aim }
   }

@@ -444,6 +444,13 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   scene.act(.look(SIMD2(0.4, 0)))
   scene.advance(by: 1)
   #expect(!scene.canLook && scene.aim == .zero && scene.shot.look == .zero)
+  // The story goes on even if the finger never leaves the screen.
+  scene = try gallery(.init(step: .destination, window: .near, seen: [.far], foundBlocks: true))
+  scene.advance(by: 0.5)
+  scene.act(.look(SIMD2(0.2, 0)))
+  scene.settle()
+  for _ in 0..<80 where !scene.numberAvailable { scene.advance(by: 0.1) }
+  #expect(scene.numberAvailable)
 }
 
 @Test func poolDialogueAndFoley() throws {

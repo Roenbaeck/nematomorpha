@@ -65,7 +65,10 @@ import SwiftUI
         model.act(action)
         quiet = nil
       }
-      if let look, model.canLook { model.act(.look(look-model.aim)) }
+      if let look, model.canLook, simd_distance(look, model.aim) > 0.001 {
+        model.act(.look(look-model.aim))
+        model.act(.rest)
+      }
       model.advance(by: min(1.0/30, time-model.now))
     }
   }
