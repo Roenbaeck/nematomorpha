@@ -307,30 +307,37 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
 
 @Test func galleryCamerasKeepTargetsOnScreen() throws {
   let views = try PoolShot.Camera.load()
-  for plate in PoolShot.Plate.allCases {
-    let source = try #require(CGImageSourceCreateWithURL(try Resources.url("Pool/" + plate.rawValue + ".jpg") as CFURL, nil))
+  func size(_ file: String) throws -> SIMD2<Double> {
+    let source = try #require(CGImageSourceCreateWithURL(try Resources.url("Pool/" + file) as CFURL, nil))
     let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-    #expect(image.width == image.height*2 && image.width >= 1920)
+    return SIMD2(Double(image.width), Double(image.height))
   }
-  // Wherever she swims, the water needs to know what stands in front of it and what it mirrors.
-  for plate in PoolSurface.plates {
-    for (file, wide) in [("Water.png", 2), ("Mirror.jpg", 2.56)] {
-      let source = try #require(CGImageSourceCreateWithURL(try Resources.url("Pool/" + plate.rawValue + file) as CFURL, nil))
-      let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-      #expect(abs(Double(image.width)/Double(image.height)-wide) < 0.01)
+  for plate in PoolShot.Plate.allCases {
+    let picture = try size(plate.rawValue + ".jpg"), view = try #require(views[plate.rawValue])
+    // The player can turn her head in exactly those views that have the pool in them.
+    #expect((view.around != nil) == PoolSurface.plates.contains(plate))
+    guard let around = view.around else {
+      #expect(picture.x == picture.y*2 && picture.x >= 1920)
+      continue
     }
+    #expect(abs(picture.x/picture.y-Double((around.y-around.x)/(around.w-around.z))) < 0.003)
+    #expect(picture.x/Double(around.y-around.x)*Double.pi/180 > 31)
+    // Wherever she swims, the water needs to know what stands in front of it and what it mirrors.
+    #expect(try size(plate.rawValue + "Water.png") == picture)
+    let mirror = try size(plate.rawValue + "Mirror.jpg")
+    #expect(abs(mirror.x/mirror.y-2.56) < 0.01)
   }
   for aspect: Float in [1.5, 1.778, 2.17, 2.35] {
     for side in PoolProgress.Window.allCases {
       let scene = try gallery(.init(step: .window, window: side))
       let shot = scene.shot
       let view = try #require(views[shot.plate.rawValue])
-      let p = shot.screen(view.number, aspect: aspect)
+      let p = try #require(shot.screen(view.number, in: view, aspect: aspect))
       #expect((0.2...0.8).contains(p.x) && (0.25...0.78).contains(p.y))
       if side == .far {
         #expect(view.blocks.count == 5)
         for block in view.blocks {
-          let point = shot.screen(block, aspect: aspect)
+          let point = try #require(shot.screen(block, in: view, aspect: aspect))
           #expect((0.03...0.8).contains(point.x) && (0.15...0.55).contains(point.y))
           #expect(simd_distance(point, p) > 0.18)
         }
@@ -343,6 +350,100 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   let saturday = try #require(views["Entrance"])
   let monday = try #require(views["Doors"])
   #expect(saturday.eye == monday.eye && saturday.at == monday.at && saturday.lens == monday.lens)
+}
+
+/// However far she turns her head, on whatever screen, the edge of the picture never comes into view.
+@Test func poolViewsHoldWhateverThePlayerLooksAt() throws {
+  let views = try PoolShot.Camera.load()
+  func check(_ scene: PoolSequence, _ least: Float) throws {
+    let shot = scene.shot
+    guard PoolSurface.plates.contains(shot.plate) else { return }
+    let view = try #require(views[shot.plate.rawValue]), around = try #require(view.around)
+    let baked = view.axes
+    for aspect: Float in [1.333, 1.5, 1.778, 2.17, 2.35] {
+      #expect(shot.room(.zero, in: view, aspect: aspect) == .zero)
+      for turn in [SIMD2<Float>(3, 0), SIMD2(-3, 0), SIMD2(0, 2), SIMD2(0, -2), SIMD2(3, 2), SIMD2(-3, 2),
+                   SIMD2(3, -2), SIMD2(-3, -2), SIMD2(0.3, 0.1)] {
+        var turned = shot
+        turned.look = turn
+        let live = turned.sight(view, aspect: aspect), crop = turned.crop(aspect)
+        #expect(abs(live.right.z) < 1e-5 && live.up.z > 0.5)
+        for corner in [SIMD2<Float>(0, 0), SIMD2(1, 0), SIMD2(0, 1), SIMD2(1, 1), SIMD2(0.5, 0), SIMD2(0.5, 1)] {
+          let p = SIMD2(crop.x, crop.y) + (corner-0.5)*SIMD2(crop.z, crop.w) - 0.5
+          let ray = simd_normalize(live.forward + (live.right*p.x - live.up*p.y*0.5)*36/turned.lens(view))
+          let across = atan2(simd_dot(ray, baked.right), simd_dot(ray, baked.forward))
+          let height = asin(simd_dot(ray, baked.up))
+          #expect(across >= around.x-1e-4 && across <= around.y+1e-4, "\(shot.plate) \(aspect) \(turn)")
+          #expect(height >= around.z-1e-4 && height <= around.w+1e-4, "\(shot.plate) \(aspect) \(turn)")
+        }
+      }
+      // And there is enough of it to be worth the swipe.
+      let left = shot.room(SIMD2(-3, 0), in: view, aspect: aspect).x
+      let right = shot.room(SIMD2(3, 0), in: view, aspect: aspect).x
+      #expect(right-left > least, "\(shot.plate) \(aspect) \(left) \(right)")
+    }
+  }
+  try check(try gallery(.init(step: .still)), 1.4)
+  for side in PoolProgress.Window.allCases {
+    var scene = try gallery(.init(step: .window, window: side))
+    try check(scene, 0.75)
+    scene.act(.walk)
+    for _ in 0..<40 { scene.advance(by: 0.1); try check(scene, 0.4) }
+  }
+  for step in [PoolProgress.Step.closer, .following] {
+    var scene = try gallery(.init(step: step))
+    for _ in 0..<220 where scene.step == step { scene.advance(by: 0.1); try check(scene, 0.75) }
+  }
+}
+
+@Test func poolLooksAboutAndReturnsToTheStory() throws {
+  // At a window the view stays where it was left, and nothing is read or wiped behind the player's back.
+  var scene = try gallery(.init(step: .window, window: .far))
+  scene.advance(by: 1)
+  #expect(scene.canLook && scene.shot.look == .zero)
+  for _ in 0..<40 {
+    scene.act(.look(SIMD2(-0.01, 0.003)))
+    scene.advance(by: 0.25)
+  }
+  #expect(!scene.wiping && simd_distance(scene.shot.look, SIMD2(-0.4, 0.12)) < 0.02)
+  scene.act(.rest)
+  scene.advance(by: 2)
+  #expect(!scene.wiping && simd_distance(scene.shot.look, SIMD2(-0.4, 0.12)) < 0.002)
+  // Then she wipes the glass, looking at what she does.
+  scene.advance(by: 1.1)
+  #expect(scene.wiping && !scene.canLook)
+  scene.act(.look(SIMD2(1, 0)))
+  for _ in 0..<14 { scene.advance(by: 0.1) }
+  #expect(simd_length(scene.shot.look) < 0.01)
+  scene.settle()
+  scene.act(.look(SIMD2(0.2, 0)))
+  scene.act(.rest)
+  scene.advance(by: 2)
+  scene.choose(.read)
+  #expect(simd_length(scene.shot.look) < 0.01 && scene.seen)
+  // Another window begins with its own view.
+  scene.act(.look(SIMD2(-0.3, 0)))
+  scene.advance(by: 0.5)
+  scene.act(.walk)
+  scene.advance(by: 0.5)
+  #expect(scene.shot.look.x < -0.25 && scene.shot.plate == .far)
+  scene.advance(by: 1)
+  #expect(scene.shot.look == .zero && scene.shot.plate == .middle)
+  // On the way with the red cap the view goes back to her, though not under the finger.
+  scene = try gallery(.init(step: .following))
+  scene.advance(by: 6)
+  scene.act(.look(SIMD2(0.4, 0)))
+  scene.advance(by: 3)
+  #expect(scene.shot.look.x > 0.39)
+  scene.act(.rest)
+  for _ in 0..<30 { scene.advance(by: 0.1) }
+  #expect(scene.shot.plate == .east && abs(scene.shot.look.x) < 0.09)
+  #expect(!scene.ready)
+  // Nowhere else.
+  scene = try gallery(.init(step: .machine))
+  scene.act(.look(SIMD2(0.4, 0)))
+  scene.advance(by: 1)
+  #expect(!scene.canLook && scene.aim == .zero && scene.shot.look == .zero)
 }
 
 @Test func poolDialogueAndFoley() throws {

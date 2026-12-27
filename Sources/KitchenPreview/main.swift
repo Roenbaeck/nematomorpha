@@ -33,7 +33,10 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
     known: args.contains("--known"), kept: option("--mum-frame").flatMap(Int.init),
     aspect: Float(width)/Float(height)) : nil
   var depth = args.contains("--depth") ? DepthPreview() : nil
-  let pool = args.contains("--pool") ? try PoolPreview(alternate: args.contains("--alternate")) : nil
+  let turn = option("--look")?.split(separator: ",").compactMap { Float($0) } ?? []
+  let pool = args.contains("--pool")
+    ? try PoolPreview(alternate: args.contains("--alternate"), look: turn.count == 2 ? SIMD2(turn[0], turn[1]) : nil)
+    : nil
   let r = pool != nil || opening || comparison || depth != nil ? nil : try KitchenRenderer()
   let device = pool?.device ?? splash?.device ?? pier?.device ?? r?.device
   let movie = args.contains("--frames")
@@ -58,7 +61,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // Scene 5: --morning [--calls] [--kiosk-first] [--skip-pier] [--score]
   // Scene 6: --splash [--home] [--known] [--uncertain] [--mum-frame N] [--score]
   // Scene 7: --depth [--score]
-  // Chapter 2: --pool [--alternate] [--score]
+  // Chapter 2: --pool [--alternate] [--score] [--look right,up], in radians
   if pool != nil || depth != nil || comparison || morning || shallows || evening || option("--stage") != nil {
     let patient = args.contains("--patient")
     var scene: (any ScenePreview)? =

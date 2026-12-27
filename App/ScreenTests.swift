@@ -18,6 +18,10 @@ final class ScreenTests: XCTestCase {
             image.lifetime = .keepAlways
             add(image)
         }
+        func drag(_ start: XCUICoordinate, _ dx: CGFloat, _ dy: CGFloat) {
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)))
+        }
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         tap("Check your phone", 45)
         tap("Go to the entrance")
         tap("Saturday’s article")
@@ -26,6 +30,11 @@ final class ScreenTests: XCTestCase {
         tap("Back to Photo")
         tap("Lower phone")
         tap("Go inside")
+        let hint = app.staticTexts["Drag to look around."]
+        XCTAssertTrue(hint.waitForExistence(timeout: 15))
+        drag(middle, -230, 40)
+        XCTAssertTrue(hint.waitForNonExistence(timeout: 5))
+        shot("Looking along the hall")
         tap("Go closer")
         tap("Where are you?")
         tap("Turn towards Elin")
@@ -45,7 +54,15 @@ final class ScreenTests: XCTestCase {
         tap("Go to the window", 47)
         tap("Walk to the far window")
         tap("Point out the starting blocks")
-        XCTAssertTrue(app.buttons["Read the blue number"].waitForExistence(timeout: 22))
+        let number = app.buttons["Read the blue number"]
+        XCTAssertTrue(number.waitForExistence(timeout: 22))
+        // A drag that begins on the number turns the view. It does not read the number.
+        let place = number.frame.midX
+        drag(number.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), 90, 0)
+        XCTAssertTrue(number.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(number.frame.midX, place + 40)
+        XCTAssertFalse(app.buttons["Follow the red cap"].exists)
+        shot("Looking away from the number")
         app.terminate()
         app.launchArguments = ["--pool-test", "--keep"]
         app.launch()

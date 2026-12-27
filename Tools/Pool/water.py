@@ -1,4 +1,5 @@
 """What the live water needs from the set in hall.py, for every camera that sees the pool.
+Render the views in hall.py first: a mask is as large as the panorama it belongs to.
 
 <View>Water.png   red: how much of the pixel is open water. green: how much is something that stands
                   between the camera and lane one, such as a ladder, the edge of the pool or a frame.
@@ -34,13 +35,14 @@ def aim(name):
     view = views[name]
     cam.location = view['eye']
     cam.rotation_euler = (Vector(view['at'])-cam.location).to_track_quat('-Z', 'Y').to_euler()
-    cam.data.type = 'PERSP'
-    cam.data.lens = view['lens']
+    cam.data.type = 'PANO'
+    lens = cam.data if hasattr(cam.data, 'panorama_type') else cam.data.cycles
+    lens.panorama_type = 'EQUIRECTANGULAR'
+    (lens.longitude_min, lens.longitude_max, lens.latitude_min, lens.latitude_max) = view['around']
     cam.data.dof.use_dof = True
     cam.data.dof.aperture_fstop = {'Still': 6}.get(name, 7 if name in WIDE else 5.6)
     cam.data.dof.focus_distance = (Vector(view['at'])-cam.location).length
-    sc.render.resolution_x = 3840 if name in WIDE else 2280
-    sc.render.resolution_y = sc.render.resolution_x//2
+    sc.render.resolution_x, sc.render.resolution_y = b.data.images.load(str(stage/(name+'.jpg'))).size
 
 
 def picture(folder, name):

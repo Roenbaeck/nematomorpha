@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// The witness places the discovery at a wall. Where the woman went under stays unknown.
 struct PoolProgress: Codable, Equatable {
@@ -59,6 +60,8 @@ enum PoolChoice: Equatable {
   case phone, approach, compare, lower, enter, closer, call, turn, talk
   case pocket, coin, offer, ask, play, walk, read, wipe, blocks, follow, desk, leave, tomas
   case answer(PoolProgress.Answer)
+  /// Turns her head by so much to the right and up, in radians. `rest` lifts the finger.
+  case look(SIMD2<Float>), rest
 }
 
 struct PoolSequence: Drama {
@@ -99,6 +102,14 @@ struct PoolSequence: Drama {
   private(set) var enteredBefore = 0.0
   private(set) var lastRead: Double?
   private(set) var leaving = 0.0
+  /// Where the player wants to look, counted from where the story looks: to the right and up, in radians.
+  private(set) var aim = SIMD2<Float>.zero
+  /// Where she looks. Her head follows a little later.
+  private(set) var gaze = SIMD2<Float>.zero
+  /// The view that `aim` and `gaze` belong to. A new place begins with a fresh look.
+  private(set) var facing = PoolShot.Plate.stop
+  private var turning = false
+  private(set) var turnedAt: Double?
 
   init(script: [String: Line], from bookmark: PoolProgress = .init()) {
     // Bin the same 30 Hz audio envelopes used by the game for speech.
@@ -148,6 +159,17 @@ struct PoolSequence: Drama {
   var showingPhone: Bool { step == .interview || playback != nil }
   var playhead: Double { min(recordingLength, now - (playback ?? now)) }
   var canReplay: Bool { ready && (step == .heard || looking || step == .matched) }
+  /// She can look about wherever the pool is in front of her, except while she wipes the glass.
+  var canLook: Bool {
+    switch step {
+    case .still, .closer, .window, .following, .destination, .matched: return playback == nil && !wiping
+    default: return false
+    }
+  }
+  /// The camera moves along with the red cap, and returns to her when the finger is lifted.
+  private var tied: Bool { step == .following || (step == .closer && elapsed < 6.3) }
+  /// Nothing happens by itself in front of someone who is looking elsewhere just then.
+  private var calm: Bool { !turning && turnedAt.map { now - $0 > 3 } ?? true }
   var inView: Double { now - (walkedAt.map { $0 + 3.92 } ?? began) }
 
   func level(_ name: String) -> Float {
@@ -250,10 +272,24 @@ struct PoolSequence: Drama {
     }
   }
 
+  private mutating func turnHead(_ seconds: Double) {
+    let plate = shot.plate
+    if plate != facing {
+      facing = plate
+      aim = .zero
+      gaze = .zero
+    }
+    if !canLook { aim = .zero }
+    else if tied, !turning, let turnedAt, now - turnedAt > 0.9 { aim *= Float(exp(-seconds/0.8)) }
+    gaze += (aim-gaze)*Float(1-exp(-seconds/(turning ? 0.045 : 0.24)))
+    if simd_length(aim-gaze) < 1e-5 { gaze = aim }
+  }
+
   mutating func advance(by seconds: Double) {
     guard !finished else { return }
     // A very quick player may already be reading the messages as the bus leaves.
     track.advance(to: now + seconds)
+    turnHead(seconds)
     if let playback {
       if now - playback < recordingLength + 0.62 { return }
       self.playback = nil
@@ -263,14 +299,14 @@ struct PoolSequence: Drama {
     switch step {
     case .question: if ready { arrive(.interview) }
     case .window:
-      if numberAvailable, inView > 9 { act(.wipe) }
+      if numberAvailable, inView > 9, calm { act(.wipe) }
     case .following:
       if elapsed >= Self.crossing {
         progress.window = .near
         arrive(.destination)
       }
     case .destination:
-      if ready && elapsed > 3.2 { act(.wipe) }
+      if ready && elapsed > 3.2 && calm { act(.wipe) }
     case .desk: if ready && elapsed > 2 { arrive(.outside) }
     case .reply: if now > leaving + 2.27 { arrive(.end) }
     default: break
@@ -278,6 +314,18 @@ struct PoolSequence: Drama {
   }
 
   mutating func act(_ choice: PoolChoice) {
+    switch choice {
+    case .look(let turn):
+      guard canLook else { return }
+      aim += turn
+      turning = true
+      turnedAt = now
+      return
+    case .rest:
+      turning = false
+      return
+    default: break
+    }
     guard ready else { return }
     if comparing {
       if choice == .lower { comparing = false; track.play("Cloth") }
@@ -340,10 +388,12 @@ struct PoolSequence: Drama {
       track.play("Wipe")
       track.say("fog", after: 0.58)
     case (.window, .read) where seen:
+      aim = .zero
       track.play(window.line, after: 0.18)
     case (.window, .read) where numberAvailable:
       progress.seen.insert(.far)
       lastRead = now
+      aim = .zero
       track.say("deep", after: 0.31)
       track.say("over", after: 0.52)
       if progress.foundBlocks { track.say("across", after: 0.71) }
@@ -352,6 +402,7 @@ struct PoolSequence: Drama {
     case (.destination, .read) where numberAvailable:
       progress.seen.insert(.near)
       lastRead = now
+      aim = .zero
       arrive(.matched)
     case (.matched, .desk):
       progress.asked = true

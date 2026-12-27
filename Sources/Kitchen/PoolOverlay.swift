@@ -14,6 +14,10 @@ struct PoolOverlay: View {
   @State private var reading = false
   @State private var transcript = false
   @State private var paused = false
+  /// How far the finger has moved the picture, and whether this touch has turned into a look around.
+  @State private var dragged: CGSize?
+  @State private var looked = false
+  @GestureState private var touching = false
   private var step: PoolProgress.Step { model.step }
   private var t: Double { model.elapsed }
   private var shot: PoolShot { model.shot }
@@ -60,7 +64,16 @@ struct PoolOverlay: View {
         }
       }
       .frame(width: size.width, height: size.height).clipped()
+      .contentShape(Rectangle())
       .simultaneousGesture(swipe)
+      .simultaneousGesture(turning(size))
+      .onChange(of: touching) { _, down in
+        guard !down else { return }
+        // Also comes when the system takes the touch away.
+        dragged = nil
+        send(.rest)
+        Task { looked = false }
+      }
     }
     .foregroundStyle(.white).buttonStyle(.plain)
     .font(.system(size: 15, weight: .medium)).preferredColorScheme(.dark)
@@ -79,13 +92,36 @@ struct PoolOverlay: View {
       if d.height > 54 && d.height > abs(d.width) {
         if model.comparing { send(.lower) }
         if step == .texts { send(.approach) }
-      } else if abs(d.width) > max(54, abs(d.height)) {
-        if step == .closer, d.width < 0 { send(.turn) }
-        if step == .window, (model.window == .near) == (d.width < 0) {
-          send(.walk)
-        }
       }
     }
+  }
+
+  /// The picture follows the finger. When it is lifted at speed, her head carries on for a moment.
+  private func turning(_ size: CGSize) -> some Gesture {
+    DragGesture(minimumDistance: 8).updating($touching) { _, down, _ in down = true }
+      .onChanged { v in
+        guard !options, !transcript, !reading, model.canLook else { return }
+        // Start from here. The first few points only told a drag from a tap.
+        let last = dragged ?? v.translation
+        dragged = v.translation
+        looked = true
+        turn(CGSize(width: v.translation.width-last.width, height: v.translation.height-last.height), size)
+      }
+      .onEnded { v in
+        guard dragged != nil else { return }
+        let rest = CGSize(width: v.predictedEndTranslation.width-v.translation.width,
+                          height: v.predictedEndTranslation.height-v.translation.height)
+        turn(CGSize(width: rest.width*0.4, height: rest.height*0.4), size)
+        send(.rest)
+      }
+  }
+
+  private func turn(_ d: CGSize, _ size: CGSize) {
+    guard let view = views[shot.plate.rawValue], size.width > 0 else { return }
+    let aspect = Float(size.width/size.height)
+    let angle = shot.crop(aspect).z*36/shot.lens(view)/Float(size.width)
+    let goal = model.aim + SIMD2(-Float(d.width), Float(d.height))*angle
+    send(.look(shot.room(goal, in: view, aspect: aspect)-model.aim))
   }
 
   @ViewBuilder private func heading(_ size: CGSize) -> some View {
@@ -117,7 +153,7 @@ struct PoolOverlay: View {
   /// Real hit areas remain available before the small brass ring appears.
   private func target(_ label: String, _ action: PoolChoice, at unit: SIMD2<Float>,
                       in size: CGSize, width: CGFloat, height: CGFloat, hint: Double) -> some View {
-    Button { send(action) } label: {
+    Button { if !looked { send(action) } } label: {
       ZStack {
         Color.clear
         if hint > 0 {
@@ -147,19 +183,21 @@ struct PoolOverlay: View {
         target("Ten-krona coin", .coin, at: shot.screen(.init(0.634, 0.502), aspect: aspect), in: size,
                width: h*0.29, height: h*0.29, hint: t-6)
       case .window, .destination:
-        if model.numberAvailable || model.seen {
+        if model.numberAvailable || model.seen,
+           let place = shot.screen(camera.number, in: camera, aspect: aspect) {
           target(model.seen ? "Hear this number again" : "Read the blue number", .read,
-                 at: shot.screen(camera.number, aspect: aspect), in: size, width: w*0.18,
+                 at: place, in: size, width: w*0.18,
                  height: h*0.2, hint: model.seen ? 0 : model.inView-6.5)
             .accessibilityHint(model.window == .near ? "By the return wall" : "By the starting blocks")
         }
         if model.window == .far && !model.progress.foundBlocks {
           ForEach(camera.blocks.indices, id: \.self) { i in
-            target("Point out the starting blocks", .blocks,
-                   at: shot.screen(camera.blocks[i], aspect: aspect), in: size,
-                   width: w*(i == 0 ? 0.15 : 0.11), height: h*(i == 0 ? 0.19 : 0.145),
-                   hint: i == 1 ? model.inView-6 : 0)
-              .accessibilityHint("Lane \(i+1)")
+            if let place = shot.screen(camera.blocks[i], in: camera, aspect: aspect) {
+              target("Point out the starting blocks", .blocks, at: place, in: size,
+                     width: w*(i == 0 ? 0.15 : 0.11), height: h*(i == 0 ? 0.19 : 0.145),
+                     hint: i == 1 ? model.inView-6 : 0)
+                .accessibilityHint("Lane \(i+1)")
+            }
           }
         }
       default: EmptyView()
@@ -299,7 +337,10 @@ struct PoolOverlay: View {
             button("Go inside", "door.left.hand.open", .enter, main: true)
           }
         case .still:
-          if t > 1.4 { button("Go closer", "figure.walk", .closer, main: true) }
+          if t > 1.4 {
+            if model.turnedAt == nil { TextBar(text: "Drag to look around.") }
+            button("Go closer", "figure.walk", .closer, main: true)
+          }
         case .closer:
           if model.canTurn {
             button("Where are you?", "waveform", .call)

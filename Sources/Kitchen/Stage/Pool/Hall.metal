@@ -6,10 +6,10 @@ using namespace metal;
 struct Hall {
     float4 eye, forward, right, up; // lens / 36, seconds, aspect, Elin's shift
     float4 crop, window;           // centre, extent / depth sign, condensation, wipe
-    float4 swimmer;                // head x, direction, prone, head y
+    float4 number;                 // the depth figures in the live frame
     float4 cup;
-    float4 movement;               // sip, two spare, still view
-    float4 leftHand, rightHand;    // fingertips in the pool
+    float4 movement;               // sip
+    float4 around;                 // a panorama's reach: left, right, below, above. Else zero
     float4 bakedForward, bakedRight, bakedUp;
 };
 constexpr sampler linearTex(filter::linear, address::clamp_to_edge);
@@ -31,6 +31,18 @@ float4 project(float3 p, constant Hall& h) {
     float2 uv=.5+h.eye.w*float2(dot(d,h.right.xyz),-2*dot(d,h.up.xyz))/w;
     return float4(screen(uv,h)*w,w-.12,w);
 }
+// The picture behind everything, seen along a direction from the eye.
+float3 baked(float3 v, constant Hall& h) {
+    return float3(dot(v,h.bakedRight.xyz),dot(v,h.bakedUp.xyz),dot(v,h.bakedForward.xyz));
+}
+float2 panorama(float3 v, constant Hall& h) {
+    float3 d=normalize(baked(v,h));
+    return float2(atan2(d.x,d.z)-h.around.x,h.around.w-asin(d.y))/float2(h.around.y-h.around.x,h.around.w-h.around.z);
+}
+float3 sight(float2 uv, constant Hall& h) {
+    float2 pos=(uv-.5)*float2(1,-.5);
+    return h.forward.xyz+(h.right.xyz*pos.x+h.up.xyz*pos.y)/h.eye.w;
+}
 float2 rotate(float2 a, float t) {
     float s=sin(t), c=cos(t);
     return float2(a.x*c-a.y*s,a.x*s+a.y*c);
@@ -41,6 +53,16 @@ vertex Wall wall(uint i [[vertex_id]], constant Hall& h [[buffer(1)]]) {
     return {float4(xy,1,1),h.crop.xy+xy*float2(.5,-.5)*h.crop.zw};
 }
 float2 path(float a) { return float2(cos(a),sin(a)); }
+// How much of the line of sight goes through the glass of the gallery, and not past a post or a rail.
+// Away from where she stands the pane is clear.
+float glazed(float3 v, float2 uv, constant Hall& h) {
+    if(v.y<=.001)return 0.;
+    float2 p=h.eye.xz+v.xz*(-2.05-h.eye.y)/v.y;
+    float post=abs(p.x+1.-4.*round((p.x+1.)*.25));
+    float2 w=fwidth(p)+.002;
+    return smoothstep(.057,.057+w.x,post)*smoothstep(.654,.654+w.y,p.y)*smoothstep(3.042,3.042-w.y,p.y)
+           *smoothstep(1.35,.62,length((uv-.5)*float2(1.,.7)));
+}
 // Breath on the inner pane, with the circle she has wiped clear.
 float condensation(float2 uv, float grain, constant Hall& h, thread float& drop) {
     drop=0.;
@@ -60,28 +82,29 @@ float condensation(float2 uv, float grain, constant Hall& h, thread float& drop)
     drop=smoothstep(.17,.13,length(d))*step(.878,hash(floor(cell)))*(1.+d.y/.17);
     return cover;
 }
-float3 misted(float2 uv, float grain, float cover, constant Hall& h, texture2d<float> image) {
+// The breath as a layer on the picture: colour and cover, for a direction from the eye.
+float4 breathed(float3 v, float grain, constant Hall& h, texture2d<float> image) {
+    if(h.window.z<=0.)return float4(0);
+    float3 d=baked(v,h);
+    if(d.z<.05)return float4(0);
+    float2 uv=.5+h.bakedForward.w*float2(d.x,-2.*d.y)/d.z;
+    float drop,cover=condensation(uv,grain,h,drop)*glazed(v,uv,h);
+    if(cover<.002)return float4(0);
+    float2 at=panorama(v,h),wide=.0036*cover/float2(h.around.y-h.around.x,h.around.w-h.around.z);
     float3 blur=float3(0);
-    for(int i=0;i<6;i++) {
-        float2 v=path(1.0472*i+grain*.32);
-        blur+=image.sample(linearTex,uv+v*float2(.0031,.0062)*cover).rgb;
-    }
-    return mix(blur/6.,float3(.73,.81,.82),.54);
+    for(int i=0;i<6;i++)blur+=image.sample(linearTex,at+path(1.0472*i+grain*.32)*wide).rgb;
+    return float4(mix(blur/6.,float3(.73,.81,.82),.54)+drop*.17+.043*(grain-.5),cover);
 }
 fragment float4 gallery(Wall input [[stage_in]],constant Hall& h [[buffer(1)]],
                         texture2d<float> image [[texture(0)]]) {
     float t=h.forward.w;
     float2 uv=input.uv;
     float2 pos=(uv-.5)*float2(1,-.5);
-    float3 v=h.forward.xyz+(h.right.xyz*pos.x+h.up.xyz*pos.y)/h.eye.w;
-    if(h.movement.w>.5) {
-        float2 sensor=float2(dot(v,h.bakedRight.xyz),-2.*dot(v,h.bakedUp.xyz));
-        uv=.5+h.bakedForward.w*sensor/dot(v,h.bakedForward.xyz);
-    }
-    float3 c=image.sample(linearTex,uv).rgb;
+    float3 v=sight(uv,h);
+    float3 c=image.sample(linearTex,h.around.y>0.?panorama(v,h):uv).rgb;
     float grain=hash(floor(uv*float2(2160,1080))+floor(t*19.)*.37);
-    float drop,cover=condensation(uv,grain,h,drop);
-    if(cover>.002)c=mix(c,misted(uv,grain,cover,h,image),cover)+cover*(drop*.17+.043*(grain-.5));
+    float4 mist=breathed(v,grain,h,image);
+    c=mix(c,mist.rgb,saturate(mist.a));
     float vignette=1.-.295*smoothstep(.23,.64,length(pos));
     c=(c*float3(.95,.992,1.)+.007)*vignette+(grain-.5)*.021;
     return float4(c,1);
@@ -146,7 +169,7 @@ float2 contact(constant Hall& h) {
     float w=h.window.w;
     float2 wipe=path(3.142+6.283185*w)*.125;
     float enter=1.-smoothstep(0.,.17,w)+smoothstep(.82,1.,w);
-    return screen(h.window.xy+wipe*float2(.5,1),h)*float2(h.right.w,.999)*.5
+    return screen(h.number.xy+wipe*float2(.5,1)*h.eye.w/h.bakedForward.w,h)*float2(h.right.w,.999)*.5
            +float2(.13,-.78)*enter;
 }
 float4 reach(float3 p, constant Hall& h) {

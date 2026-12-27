@@ -371,6 +371,10 @@ float3 bottom(float3 at,float3 ray,float2 blur,constant Basin& q,texture2d<float
     if(side!=0)light*=mix(.72,.60,smoothstep(0.,1.2,deep));
     return base*light;
 }
+kernel void halved(texture2d<float,access::read> whole [[texture(0)]],texture2d<float,access::write> half2 [[texture(1)]],
+                   uint2 p [[thread_position_in_grid]]) {
+    if(all(p<uint2(half2.get_width(),half2.get_height())))half2.write(whole.read(p),p);
+}
 struct Lit {float4 colour [[color(0)]]; float depth [[depth(any)]];};
 float3 graded(float3 c,float2 pos,float grain) {
     float vignette=1.-.295*smoothstep(.23,.64,length(pos));
@@ -388,11 +392,8 @@ fragment Lit pool(Wall input [[stage_in]],constant Hall& h [[buffer(1)]],constan
                   texture2d<float> doubled [[texture(10)]]) {
     float t=h.forward.w;
     float2 uv=input.uv,pos=(uv-.5)*float2(1,-.5);
-    float3 v=h.forward.xyz+(h.right.xyz*pos.x+h.up.xyz*pos.y)/h.eye.w;
-    if(h.movement.w>.5) {
-        float2 sensor=float2(dot(v,h.bakedRight.xyz),-2.*dot(v,h.bakedUp.xyz));
-        uv=.5+h.bakedForward.w*sensor/dot(v,h.bakedForward.xyz);
-    }
+    float3 v=sight(uv,h);
+    uv=panorama(v,h);
     float3 c=image.sample(linearTex,uv).rgb;
     float open=mask.sample(linearTex,uv).r;
     Lit o;
@@ -462,7 +463,7 @@ fragment Lit pool(Wall input [[stage_in]],constant Hall& h [[buffer(1)]],constan
         c=mix(c,water,open);
         if(open>.5)o.depth=1.-.12/max(.13,dot(at-h.eye.xyz,h.forward.xyz));
     }
-    float grain=hash(floor(uv*float2(2160,1080))+floor(t*19.)*.37);
+    float grain=hash(floor(input.uv*float2(2160,1080))+floor(t*19.)*.37);
     o.colour=float4(graded(c,pos,grain),1.);
     return o;
 }
@@ -498,7 +499,7 @@ Bather placed(float3 p,float3 n,float3 albedo,float3 rest,float2 uv,float kind,i
     o.clip=clip;o.p=p;o.n=n;o.albedo=albedo;o.rest=rest;o.uv=uv;o.kind=kind;
     // The place on the background, for whatever stands in front of her.
     float3 ray=(view==MIRRORED?float3(p.xy,-p.z):p)-h.eye.xyz;
-    o.plate=.5+h.bakedForward.w*float2(dot(ray,h.bakedRight.xyz),-2.*dot(ray,h.bakedUp.xyz))/dot(ray,h.bakedForward.xyz);
+    o.plate=panorama(ray,h);
     return o;
 }
 vertex Bather bather(uint id [[vertex_id]],device const Local* data [[buffer(0)]],constant Hall& h [[buffer(1)]],
@@ -618,8 +619,7 @@ vertex Bead beads(uint id [[vertex_id]],uint piece [[instance_id]],constant Hall
     Bead o;
     o.clip=float4(middle*a.w,a.z,a.w);
     o.uv=uv;o.alpha=alpha;o.size=radius;
-    float3 ray=at-h.eye.xyz;
-    o.plate=.5+h.bakedForward.w*float2(dot(ray,h.bakedRight.xyz),-2.*dot(ray,h.bakedUp.xyz))/dot(ray,h.bakedForward.xyz);
+    o.plate=panorama(at-h.eye.xyz,h);
     return o;
 }
 fragment float4 beadLight(Bead i [[stage_in]],constant Hall& h [[buffer(1)]],texture2d<float> mask [[texture(1)]],
@@ -637,8 +637,7 @@ fragment float4 beadLight(Bead i [[stage_in]],constant Hall& h [[buffer(1)]],tex
 fragment float4 breath(Wall input [[stage_in]],constant Hall& h [[buffer(1)]],texture2d<float> image [[texture(0)]]) {
     float2 uv=input.uv;
     float grain=hash(floor(uv*float2(2160,1080))+floor(h.forward.w*19.)*.37);
-    float drop,cover=condensation(uv,grain,h,drop);
-    if(cover<.002)discard_fragment();
-    float3 c=misted(uv,grain,cover,h,image)+(drop*(.17)+.043*(grain-.5));
-    return float4(graded(c,(uv-.5)*float2(1,-.5),grain),saturate(cover));
+    float4 mist=breathed(sight(uv,h),grain,h,image);
+    if(mist.a<.002)discard_fragment();
+    return float4(graded(mist.rgb,(uv-.5)*float2(1,-.5),grain),saturate(mist.a));
 }

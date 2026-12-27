@@ -15,6 +15,17 @@ struct PoolShot: Equatable {
     let number: SIMD2<Float>
     let blocks: [SIMD2<Float>]
     let display: SIMD3<Float>?
+    /// The picture is a panorama from the same eye. How far it reaches to the left, right, below and
+    /// above the line of sight, in radians.
+    let around: SIMD4<Float>?
+
+    /// The line of sight, and what is to the right and up of it.
+    var axes: (forward: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>) { Self.axes(at-eye) }
+    static func axes(_ ahead: SIMD3<Float>) -> (forward: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>) {
+      let forward = simd_normalize(ahead), right = simd_normalize(simd_cross(forward, SIMD3(0, 0, 1)))
+      return (forward, right, simd_cross(right, forward))
+    }
+
     static func load() throws -> [String: Self] {
       var views = try JSONDecoder().decode([String: Self].self,
         from: Data(contentsOf: Resources.url("Pool/Views.json")))
@@ -41,6 +52,8 @@ struct PoolShot: Equatable {
   var swim: ActCue?
   var follow: Float = 1.52
   var tracking: Bool { plate == .still || plate == .east || plate == .west }
+  /// How far she turns her head from where the story looks, to the right and up, in radians.
+  var look: SIMD2<Float> = .zero
   var turn: Float = 0
   var sip: Float = 0
   /// At the desk: seconds since she finished her question, and since he began his answer.
@@ -59,6 +72,74 @@ struct PoolShot: Equatable {
   func screen(_ point: SIMD2<Float>, aspect: Float) -> SIMD2<Float> {
     let c = crop(aspect)
     return .init(0.5+(point.x-c.x)/c.z, 0.5+(point.y-c.y)/c.w)
+  }
+
+  func lens(_ view: Camera) -> Float { tracking ? 44 : view.lens }
+
+  /// The live camera at the eye of the picture. The horizon stays level, however she turns.
+  func sight(_ view: Camera, aspect: Float) -> (forward: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>) {
+    aim(view, look == .zero ? look : room(look, in: view, aspect: aspect))
+  }
+
+  private func aim(_ view: Camera, _ turn: SIMD2<Float>)
+    -> (forward: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>) {
+    let ahead = simd_normalize((tracking ? SIMD3(follow, 1.29, 0.18) : view.at)-view.eye)
+    let across = atan2(ahead.x, ahead.y)+turn.x, height = asin(ahead.z)+turn.y
+    return Camera.axes(SIMD3(sin(across)*cos(height), cos(across)*cos(height), sin(height)))
+  }
+
+  /// As much of a turn of the head as the panorama has room for, whatever the shape of the screen.
+  func room(_ turn: SIMD2<Float>, in view: Camera, aspect: Float) -> SIMD2<Float> {
+    guard let around = view.around else { return .zero }
+    let baked = view.axes, scale = 36/lens(view)
+    // The slow sway of the camera has to fit as well.
+    let half = SIMD2(min(1, aspect/2), min(1, 2/aspect))/zoom*0.5
+      + SIMD2(abs(pan)+0.006, max(abs(bob), 0.014)+0.006)
+    let edge = half*SIMD2(1, 0.5)*scale
+    func fits(_ turn: SIMD2<Float>) -> Bool {
+      let live = aim(view, turn)
+      for x: Float in [-1, 0, 1] {
+        for y: Float in [-1, 0, 1] where x != 0 || y != 0 {
+          let ray = simd_normalize(live.forward + live.right*x*edge.x + live.up*y*edge.y)
+          let across = atan2(simd_dot(ray, baked.right), simd_dot(ray, baked.forward))
+          let height = asin(simd_dot(ray, baked.up))
+          if across < around.x || across > around.y || height < around.z || height > around.w { return false }
+        }
+      }
+      return true
+    }
+    // Up or down first. Along the side of the picture she then slides past what sticks out.
+    var result = SIMD2<Float>.zero
+    for axis in [1, 0] {
+      var goal = result
+      goal[axis] = turn[axis]
+      if fits(goal) { result = goal; continue }
+      var inside: Float = 0, outside: Float = 1
+      for _ in 0..<13 {
+        let middle = (inside+outside)/2
+        goal[axis] = turn[axis]*middle
+        if fits(goal) { inside = middle } else { outside = middle }
+      }
+      result[axis] = turn[axis]*inside
+    }
+    return result
+  }
+
+  /// Where a point of the picture as the story frames it lies in the live frame, before the crop.
+  func framed(_ point: SIMD2<Float>, in view: Camera, aspect: Float) -> SIMD2<Float>? {
+    let baked = view.axes, live = sight(view, aspect: aspect)
+    let p = (point-0.5)*SIMD2(1, -0.5)*36/view.lens
+    let ray = baked.forward + baked.right*p.x + baked.up*p.y
+    let depth = simd_dot(ray, live.forward)
+    guard depth > 0.05 else { return nil }
+    return 0.5 + SIMD2(simd_dot(ray, live.right), -2*simd_dot(ray, live.up))*lens(view)/36/depth
+  }
+
+  /// The same point on screen, from 0 to 1. Nil when she looks away from it.
+  func screen(_ point: SIMD2<Float>, in view: Camera, aspect: Float) -> SIMD2<Float>? {
+    guard let p = framed(point, in: view, aspect: aspect).map({ screen($0, aspect: aspect) }),
+          (0...1).contains(p.x), (0...1).contains(p.y) else { return nil }
+    return p
   }
 }
 
@@ -227,6 +308,7 @@ extension PoolSequence {
     if let swim = s.swim, swim.act == "lap", step != .closer {
       s.turn = 1 - ease(0, 0.87, abs(swim.time.remainder(dividingBy: 22)))
     }
+    if s.plate == facing { s.look = gaze }
     return s
   }
 }
