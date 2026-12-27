@@ -11,8 +11,9 @@ import simd
   let device: MTLDevice
   let views: [String: PoolShot.Camera]
   private let portrait: KitchenRenderer
-  private let background, worker, hand, detail: MTLRenderPipelineState
+  private let background, hand, detail: MTLRenderPipelineState
   private let pool: PoolSurface
+  private let attendant: PoolAttendant
   private let depth: MTLDepthStencilState
   private let lips: [String: Performance.Line]
   private let plates: [PoolShot.Plate: MTLTexture]
@@ -24,9 +25,9 @@ import simd
     set { portrait.traceFrame = newValue }
   }
 
-  /// The hall and the water share a camera and helpers, and are compiled as one.
+  /// The hall, the water and the man at the desk share a camera and helpers, and are compiled as one.
   static func shaders() throws -> String {
-    try ["Hall", "Water"].map {
+    try ["Hall", "Water", "Desk"].map {
       try String(contentsOf: Resources.url("Pool/\($0).metal"), encoding: .utf8)
     }.joined(separator: "\n")
   }
@@ -58,7 +59,6 @@ import simd
       return try dev.makeRenderPipelineState(descriptor: state)
     }
     background = try pipeline("wall", "gallery")
-    worker = try pipeline("reception", "clerk")
     hand = try pipeline("fingers", "detail")
     detail = try pipeline("gesture", "detail")
     let state = MTLDepthStencilDescriptor()
@@ -74,6 +74,7 @@ import simd
     }
     skin = try image("skin_albedo")
     pool = try PoolSurface(dev, library: library, cast: cast, samples: kitchen.sampleCount)
+    attendant = try PoolAttendant(dev, library: library, samples: kitchen.sampleCount)
     plates = try Dictionary(uniqueKeysWithValues: PoolShot.Plate.allCases.map { plate in
       try autoreleasepool { (plate, try image("Pool/" + plate.rawValue)) }
     })
@@ -103,7 +104,7 @@ import simd
       eye: .init(view.eye, lens/36), forward: .init(forward, shot.time), right: .init(right, aspect),
       up: .init(simd_cross(right,forward), shot.offset), crop: shot.crop(aspect),
       window: .init(view.number.x, view.number.y, shot.condensation, shot.wipe), swimmer: .zero,
-      cup: .init(x, y, zoom, shot.turn), movement: .init(shot.sip, shot.glance, shot.mouth, follow ? 1 : 0),
+      cup: .init(x, y, zoom, shot.turn), movement: .init(shot.sip, 0, 0, follow ? 1 : 0),
       leftHand: .zero, rightHand: .zero, bakedForward: .init(baked, view.lens/36),
       bakedRight: .init(across, 0), bakedUp: .init(simd_cross(across, baked), 0))
     let live = shot.swim.flatMap { cue in pool.covers(shot.plate) ? cue : nil }
@@ -128,12 +129,8 @@ import simd
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
       }
       e.setDepthStencilState(depth)
-      if shot.plate == .desk, let attendant = cast.members["anders"] {
-        e.setRenderPipelineState(worker)
-        e.setFragmentTexture(skin, index: 1)
-        for part in attendant.parts where part.extra != true || part.name == "tee" {
-          cast.mesh.draw(e, part: part)
-        }
+      if shot.plate == .desk {
+        attendant.draw(e, asked: shot.asked, answer: shot.answer, width: texture.width)
       }
       if var score = face {
         score.saturday = .init(1, shot.offset, -0.041, 1 + shot.sip)
