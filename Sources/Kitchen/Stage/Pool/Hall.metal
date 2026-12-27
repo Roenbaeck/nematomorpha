@@ -63,7 +63,7 @@ float glazed(float3 v, float2 uv, constant Hall& h) {
     float middle=(p.x+front)*.5;
     float post=abs(middle-(middle>24.5?26.:4.*round((middle+1.)*.25)-1.))-abs(p.x-front)*.5;
     float2 w=fwidth(p)+.002;
-    return smoothstep(.0575,.0575+w.x,post)*smoothstep(.6545,.6545+w.y,p.y)*smoothstep(3.0415,3.0415-w.y,p.y)
+    return step(-2.,p.x)*step(p.x,27.)*smoothstep(.0575,.0575+w.x,post)*smoothstep(.6545,.6545+w.y,p.y)*smoothstep(3.0415,3.0415-w.y,p.y)
            *smoothstep(1.35,.62,length((uv-.5)*float2(1.,.7)));
 }
 // Breath on the inner pane, with the circle she has wiped clear.
@@ -223,7 +223,8 @@ vertex Vertex gesture(uint id [[vertex_id]],uint piece [[instance_id]],constant 
         return {float4(ndc*q.y,q.y-.1,q.y),f.p,f.n,f.albedo,g,float(piece)};
     } else {
         float2 radial=path(g.x*6.283185);
-        float z=piece==0 ? -.745+.574*g.y : -.194+.104*g.y;
+        // The sleeve goes on out of the picture, also when she reaches up.
+        float z=piece==0 ? (g.y>0. ? -.745+.574*g.y : -1.4) : -.194+.104*g.y;
         float folds=sin(z*89.+radial.x*3.)*.004+sin(z*38.+radial.y*4.)*.003;
         float radius=piece==0 ? .086+folds+.042*abs(z) : .068+.015*(1.-g.y);
         float3 p=float3(radial*radius,z);

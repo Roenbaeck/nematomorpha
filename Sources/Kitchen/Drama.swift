@@ -76,12 +76,18 @@ extension PierRenderer: SceneDrawing {}
   }
   @Published var captioned = true
   /// Time stands still while the menu is open.
-  @Published var held = false { didSet { if held != oldValue { hush() } } }
+  @Published var held = false {
+    didSet {
+      guard held != oldValue else { return }
+      if !held { lost = false }
+      hush()
+    }
+  }
   let renderer: any SceneDrawing<Scene.Picture>
   let sounds: Sounds
   private var active = true
   /// A phone call or an alarm has taken the sound. The story waits.
-  private var lost = false
+  @Published private(set) var lost = false
   private var last = CACurrentMediaTime()
   private var lastShot: Scene.Picture?
   /// The picture of the end has been drawn.

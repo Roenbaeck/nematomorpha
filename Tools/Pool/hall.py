@@ -295,7 +295,8 @@ for x in range(-2,28):
     box((x,12,2.89),(.07,.103,5.81),iron,.005)
     if x%4==0:
         box((x,11.8,2.96),(.22,.31,5.94),beams,.009)
-        box((x,5,5.36),(.22,14,.744),beams,.009)
+        # A little narrower than the post it enters. Faces that coincide shade each other black.
+        box((x,5,5.36),(.216,14,.744),beams,.009)
 for z in [.48,1.21,3.78,4.01,5.31]:box((12.5,12,z),(29,.108,.073),iron)
 box((12.5,12,.375),(29,.1,.75),concrete)
 box((12.5,12,3),(29,.015,5.85),glass)
@@ -365,7 +366,7 @@ for x,angle in [(3.227,.12),(3.503,-.21)]:
         box((x+R(-.017,.017),-7.198,2.18+R(-.037,.037)),(R(.001,.006),.0004,R(.001,.003)),cream)
 box((2.94,-6.98,.353),(1.81,.448,.016),black)
 for i in range(96):box((2.059+i*.018,-6.98,.363),(.008,.45,.008),iron)
-lamp((2.91,-6.39,3),(2.94,-6.4,.4),(1,.85,.66),26,.45,.45)
+gallery.append(lamp((2.91,-6.39,3),(2.94,-6.4,.4),(1,.85,.66),26,.45,.45))
 # Exterior. Yellow brick, cream pointing, sheltered bus stop.
 brick=mat('Brick',(.483,.238,.098),.66,grain=41,amount=.305)
 for x,w in [(-2,8),(10.91,14)]:
@@ -574,7 +575,7 @@ def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0,around=None):
             # As sharp at the eye as the flat pictures were.
             sc.render.resolution_x=draft or round((32 if lens<20 else 35)*(around[1]-around[0])/16)*16
             sc.render.resolution_y=round(sc.render.resolution_x*(high-low)/(right-left)/2)*2
-        # Overhead, the lamps behind her would lie in the old pane as grey smears on the ceiling and walls.
+        # Overhead, the lamps behind her, also the one in the vestibule, would lie in the old pane as grey smears on the ceiling and walls.
         for o in gallery:o.visible_glossy=not around
         folder=stage/'Depth' if name=='Entrance' and not draft else out
         sc.render.filepath=str(folder/(name+'.jpg'))

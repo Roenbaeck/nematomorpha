@@ -62,6 +62,8 @@ enum PoolChoice: Equatable {
   case answer(PoolProgress.Answer)
   /// Turns her head by so much to the right and up, in radians. `rest` lifts the finger.
   case look(SIMD2<Float>), rest
+  /// A tap beside everything. It goes on with a story that has been interrupted.
+  case touch
 }
 
 struct PoolSequence: Drama {
@@ -286,7 +288,7 @@ struct PoolSequence: Drama {
     }
     if !canLook { aim = .zero }
     else if tied, still > (turning ? 5 : 0.9) { aim *= Float(exp(-seconds/0.8)) }
-    gaze += (aim-gaze)*Float(1-exp(-seconds/(turning ? 0.045 : 0.24)))
+    gaze += (aim-gaze)*Float(1-exp(-seconds/(turning && canLook ? 0.045 : 0.24)))
     if simd_length(aim-gaze) < 1e-5 { gaze = aim }
   }
 
@@ -338,6 +340,7 @@ struct PoolSequence: Drama {
     case .rest:
       turning = false
       return
+    case .touch: return
     default: break
     }
     guard ready else { return }

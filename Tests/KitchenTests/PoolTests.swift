@@ -522,13 +522,17 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   #expect(scene.numberAvailable)
   // Or never stops looking.
   scene = try gallery(.init(step: .destination, window: .near, seen: [.far], foundBlocks: true))
-  for i in 0..<160 where !scene.numberAvailable {
-    scene.act(.look(SIMD2(i % 20 < 10 ? 0.01 : -0.01, 0)))
-    scene.advance(by: 0.1)
+  scene.act(.look(SIMD2(0.5, 0)))
+  for i in 0..<1600 where !scene.numberAvailable {
+    let before = scene.shot.look
+    scene.act(.look(SIMD2(i/60 % 2 == 0 ? 0.002 : -0.002, 0)))
+    scene.advance(by: 1.0/60)
+    // The finger is still there when she turns back to the glass. The view must not be snatched away.
+    #expect(i < 20 || simd_distance(scene.shot.look, before) < 0.045, "\(scene.elapsed)")
   }
-  #expect(scene.numberAvailable)
+  #expect(scene.numberAvailable && simd_length(scene.shot.look) < 0.01)
   // A finger that is lifted does not take the story on while the phone rings.
-  #expect(!scene.resumes(.rest) && !scene.resumes(.look(.zero)) && scene.resumes(.read))
+  #expect(!scene.resumes(.rest) && !scene.resumes(.look(.zero)) && scene.resumes(.read) && scene.resumes(.touch))
 }
 
 @Test func poolDialogueAndFoley() throws {

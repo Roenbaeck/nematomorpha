@@ -6,6 +6,8 @@ struct PoolOverlay: View {
   let model: PoolSequence
   let views: [String: PoolShot.Camera]
   let captions: Bool
+  /// A call has taken the sound. A tap anywhere goes on with the story.
+  var waiting = false
   let send: (PoolChoice) -> Void
   var toggle: () -> Void = {}
   var hold: (Bool) -> Void = { _ in }
@@ -67,6 +69,9 @@ struct PoolOverlay: View {
       .contentShape(Rectangle())
       .simultaneousGesture(swipe)
       .simultaneousGesture(turning(size))
+      .simultaneousGesture(TapGesture().onEnded {
+        if waiting, !options, !transcript, !reading { send(.touch) }
+      })
       .onChange(of: touching) { _, down in
         guard !down else { return }
         // Also comes when the system takes the touch away.
@@ -103,7 +108,7 @@ struct PoolOverlay: View {
   private func turning(_ size: CGSize) -> some Gesture {
     DragGesture(minimumDistance: 8).updating($touching) { _, down, _ in down = true }
       .onChanged { v in
-        guard !options, !transcript, !reading, model.canLook else {
+        guard !options, !transcript, !reading, !waiting, model.canLook else {
           // While she wipes the glass the finger moves nothing. After that it counts from where it is.
           dragged = nil
           return
