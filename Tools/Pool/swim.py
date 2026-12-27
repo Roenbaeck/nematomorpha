@@ -90,6 +90,13 @@ def crawl(t):
         high = ease(-.18, .16, frames.p[:, i+1, 2])
         r[:, i] = tip(-.17*high)@r[:, i]
         r[:, i+1] = tip(-.19*high)@r[:, i+1]
+    # The support tips her chest up out of the water. A swimmer lies flatter, looks at the
+    # floor between breaths, and has the surface at the top of her forehead.
+    flatter = tip(.048)
+    frames.r = flatter@r
+    root = frames.p[:, :1]
+    frames.p = root+(frames.p-root)@flatter.T
+    frames.r[:, 4] = tip(.07*(1-.7*np.minimum(breath, 1)))@frames.r[:, 4]
     return frames, breath
 
 
@@ -135,9 +142,9 @@ def build():
     weight = ease(.85, 1.72, t)*(1-ease(20.47, 21.08, t))
     r = blend_stroke(keys, stroke.r, weight)
     hips = path(t, (0, .415, lane, -.454), (.32, .796, lane, -.284),
-        (.57, 1.248, lane, -.241), (1.66, 2.78, lane, -.087),
-        (6, 7.59, lane, -.087), (16, 18.59, lane, -.09),
-        (20.9, 23.807, lane, -.106), (21.22, 23.963, 1.25, -.196),
+        (.57, 1.248, lane, -.241), (1.66, 2.78, lane, -.120),
+        (6, 7.59, lane, -.118), (16, 18.59, lane, -.119),
+        (20.9, 23.807, lane, -.128), (21.22, 23.963, 1.25, -.206),
         (21.5, 24.36, 1.199, -.406), (21.78, 24.59, 1.257, -.386),
         (22, 24.585, lane, -.454))
     hips[:, 2] += weight*(.014*np.cos(t*7.26)+.019*breath)

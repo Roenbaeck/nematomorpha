@@ -35,24 +35,39 @@ float2 rotate(float2 a, float t) {
     float s=sin(t), c=cos(t);
     return float2(a.x*c-a.y*s,a.x*s+a.y*c);
 }
-// At the first window the metal frame and a pole for the backstroke
-// flags pass between the camera and lane one. Test the same sight line
-// for the wake, submerged skin and spray, including at a grazing angle.
-bool obstructed(float2 d, constant Hall& h) {
-    if(h.movement.w<.5)return false;
-    if(h.eye.x<3.) {
-        float2 jamb=float2(2.953,-1.93)-h.eye.xy;
-        if(d.x*jamb.y>d.y*jamb.x)return true;
-    }
-    float2 pole=float2(h.eye.x>12.?20.:5.,-.74)-h.eye.xy;
-    return abs(d.x*pole.y-d.y*pole.x)<.024*length(d);
-}
 struct Wall {float4 clip [[position]]; float2 uv;};
 vertex Wall wall(uint i [[vertex_id]], constant Hall& h [[buffer(1)]]) {
     float2 xy=float2(i==1?3:-1,i==2?3:-1);
     return {float4(xy,1,1),h.crop.xy+xy*float2(.5,-.5)*h.crop.zw};
 }
 float2 path(float a) { return float2(cos(a),sin(a)); }
+// Breath on the inner pane, with the circle she has wiped clear.
+float condensation(float2 uv, float grain, constant Hall& h, thread float& drop) {
+    drop=0.;
+    if(h.window.z<=0.)return 0.;
+    float2 delta=(uv-h.window.xy)*float2(2,1);
+    float r=length(delta);
+    float arc=atan2(delta.y,delta.x)+3.142;
+    float wiped=(1.-smoothstep(.198,.229,r+sin(arc*6.)*.006))*
+                 smoothstep(arc-.29,arc+.01,h.window.w*6.66);
+    float fog=cloud(uv*6.)*.6+cloud(uv*16.)*.3+cloud(uv*40.)*.1;
+    float cover=(.08+.36*fog+.09*grain)*h.window.z;
+    cover+=.39*h.window.z*smoothstep(.265,.015,r);
+    cover*=1.-wiped*(.95+.045*sin(r*340.));
+    float2 cell=uv*float2(240.,119.);
+    float2 d=fract(cell)-.5;
+    d.y*=.77;
+    drop=smoothstep(.17,.13,length(d))*step(.878,hash(floor(cell)))*(1.+d.y/.17);
+    return cover;
+}
+float3 misted(float2 uv, float grain, float cover, constant Hall& h, texture2d<float> image) {
+    float3 blur=float3(0);
+    for(int i=0;i<6;i++) {
+        float2 v=path(1.0472*i+grain*.32);
+        blur+=image.sample(linearTex,uv+v*float2(.0031,.0062)*cover).rgb;
+    }
+    return mix(blur/6.,float3(.73,.81,.82),.54);
+}
 fragment float4 gallery(Wall input [[stage_in]],constant Hall& h [[buffer(1)]],
                         texture2d<float> image [[texture(0)]]) {
     float t=h.forward.w;
@@ -65,68 +80,8 @@ fragment float4 gallery(Wall input [[stage_in]],constant Hall& h [[buffer(1)]],
     }
     float3 c=image.sample(linearTex,uv).rgb;
     float grain=hash(floor(uv*float2(2160,1080))+floor(t*19.)*.37);
-    if(abs(h.swimmer.y)>.5) {
-        float3 plane=h.eye.xyz-h.eye.z*v/min(-.0001,v.z);
-        float edge=h.eye.z*plane.y/max(.01,plane.y-h.eye.y);
-        float mask=smoothstep(.35,.38,edge)*smoothstep(.0,.08,min(min(plane.x,25.-plane.x),10.-plane.y));
-        mask*=smoothstep(.016,.14,c.b-c.r+.05);
-        // Keep the floats, deck fittings and window mullions rigid.
-        float wire=mix(h.eye.y,plane.y,1.-.025/h.eye.z);
-        float width=.065*length(float2(1.,(plane.y-h.eye.y)/h.eye.z));
-        mask*=smoothstep(width,width+.084,abs(wire-2.*round(wire*.5)));
-        if(obstructed(v.xy,h))mask=0.;
-        if(mask>.0) {
-            float2 q=plane.xy-h.swimmer.xw;
-            q.x*=h.swimmer.y;
-            float u=saturate(-q.x);
-            float relief=cloud(plane.xy*float2(5.3,12.)+float2(-t*1.54,t));
-            float wake=.92*exp(-3.2*abs(abs(q.y)-.23-.13*u)-.8*abs(q.x))*
-                       smoothstep(.5,-.25,q.x)*h.swimmer.z;
-            float wave=(1.+.82*h.cup.w)*sin(length(q)*35.-t*9.)*exp(-1.6*length(q));
-            // Disturb the surface as the fingertips enter, well ahead of the wake.
-            float2 r=float2(distance(plane.xy,h.leftHand.xy),distance(plane.xy,h.rightHand.xy));
-            float2 z=float2(h.leftHand.z,h.rightHand.z);
-            float2 touch=(1.-smoothstep(.026,.21,abs(z+.032)))*exp(-6.*r)*h.swimmer.z;
-            float foam=dot(touch,float2(1.));
-            wave+=dot(touch,sin(r*58.+z*8.-t*11.))*1.6;
-            float2 shift=float2(relief-.5,cloud(plane.xy*8.+t*.73)-.5);
-            float bend=h.bakedForward.w/h.eye.w;
-            float2 ripple=shift*(.005+.019*wake)+wave*.004;
-            float3 water=image.sample(linearTex,uv+ripple*bend).rgb;
-            water+=float3(.094,.124,.139)*(relief-.5)+max(.0,wave)*.13;
-            float chop=cloud(plane.xy*float2(47.,72.)-t*3.);
-            water+=float3(.58,.73,.77)*(wake*.75+foam)*(chop+.42)*smoothstep(.27,.75,relief);
-            float2 shadow=float2((q.x+.51*h.swimmer.z)*.47,q.y+.075);
-            water*=1.-.39*exp(-10.*dot(shadow,shadow));
-            // Broken reflection of the swimming cap just below the head.
-            float mirror=length((q+float2(.012,.305)+shift*.15)*float2(1,.32));
-            water=mix(water,float3(.65,.163,.1),.29*smoothstep(.15,.021,mirror));
-            c=mix(c,water,mask);
-        }
-    }
-    if(h.window.z>0.) {
-        float2 delta=(uv-h.window.xy)*float2(2,1);
-        float r=length(delta);
-        float arc=atan2(delta.y,delta.x)+3.142;
-        float wiped=(1.-smoothstep(.198,.229,r+sin(arc*6.)*.006))*
-                     smoothstep(arc-.29,arc+.01,h.window.w*6.66);
-        float fog=cloud(uv*6.)*.6+cloud(uv*16.)*.3+cloud(uv*40.)*.1;
-        float condensation=(.08+.36*fog+.09*grain)*h.window.z;
-        condensation+=.39*h.window.z*smoothstep(.265,.015,r);
-        condensation*=1.-wiped*(.95+.045*sin(r*340.));
-        float2 cell=uv*float2(240.,119.);
-        float mote=hash(floor(cell));
-        float2 d=fract(cell)-.5;
-        d.y*=.77;
-        float drop=smoothstep(.17,.13,length(d))*step(.878,mote);
-        float3 blur=float3(0);
-        for(int i=0;i<6;i++) {
-            float2 v=path(1.0472*i+grain*.32);
-            blur+=image.sample(linearTex,uv+v*float2(.0031,.0062)*condensation).rgb;
-        }
-        c=mix(c,mix(blur/6.,float3(.73,.81,.82),.54),condensation);
-        c+=condensation*(drop*(.17+d.y)+.043*(grain-.5));
-    }
+    float drop,cover=condensation(uv,grain,h,drop);
+    if(cover>.002)c=mix(c,misted(uv,grain,cover,h,image),cover)+cover*(drop*.17+.043*(grain-.5));
     float vignette=1.-.295*smoothstep(.23,.64,length(pos));
     c=(c*float3(.95,.992,1.)+.007)*vignette+(grain-.5)*.021;
     return float4(c,1);
@@ -158,30 +113,9 @@ Form oval(float3 v, float3 p, float3 size, float3 col) {
 }
 struct Local {float4 p,n,uv,jaw,tint; uint joint,weight; float2 blink;};
 
-Vertex throughWater(float3 p, float3 n, float3 albedo, float2 uv, float kind, constant Hall& h) {
-    // At this low viewing angle the submerged part of the body appears raised.
-    float3 seen=p;
-    float below=smoothstep(.0,.11,-p.z);
-    seen.z*=mix(1.,.51,below);
-    seen.xy+=below*.013*sin(p.yx*47.+p.xy*31.-h.forward.w*6.);
-    return {project(seen,h),float3(seen.xy,p.z),n,albedo,uv,kind};
-}
-vertex Vertex swimmer(uint id [[vertex_id]],device const Local* data [[buffer(0)]],
-                      constant Hall& h [[buffer(1)]], constant float4x4* pose [[buffer(2)]]) {
-    Local a=data[id];
-    uint4 j=uint4(a.joint,a.joint>>8,a.joint>>16,a.joint>>24)&255u;
-    float4 w=unpack_unorm4x8_to_float(a.weight);
-    float4x4 transform=pose[j.x]*w.x+pose[j.y]*w.y+pose[j.z]*w.z+pose[j.w]*w.w;
-    float3 p=(transform*float4(a.p.xyz,1.)).xyz;
-    float3 n=(transform*float4(a.n.xyz,0.)).xyz;
-    float3 color=a.p.w>16.5 ? float3(.046,.108,.174) : float3(a.n.w,a.p.z,0.);
-    return throughWater(p,n,color,a.uv.xy,a.p.w,h);
-}
-
 // A silicone cap dipping below the ears, two mirrored lenses and straps.
 // The contours are in the same rest coordinates as the skinned head.
-vertex Vertex equipment(uint id [[vertex_id]],uint piece [[instance_id]],
-                        constant Hall& h [[buffer(1)]], constant float4x4* pose [[buffer(2)]]) {
+Form worn(uint id,uint piece,constant Hall& h) {
     float2 g=grid(id);
     Form f;
     if(piece==0) {
@@ -204,72 +138,8 @@ vertex Vertex equipment(uint id [[vertex_id]],uint piece [[instance_id]],
         f.n=float3(q.x*s,q.y,0.);
         f.albedo=float3(.053,.081,.092);
     }
-    float3 p=(pose[4]*float4(f.p,1.)).xyz;
-    float3 n=(pose[4]*float4(f.n,0.)).xyz;
-    return throughWater(p,n,f.albedo,g,float(piece),h);
+    return f;
 }
-fragment float4 lengthLight(Vertex i [[stage_in]], constant Hall& h [[buffer(1)]],
-                            texture2d<float> skin [[texture(1)]]) {
-    float3 n=normalize(i.n), v=normalize(h.eye.xyz-i.p);
-    float2 q=i.p.xy;
-    float t=h.forward.w;
-    float z=i.p.z+.013*sin(q.x*24.+q.y*41.+t*7.)+.009*sin(q.y*32.-t*5.);
-    float edge=(h.eye.z*q.y-i.p.z*h.eye.y)/(q.y-h.eye.y);
-    if(edge<.347 || z<-.43 || q.x<0. || q.x>25.)discard_fragment();
-    if(obstructed(q-h.eye.xy,h))discard_fragment();
-
-    bool flesh=abs(i.kind-16.)<.1;
-    float3 color=flesh ? skin.sample(linearTex,i.uv).rgb*float3(.926,.749,.669)*i.albedo.x : i.albedo;
-    if(flesh)color*=1.-.2*smoothstep(1.47,1.55,i.albedo.y);
-    float3 light=normalize(float3(-.25,.84,.86));
-    float spec=pow(saturate(dot(n,normalize(v+light))),flesh?39.:65.);
-    float3 refl=reflect(-v,n);
-    float window=smoothstep(.78,.93,refl.y)*smoothstep(.0,.42,refl.z);
-    float edgeLight=pow(1.-saturate(dot(n,v)),3.);
-    float3 c=color*(.50+.32*saturate(n.z)+.23*saturate(dot(n,light))+.11*saturate(-n.y));
-    c+=spec*.36+window*.26+float3(.095,.167,.178)*edgeLight;
-    if(i.kind==1. || i.kind==2.)c+=float3(.081,.205,.26)*smoothstep(-.5,.57,refl.z);
-    if(flesh)c+=.045*pow(saturate(n.z),2.)*float3(.69,.86,1.);
-    if(i.kind<.5) {
-        float seam=abs(sin(i.uv.x*6.283185))*(1.-i.uv.y);
-        c+=.054*smoothstep(.022,.002,seam)+.034*sin(i.uv.x*67.+i.uv.y*4.)*(1.-i.uv.y);
-    }
-    c=mix(c,float3(.56,.74,.75),.057+.13*h.window.z);
-    float submerged=1.-smoothstep(-.072,.014,z);
-    c=mix(c,float3(.087,.442,.456),submerged*.64);
-    float flicker=cloud(q*33.+t*3.);
-    c+=.34*(1.-smoothstep(0.,.024,abs(z)))*(.37+flicker);
-    c=mix(c,float3(.78,.93,.92),.34*submerged*flicker);
-    return float4(c,.97*smoothstep(-.43,.017,z));
-}
-
-// Wrist and foot strikes are sampled once from the animation when it is
-// exported. Spray leaves the hand and then falls back under gravity.
-struct Drop {float4 clip [[position]]; float2 uv; float alpha;};
-vertex Drop droplets(uint id [[vertex_id]], uint piece [[instance_id]],
-                     constant Hall& h [[buffer(1)]], constant float4& hit [[buffer(2)]]) {
-    float2 seed=float2(piece%13,piece/13)+hit.xy;
-    float age=hit.z-.096*hash(seed*float2(5.18,7.89));
-    float k=hash(seed*float2(6.517,2.314));
-    float2 dir=path(6.283185*hash(seed*float2(1.47,6.389)));
-    float force=.25+.75*hit.w;
-    float2 flow=dir*(.21+.83*hash(seed*float2(2.23,1.88)))+float2(.37*h.swimmer.y,0.);
-    float3 pos=float3(hit.xy+dir*.043+flow*force*age,age*((.45+1.57*k)*force-4.9*age));
-    float2 uv=float2(id==1||id==2||id==4?1.:-1.,id==2||id==4||id==5?1.:-1.);
-    float radius=.0022+.006*pow(hash(seed*float2(3.229,3.98)),2.);
-    pos+=radius*(uv.x*h.right.xyz+uv.y*h.up.xyz*(1.9-.83*k));
-    float alpha=(.36+.44*k)*smoothstep(0.,.017,pos.z);
-    float edge=(h.eye.z*pos.y-pos.z*h.eye.y)/(pos.y-h.eye.y);
-    if(edge<.347 || age<0. || obstructed(pos.xy-h.eye.xy,h))alpha=0.;
-    return {project(pos,h),uv,alpha};
-}
-fragment float4 sprayLight(Drop i [[stage_in]]) {
-    float a=i.alpha*(1.-smoothstep(.26,1.,dot(i.uv,i.uv)));
-    if(a<.018)discard_fragment();
-    return float4(float3(.82,.955,1.)-.18*i.uv.y,a);
-}
-
-
 // The reception worker uses an existing adult rig, re-costumed, with his own
 // blocking, glance and mouth track. The counter conceals him below the waist.
 vertex Vertex reception(uint id [[vertex_id]],device const Local* data [[buffer(0)]],

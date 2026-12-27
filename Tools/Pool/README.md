@@ -18,15 +18,25 @@
 
 The first view of the swimmer and the two tracking shots along the gallery use 3840 × 1920 images. Metal projects them through a narrower moving camera at the same eye position. The remaining views are 2280 × 1140.
 
-`Hall.metal` adds water motion, the red cap swimmer, the condensation and hand, the counter performance and the paper cup. Reception uses the existing Anders rig and shirt with a new performance. Elin uses her kitchen mesh and facial curves. Her hand and the cup share the grip trajectory. If changing the rim or reach, check the sip in both Metal files. The same hall reflections are printed into each English line, with a stronger right channel and a longer reflection for the call across the gallery.
+`Hall.metal` adds the condensation and hand, the counter performance and the paper cup. `Water.metal` replaces the rendered water in every view of the pool and draws the red cap swimmer. Reception uses the existing Anders rig and shirt with a new performance. Elin uses her kitchen mesh and facial curves. Her hand and the cup share the grip trajectory. If changing the rim or reach, check the sip in both Metal files. The same hall reflections are printed into each English line, with a stronger right channel and a longer reflection for the call across the gallery.
 
 `radio.py` uses Elin’s hand and the phone from [Before the splash](../Splash/insert.py). `Radio.json` locates the screen. The waveform uses the 30 Hz audio levels in `Lines.json`. The timing, captions, transcript and replay all use the same six clips in `PoolSequence.interview`.
 
 The two new voices are fictional. `pack.py` compresses the radio dialogue and sends it through a narrow speaker response with two midrange peaks and soft saturation. A 1.1 ms reflection from the wooden ledge and a diffuse stereo return put the phone in the hall. Elin’s live voice keeps its full range. The ambience drops during playback. Use the same mix on headphones and speakers.
 
+## Water
+
+The water in the backgrounds is only there for the light it throws on the hall. In the game it is calculated.
+
+- `PoolWater.swift` runs the waves in lane one sixty times a second on a grid of 2 cm cells. The grid covers ten metres of the lane and follows the swimmer. Her head, trunk and limbs push the water aside, the pool walls send waves back and the lane rope damps them. Hands and feet that break the surface leave foam, bubbles and broken water. After a cut the last 3.4 seconds are calculated before the first frame, so that she already has a wake. Keep such cuts dark.
+- `Water.metal` refracts the tiled floor, the walls, the lane marking and the swimmer through that surface, and reflects the hall and the parts of her above it. The other lanes only have the small ripples of a pool at rest.
+- `water.py` makes what each camera needs from the set in `hall.py`: `<View>Water.png` with the open water and what stands in front of lane one, `<View>Mirror.jpg` with the hall as the water sees it, and `Tone.png` with the film response of the backgrounds. Run it again after changing a camera, the set or the light.
+
+If changing the swimmer's height in the water, look at her cap from both windows. It should stay red and break the surface.
+
 ## Swimmer
 
-`swim.py` retargets the [CMU 125_06 freestyle recording](https://motion-database.humanoids.kit.edu/details/motions/1145/?listpage=148) to the adult swimmer and suit from the pier cast. The opening pose, push, glide, breathing turns and open turns at the walls are authored here. The two 22-second lengths face opposite ways and meet at the same pose. The swimmer loops while the player looks around. Following the red cap begins at lap second 19.2 as she approaches the blocks. Carry her clock through the four gallery views and into the shot where Elin clears the glass.
+`swim.py` retargets the [CMU 125_06 freestyle recording](https://motion-database.humanoids.kit.edu/details/motions/1145/?listpage=148) to the adult swimmer and suit from the pier cast. The opening pose, push, glide, breathing turns and open turns at the walls are authored here. The two 22-second lengths face opposite ways and meet at the same pose. The swimmer loops while the player looks around. Following the red cap begins at lap second 19.2 as she approaches the blocks. Carry her clock through the four gallery views and into the shot where Elin clears the glass. She keeps swimming in the window that Elin walks away from until the picture is dark.
 
 The cap and goggles follow the head joint. `Impacts.json` contains the XY position, time and strength of each surface entry. The spray and the sounds of the opening crawl and the return length use those same events. Run `swim.py` before `sound.py` after changing the movement.
 
@@ -44,6 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/dat
   -o work/mocap/cmu/125_06.bvh
 python Tools/Pool/swim.py
 SAMPLES=21 blender -b --factory-startup --python-exit-code 1 --python Tools/Pool/hall.py
+blender -b --factory-startup --python-exit-code 1 --python Tools/Pool/water.py
 SAMPLES=28 blender -b --factory-startup --python-exit-code 1 --python Tools/Pool/radio.py
 python Tools/Pool/voices.py design
 python Tools/Pool/voices.py takes

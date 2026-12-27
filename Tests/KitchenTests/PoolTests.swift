@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import ImageIO
+import Metal
 import Testing
 import simd
 @testable import Kitchen
@@ -125,8 +126,12 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   scene.act(.read)
   scene.act(.blocks)
   #expect(scene.progress.seen.isEmpty && !scene.progress.foundBlocks)
+  let before = try #require(scene.shot.swim)
   scene.act(.walk)
-  scene.advance(by: 2)
+  scene.advance(by: 0.3)
+  // She does not jump in the lane while the window is still in sight.
+  #expect(scene.shot.plate == .near && abs((scene.shot.swim?.time ?? 0)-before.time-0.3) < 0.001)
+  scene.advance(by: 1.7)
   #expect(scene.shot.plate == .middle)
   scene.act(.blocks)
   #expect(!scene.progress.foundBlocks)
@@ -196,6 +201,49 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   #expect(scene.finished && scene.heard.isEmpty && scene.both && scene.progress.answer == answer)
 }
 
+/// The waves are worked out as she swims. Look at the numbers themselves, since a single one that is
+/// not a number spreads over the whole lane.
+@MainActor @Test func poolWaterStaysCalmAroundTheSwimmer() throws {
+  struct Layout: Decodable { let people: [String: Cast.Member] }
+  let cast = try JSONDecoder().decode(Layout.self, from: Data(contentsOf: Resources.url("Pier/Cast.json")))
+  let rig = try #require(cast.people["sara"]?.skeleton)
+  let stroke = try Acts(Data(contentsOf: Resources.url("Pool/Acts.bin")),
+                        index: Data(contentsOf: Resources.url("Pool/Acts.json")))
+  let device = try #require(MTLCreateSystemDefaultDevice())
+  let library = try device.makeLibrary(source: PoolRenderer.shaders(), options: nil)
+  let queue = try #require(device.makeCommandQueue())
+  let water = try PoolWater(device, library: library, stroke: stroke, skeleton: rig)
+  let columns = PoolWater.columns, rows = PoolWater.rows
+  let copy = try #require(device.makeBuffer(length: columns*rows*8, options: .storageModeShared))
+  /// Highest wave and steepest slope anywhere in the lane.
+  func waves(_ cue: ActCue) throws -> SIMD2<Float> {
+    let buffer = try #require(queue.makeCommandBuffer())
+    water.update(cue, time: Float(cue.time), eye: SIMD3(12, -2.7, 1.95), size: SIMD2(1600, 740), on: buffer)
+    let blit = try #require(buffer.makeBlitCommandEncoder())
+    blit.copy(from: water.surface, sourceSlice: 0, sourceLevel: 0, sourceOrigin: .init(),
+              sourceSize: .init(width: columns, height: rows, depth: 1), to: copy, destinationOffset: 0,
+              destinationBytesPerRow: columns*8, destinationBytesPerImage: columns*rows*8)
+    blit.endEncoding()
+    buffer.commit()
+    buffer.waitUntilCompleted()
+    let cells = UnsafeBufferPointer(start: copy.contents().assumingMemoryBound(to: SIMD4<Float16>.self),
+                                    count: columns*rows)
+    #expect(cells.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
+    return cells.reduce(into: .zero) {
+      $0 = SIMD2(max($0.x, abs(Float($1.x))), max($0.y, simd_length(SIMD2(Float($1.y), Float($1.z)))))
+    }
+  }
+  // At the wall she stands still, so there is hardly a wave. From the first stroke on there are waves,
+  // though never a storm: through the push, a length, both turns and the join of the loop.
+  #expect(try waves(.init(act: "start", time: 0)).x < 0.02)
+  for start in [0, 5, 21, 38, 43.2] {
+    for frame in 0..<30 {
+      let wave = try waves(.init(act: "lap", time: (start+Double(frame)/30).truncatingRemainder(dividingBy: 44)))
+      #expect((0.01...0.13).contains(wave.x) && wave.y < 1.2)
+    }
+  }
+}
+
 @Test func poolRadioReplaysInPlace() throws {
   for step in [PoolProgress.Step.heard, .window, .destination, .matched] {
     var scene = try gallery(.init(step: step, window: step == .window ? .far : .near, seen: [.far],
@@ -263,6 +311,14 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
     let source = try #require(CGImageSourceCreateWithURL(try Resources.url("Pool/" + plate.rawValue + ".jpg") as CFURL, nil))
     let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     #expect(image.width == image.height*2 && image.width >= 1920)
+  }
+  // Wherever she swims, the water needs to know what stands in front of it and what it mirrors.
+  for plate in PoolSurface.plates {
+    for (file, wide) in [("Water.png", 2), ("Mirror.jpg", 2.56)] {
+      let source = try #require(CGImageSourceCreateWithURL(try Resources.url("Pool/" + plate.rawValue + file) as CFURL, nil))
+      let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+      #expect(abs(Double(image.width)/Double(image.height)-wide) < 0.01)
+    }
   }
   for aspect: Float in [1.5, 1.778, 2.17, 2.35] {
     for side in PoolProgress.Window.allCases {

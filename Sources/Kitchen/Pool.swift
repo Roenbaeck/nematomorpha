@@ -95,6 +95,8 @@ struct PoolSequence: Drama {
   private(set) var walkedAt: Double?
   private(set) var playback: Double?
   private(set) var entered = 0.0
+  /// When the window being walked away from was reached.
+  private(set) var enteredBefore = 0.0
   private(set) var lastRead: Double?
   private(set) var leaving = 0.0
 
@@ -322,6 +324,7 @@ struct PoolSequence: Drama {
     case (.window, .walk):
       progress.window = window.opposite
       walkedAt = now
+      enteredBefore = entered
       entered = now + 3.92
       wipedAt = nil
       lastRead = nil
