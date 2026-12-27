@@ -544,7 +544,9 @@ sc.render.image_settings.quality=96
 sc.render.use_persistent_data=True
 views={}
 selected=os.environ.get('SHOTS','').split()
-def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0):
+def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0,around=None):
+    """`lens` frames the live view. With `around`, the picture itself is a panorama from the same eye:
+    degrees to the left, right, below and above the line of sight, so that the player can look about."""
     cam.location=eye
     cam.rotation_euler=(Vector(at)-cam.location).to_track_quat('-Z','Y').to_euler()
     cam.data.lens=lens
@@ -559,26 +561,39 @@ def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0):
         number=point((.009 if eye[0]<14 else 24.991,1.58,.18)),
         blocks=[point((25.30,1+i*2,.81)) for i in range(5)] if name=='Far' else [])
     if not selected or name in selected:
+        if around:
+            left,right,low,high=(a*pi/180 for a in around)
+            cam.data.type='PANO'
+            pano=cam.data if hasattr(cam.data,'panorama_type') else cam.data.cycles
+            pano.panorama_type='EQUIRECTANGULAR'
+            pano.longitude_min,pano.longitude_max=left,right
+            pano.latitude_min,pano.latitude_max=low,high
+            size=sc.render.resolution_x,sc.render.resolution_y
+            sc.render.resolution_y=round(size[0]*(high-low)/(right-left)/2)*2
         folder=stage/'Depth' if name=='Entrance' and not draft else out
         sc.render.filepath=str(folder/(name+'.jpg'))
         b.ops.render.render(write_still=True)
+        if around:
+            cam.data.type='PERSP'
+            sc.render.resolution_x,sc.render.resolution_y=size
+    if around:views[name]['around']=[round(a*pi/180,5) for a in around]
 
 shot('Stop',(.41,-14.7,1.95),(2.238,-7.2,2.36),28)
 door=((2.87,-8.342,2.067),(2.934,-7.182,1.915),28,12,1.76)
 shot('Doors',*door)
-# The pan along the first lane uses the same eye with a narrower live lens.
-sc.render.resolution_x=draft or 3840
-sc.render.resolution_y=sc.render.resolution_x//2
-shot('Still',(1.62,-2.62,1.98),(3.23,1.29,.08),16.6,6)
+# In the views of the pool the player can turn her head. The live camera stays at the eye of the panorama.
+sc.render.resolution_x=draft or 4608
+shot('Still',(1.62,-2.62,1.98),(3.23,1.29,.08),16.6,6,around=(-82,63,-34,50))
 # Two views centred between the uprights. The live camera pans from
 # right to left as the red cap passes each length of glass.
 for name,x in [('East',17),('West',9)]:
-    shot(name,(x,-2.76,1.96),(x,1.29,.06),10,7)
+    shot(name,(x,-2.76,1.96),(x,1.29,.06),10,7,around=(-74,74,-34,50))
+sc.render.resolution_x=draft or 4096
+shot('Near',(5.09,-2.62,1.926),(1.244,1.3,.519),31,around=(-50,68,-32,42))
+shot('Middle',(12.82,-2.617,1.92),(18.98,2.5,.967),26,around=(-68,56,-32,42))
+shot('Far',(21.58,-2.712,1.945),(24.561,1,.758),32,around=(-68,50,-32,42))
 sc.render.resolution_x=draft or 2280
 sc.render.resolution_y=sc.render.resolution_x//2
-shot('Near',(5.09,-2.62,1.926),(1.244,1.3,.519),31)
-shot('Middle',(12.82,-2.617,1.92),(18.98,2.5,.967),26)
-shot('Far',(21.58,-2.712,1.945),(24.561,1,.758),32)
 shot('Coffee',(4.44,-3.041,1.962),(4.611,-5.628,1.731),41,1.88,1.447)
 shot('Desk',(8.47,-2.611,1.922),(8.44,-5.56,1.687),35,2.8,2.136)
 shot('Exit',(3.29,-4.03,1.963),(2.18,-6.745,1.911),46,2.42,1.49)
