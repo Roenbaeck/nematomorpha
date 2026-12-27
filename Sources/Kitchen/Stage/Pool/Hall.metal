@@ -57,10 +57,13 @@ float2 path(float a) { return float2(cos(a),sin(a)); }
 // Away from where she stands the pane is clear.
 float glazed(float3 v, float2 uv, constant Hall& h) {
     if(v.y<=.001)return 0.;
-    float2 p=h.eye.xz+v.xz*(-2.05-h.eye.y)/v.y;
-    float post=abs(p.x+1.-4.*round((p.x+1.)*.25));
+    // On the pane, and where the front of the posts is. She sees most of them from the side.
+    float2 p=h.eye.xz+v.xz*(-2.013-h.eye.y)/v.y;
+    float front=h.eye.x+v.x*(-2.1075-h.eye.y)/v.y;
+    float middle=(p.x+front)*.5;
+    float post=abs(middle-(middle>24.5?26.:4.*round((middle+1.)*.25)-1.))-abs(p.x-front)*.5;
     float2 w=fwidth(p)+.002;
-    return smoothstep(.057,.057+w.x,post)*smoothstep(.654,.654+w.y,p.y)*smoothstep(3.042,3.042-w.y,p.y)
+    return smoothstep(.0575,.0575+w.x,post)*smoothstep(.6545,.6545+w.y,p.y)*smoothstep(3.0415,3.0415-w.y,p.y)
            *smoothstep(1.35,.62,length((uv-.5)*float2(1.,.7)));
 }
 // Breath on the inner pane, with the circle she has wiped clear.

@@ -47,7 +47,7 @@ struct PoolOverlay: View {
             HStack(alignment: .top) {
               heading(size)
               Spacer()
-              SceneButtons(captions: captions, toggle: toggle) { menu(true) }
+              SceneButtons(captions: captions, toggle: { if !looked { toggle() } }) { if !looked { menu(true) } }
             }
             Spacer()
             controls(size)
@@ -81,6 +81,9 @@ struct PoolOverlay: View {
 
   private func menu(_ open: Bool) { options = open; hold(open || paused) }
 
+  /// A drag may begin anywhere, also on something that can be pressed. Then it is not a press.
+  private func press(_ action: PoolChoice) { if !looked { send(action) } }
+
   private var swipe: some Gesture {
     DragGesture(minimumDistance: 27).onEnded { v in
       guard !options, !transcript, !model.showingPhone else { return }
@@ -100,7 +103,11 @@ struct PoolOverlay: View {
   private func turning(_ size: CGSize) -> some Gesture {
     DragGesture(minimumDistance: 8).updating($touching) { _, down, _ in down = true }
       .onChanged { v in
-        guard !options, !transcript, !reading, model.canLook else { return }
+        guard !options, !transcript, !reading, model.canLook else {
+          // While she wipes the glass the finger moves nothing. After that it counts from where it is.
+          dragged = nil
+          return
+        }
         // Start from here. The first few points only told a drag from a tap.
         let last = dragged ?? v.translation
         dragged = v.translation
@@ -120,8 +127,8 @@ struct PoolOverlay: View {
     guard let view = views[shot.plate.rawValue], size.width > 0 else { return }
     let aspect = Float(size.width/size.height)
     let angle = shot.crop(aspect).z*36/shot.lens(view)/Float(size.width)
-    let goal = model.aim + SIMD2(-Float(d.width), Float(d.height))*angle
-    send(.look(shot.room(goal, in: view, aspect: aspect)-model.aim))
+    let drag = SIMD2(-Float(d.width), Float(d.height))*angle
+    send(.look(shot.turned(model.aim, by: drag, in: view, aspect: aspect)-model.aim))
   }
 
   @ViewBuilder private func heading(_ size: CGSize) -> some View {
@@ -138,7 +145,7 @@ struct PoolOverlay: View {
     } else if [.window, .destination, .matched].contains(step), !model.walking {
       HStack(spacing: 12) {
         if model.canReplay {
-          PillButton("Replay interview", "waveform", icon: size.width < 790) { send(.play) }
+          PillButton("Replay interview", "waveform", icon: size.width < 790) { press(.play) }
         }
         ForEach(PoolProgress.Window.allCases.reversed(), id: \.self) { end in
           if model.progress.seen.contains(end) {
@@ -153,7 +160,7 @@ struct PoolOverlay: View {
   /// Real hit areas remain available before the small brass ring appears.
   private func target(_ label: String, _ action: PoolChoice, at unit: SIMD2<Float>,
                       in size: CGSize, width: CGFloat, height: CGFloat, hint: Double) -> some View {
-    Button { if !looked { send(action) } } label: {
+    Button { press(action) } label: {
       ZStack {
         Color.clear
         if hint > 0 {
@@ -314,7 +321,7 @@ struct PoolOverlay: View {
 
   private func button(_ label: String, _ icon: String, _ action: PoolChoice,
                       main: Bool = false) -> some View {
-    PillButton(label, icon, primary: main) { send(action) }
+    PillButton(label, icon, primary: main) { press(action) }
   }
 
   @ViewBuilder private func controls(_ size: CGSize) -> some View {

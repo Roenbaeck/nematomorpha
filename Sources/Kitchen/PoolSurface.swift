@@ -61,7 +61,8 @@ import simd
         e.endEncoding()
         buffer.commit()
         buffer.waitUntilCompleted()
-        return half
+        // An app that has just been left gets no time on the graphics chip. The whole one works too.
+        return buffer.status == .completed ? half : whole
       }
     }
     masks = try Dictionary(uniqueKeysWithValues: Self.plates.map { ($0, try mask($0.rawValue + "Water.png")) })

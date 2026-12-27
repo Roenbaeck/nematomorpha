@@ -309,10 +309,19 @@ struct PoolSequence: Drama {
         arrive(.destination)
       }
     case .destination:
-      if ready && elapsed > 3.2 && calm { act(.wipe) }
+      // Nothing can be read here before that, so it comes even if the player never stops looking.
+      if ready && elapsed > 3.2 && (calm || elapsed > 12) { act(.wipe) }
     case .desk: if ready && elapsed > 2 { arrive(.outside) }
     case .reply: if now > leaving + 2.27 { arrive(.end) }
     default: break
+    }
+  }
+
+  /// A finger that moves or is lifted is no answer to a call.
+  func resumes(_ choice: PoolChoice) -> Bool {
+    switch choice {
+    case .look, .rest: return false
+    default: return true
     }
   }
 

@@ -88,18 +88,19 @@ struct PoolShot: Equatable {
     return Camera.axes(SIMD3(sin(across)*cos(height), cos(across)*cos(height), sin(height)))
   }
 
-  /// As much of a turn of the head as the panorama has room for, whatever the shape of the screen.
-  func room(_ turn: SIMD2<Float>, in view: Camera, aspect: Float) -> SIMD2<Float> {
-    guard let around = view.around else { return .zero }
+  /// Whether the panorama covers the whole frame after a turn of the head.
+  private func room(in view: Camera, aspect: Float) -> ((SIMD2<Float>) -> Bool)? {
+    guard let around = view.around else { return nil }
     let baked = view.axes, scale = 36/lens(view)
     // The slow sway of the camera has to fit as well.
     let half = SIMD2(min(1, aspect/2), min(1, 2/aspect))/zoom*0.5
       + SIMD2(abs(pan)+0.006, max(abs(bob), 0.014)+0.006)
     let edge = half*SIMD2(1, 0.5)*scale
-    func fits(_ turn: SIMD2<Float>) -> Bool {
+    return { turn in
       let live = aim(view, turn)
-      for x: Float in [-1, 0, 1] {
-        for y: Float in [-1, 0, 1] where x != 0 || y != 0 {
+      // The edges of the frame are curved in the panorama.
+      for x: Float in [-1, -0.5, 0, 0.5, 1] {
+        for y: Float in [-1, 0, 1] where y != 0 || abs(x) == 1 {
           let ray = simd_normalize(live.forward + live.right*x*edge.x + live.up*y*edge.y)
           let across = atan2(simd_dot(ray, baked.right), simd_dot(ray, baked.forward))
           let height = asin(simd_dot(ray, baked.up))
@@ -108,21 +109,45 @@ struct PoolShot: Equatable {
       }
       return true
     }
-    // Up or down first. Along the side of the picture she then slides past what sticks out.
-    var result = SIMD2<Float>.zero
-    for axis in [1, 0] {
-      var goal = result
-      goal[axis] = turn[axis]
-      if fits(goal) { result = goal; continue }
-      var inside: Float = 0, outside: Float = 1
-      for _ in 0..<13 {
-        let middle = (inside+outside)/2
-        goal[axis] = turn[axis]*middle
-        if fits(goal) { inside = middle } else { outside = middle }
-      }
-      result[axis] = turn[axis]*inside
+  }
+
+  private static func share(_ rounds: Int, _ fits: (Float) -> Bool) -> Float {
+    if fits(1) { return 1 }
+    var inside: Float = 0, outside: Float = 1
+    for _ in 0..<rounds {
+      let middle = (inside+outside)/2
+      if fits(middle) { inside = middle } else { outside = middle }
     }
-    return result
+    return inside
+  }
+
+  /// A turn of the head, drawn in as far as the panorama asks when the story's own camera has moved.
+  func room(_ turn: SIMD2<Float>, in view: Camera, aspect: Float) -> SIMD2<Float> {
+    guard let fits = room(in: view, aspect: aspect) else { return .zero }
+    return turn*Self.share(13) { fits(turn*$0) }
+  }
+
+  /// Turns her head from where it is. At the edge of the panorama she slides along it, and never goes
+  /// further than the drag.
+  func turned(_ from: SIMD2<Float>, by drag: SIMD2<Float>, in view: Camera, aspect: Float) -> SIMD2<Float> {
+    guard let fits = room(in: view, aspect: aspect) else { return .zero }
+    var at = room(from, in: view, aspect: aspect)
+    let steps = min(80, max(1, (simd_length(drag)/0.03).rounded(.up)))
+    let step = drag/steps
+    for _ in 0..<Int(steps) {
+      var best = SIMD2<Float>.zero, gain: Float = 0
+      for angle: Float in [0, 0.12, -0.12, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.4, -1.4] {
+        let c = cos(angle), s = sin(angle)
+        let way = SIMD2(step.x*c-step.y*s, step.x*s+step.y*c)*c
+        guard simd_dot(way, step) > gain else { continue }
+        let part = Self.share(6) { fits(at+way*$0) }
+        if part*simd_dot(way, step) > gain { best = way*part; gain = part*simd_dot(way, step) }
+        if angle == 0, part == 1 { break }
+      }
+      if gain == 0 { break }
+      at += best
+    }
+    return at
   }
 
   /// Where a point of the picture as the story frames it lies in the live frame, before the crop.

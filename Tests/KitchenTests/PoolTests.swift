@@ -375,7 +375,7 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
         turned.look = turn
         let live = turned.sight(view, aspect: aspect), crop = turned.crop(aspect)
         #expect(abs(live.right.z) < 1e-5 && live.up.z > 0.5)
-        for corner in [SIMD2<Float>(0, 0), SIMD2(1, 0), SIMD2(0, 1), SIMD2(1, 1), SIMD2(0.5, 0), SIMD2(0.5, 1)] {
+        for corner in (0...8).flatMap({ i in [0, 1].flatMap { [SIMD2(Float(i)/8, $0), SIMD2($0, Float(i)/8)] } }) {
           let p = SIMD2(crop.x, crop.y) + (corner-0.5)*SIMD2(crop.z, crop.w) - 0.5
           let ray = simd_normalize(live.forward + (live.right*p.x - live.up*p.y*0.5)*36/turned.lens(view))
           let across = atan2(simd_dot(ray, baked.right), simd_dot(ray, baked.forward))
@@ -401,6 +401,50 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
     var scene = try gallery(.init(step: step))
     for _ in 0..<220 where scene.step == step { scene.advance(by: 0.1); try check(scene, 0.75) }
   }
+}
+
+@Test func poolViewFollowsTheFingerAlongTheEdge() throws {
+  let views = try PoolShot.Camera.load(), degree = Float.pi/180
+  func check(_ shot: PoolShot) throws {
+    let view = try #require(views[shot.plate.rawValue])
+    for aspect: Float in [1.333, 1.778, 2.17] {
+      // One degree at a time to a corner, and from there along both sides.
+      for path in [[SIMD2<Float>(1, 0), SIMD2(0, 1), SIMD2(-1, 0), SIMD2(0, -1), SIMD2(1, 0)],
+                   [SIMD2(-1, 0), SIMD2(0, -1), SIMD2(1, 0), SIMD2(0, 1), SIMD2(-1, 0)],
+                   [SIMD2(0.8, -0.6), SIMD2(-1, 0), SIMD2(0.6, 0.8), SIMD2(-1, 0)]] {
+        var at = SIMD2<Float>.zero
+        for way in path {
+          for _ in 0..<130 {
+            let next = shot.turned(at, by: way*degree, in: view, aspect: aspect), moved = next-at
+            #expect(simd_length(moved) <= degree*1.001, "\(shot.plate) \(aspect) \(at/degree) \(moved/degree)")
+            #expect(simd_dot(moved, way) >= -1e-5)
+            #expect(simd_distance(shot.room(next, in: view, aspect: aspect), next) < 1e-4)
+            at = next
+          }
+        }
+      }
+      // A quick flick ends inside as well.
+      let far = shot.turned(.zero, by: SIMD2(2, -1), in: view, aspect: aspect)
+      #expect(simd_distance(shot.room(far, in: view, aspect: aspect), far) < 1e-4)
+    }
+  }
+  try check(gallery(.init(step: .still)).shot)
+  for (side, sign) in [(PoolProgress.Window.near, Float(1)), (.far, -1)] {
+    let shot = try gallery(.init(step: .window, window: side)).shot
+    try check(shot)
+    // Looking down beside the pool does not swing the view back to the middle.
+    let view = try #require(views[shot.plate.rawValue])
+    var at = SIMD2<Float>.zero
+    for _ in 0..<35 { at = shot.turned(at, by: SIMD2(sign*degree, 0), in: view, aspect: 2.17) }
+    let aside = at.x
+    for _ in 0..<30 { at = shot.turned(at, by: SIMD2(0, -degree), in: view, aspect: 2.17) }
+    #expect(abs(aside) > 30*degree && abs(at.x-aside) < 5*degree && at.y < -12*degree, "\(at/degree)")
+    // And at the lowest view she can still turn.
+    for _ in 0..<35 { at = shot.turned(at, by: SIMD2(-sign*degree, 0), in: view, aspect: 2.17) }
+    #expect(abs(at.x) < 8*degree)
+  }
+  var scene = try gallery(.init(step: .following))
+  for _ in 0..<19 { scene.advance(by: 1); if scene.shot.tracking { try check(scene.shot) } }
 }
 
 @Test func poolLooksAboutAndReturnsToTheStory() throws {
@@ -458,6 +502,15 @@ func poolCoffeeAndBothOrders(_ drink: PoolProgress.Coffee) throws {
   scene.settle()
   for _ in 0..<80 where !scene.numberAvailable { scene.advance(by: 0.1) }
   #expect(scene.numberAvailable)
+  // Or never stops looking.
+  scene = try gallery(.init(step: .destination, window: .near, seen: [.far], foundBlocks: true))
+  for i in 0..<160 where !scene.numberAvailable {
+    scene.act(.look(SIMD2(i % 20 < 10 ? 0.01 : -0.01, 0)))
+    scene.advance(by: 0.1)
+  }
+  #expect(scene.numberAvailable)
+  // A finger that is lifted does not take the story on while the phone rings.
+  #expect(!scene.resumes(.rest) && !scene.resumes(.look(.zero)) && scene.resumes(.read))
 }
 
 @Test func poolDialogueAndFoley() throws {
