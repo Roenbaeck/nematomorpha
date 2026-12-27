@@ -707,7 +707,7 @@ def sew():
 
     # The badge: his left side, over the heart. The plate rests on the highest folds beneath it.
     chest = act_['p'][0, B['chest']]
-    w_, h_, thick = .080, .031, .0024
+    w_, h_, thick = .086, .037, .0024
     middle = np.array([chest[0]-.088, 0, chest[2]+.150])
     spots = np.array([lay(middle[0]+x*w_/2, middle[2]+y*h_/2, 0) for x in np.linspace(-1, 1, 15) for y in np.linspace(-1, 1, 7)])
     c = spots.mean(0)
@@ -778,6 +778,181 @@ def sew():
         print(a[0], len(a[1]), 'points')
     out.update(badge=np.column_stack([frame, c]), badge_own=own)
     np.savez(folder/'cloth.npz', **out)
+
+
+# ---------------------------------------------------------------- the light of the hall
+
+GLANCE = 8.8                       # seconds into the act: he looks at the queue
+SHADES = dict(skin=(.50, .33, .25), tipped=NAVY, cloth=NAVY, button=(.5, .5, .47), plate=(.75, .75, .73), steel=(.35, .35, .34))
+
+
+def hall():
+    """hall.py without its pictures. Kept in a file, as it takes a while to put up."""
+    import os
+    path = folder/'hall.blend'
+    if not path.exists():
+        os.environ.update(WIDTH='1600', SHOTS='none')
+        source = root/'Tools/Pool/hall.py'
+        exec(compile(source.read_text(), str(source), 'exec'), dict(__file__=str(source), __name__='hall'))
+        bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True)
+    bpy.ops.wm.open_mainfile(filepath=str(path))
+    import addon_utils
+    addon_utils.enable('cycles')
+    gpu = bpy.context.preferences.addons['cycles'].preferences
+    gpu.compute_device_type = 'METAL'
+    gpu.get_devices()
+    for d in gpu.devices:
+        d.use = d.type == 'METAL'
+    return bpy.context.scene
+
+
+class Pose:
+    """Everything of him at one moment of the act, counted from its first frame."""
+    def __init__(self, seconds):
+        i = round(seconds*30)
+        r0, p0 = act_['r'][0], act_['p'][0]
+        self.r = act_['r'][i]@np.swapaxes(r0, 1, 2)
+        self.t = act_['p'][i]-np.einsum('jab,jb->ja', self.r, p0)
+
+    def __call__(self, p, w):
+        return sum(w[:, j:j+1]*(p@self.r[j].T+self.t[j]) for j in range(len(BONES)))
+
+    def head(self, p):
+        return p@self.r[B['head']].T+self.t[B['head']]
+
+
+def people_(mouth=0, blink=0):
+    """His parts in the first frame: name, points, weights (or none for what the head carries), triangles, colour."""
+    made, b, c = (np.load(folder/(n+'.npz')) for n in ('figure', 'bound', 'cloth'))
+    face = b['head_p']+mouth*(b['head_jaw']+.5*b['head_lower'])+blink*b['head_blink']
+    out = [('head', face, b['head_w'], made['head_t'], SHADES['skin']),
+           ('arms', b['arms_p'], b['arms_w'], made['arms_t'], SHADES['skin'])]
+    for i, n in enumerate(c['names']):
+        out.append((f'cloth{i}', c[f'p{i}'], c[f'w{i}'], c[f't{i}'], SHADES[str(n)]))
+    drop = mouth*b['head_jaw'][np.argmin(((b['head_p']-b['Teeth_p'][b['Teeth_p'][:, 2].argmin()])**2).sum(1))]
+    teeth = b['Teeth_p'].copy()
+    group = islands(len(teeth), made['Teeth_t'])
+    low = np.array([teeth[group == g][:, 2].mean() for g in range(group.max()+1)])
+    teeth[(low < (low.min()+low.max())/2)[group]] += drop
+    out.append(('Eyes', b['Eyes_p'], None, made['Eyes_t'][made['Eyes_m'] != 2], (.65, .62, .58)))
+    out.append(('Teeth', teeth, None, made['Teeth_t'], (.6, .55, .48)))
+    out.append(('Tongue', b['Tongue_p']+drop, None, made['Tongue_t'], (.4, .18, .15)))
+    return out
+
+
+def stand(scene, pose, mouth=0, blink=0, tag='', hair=True):
+    """Put him in the hall. Points at a seam of the texture are one here, for smooth light."""
+    out = {}
+    for name, p, w, t, colour in people_(mouth, blink):
+        q = pose.head(p) if w is None else pose(p, w)
+        group = welded(p)
+        first = np.unique(group, return_index=True)[1]
+        g = group[t]
+        g = g[(g[:, 0] != g[:, 1]) & (g[:, 1] != g[:, 2]) & (g[:, 2] != g[:, 0])]
+        m = bpy.data.meshes.new(tag+name)
+        m.from_pydata(q[first].tolist(), [], g.tolist())
+        m.polygons.foreach_set('use_smooth', np.ones(len(g), bool))
+        s = bpy.data.materials.new(tag+name)
+        s.use_nodes = True
+        n = s.node_tree.nodes['Principled BSDF']
+        n.inputs['Base Color'].default_value = (*colour, 1)
+        n.inputs['Roughness'].default_value = .5
+        n.inputs['Specular IOR Level'].default_value = .4
+        m.materials.append(s)
+        c = m.color_attributes.new('light', 'FLOAT_COLOR', 'POINT')
+        m.color_attributes.active_color = c
+        o = bpy.data.objects.new(tag+name, m)
+        scene.collection.objects.link(o)
+        out[name] = (o, group)
+    if hair:
+        h = np.load(folder/'hair.npz')
+        p = pose.head(h['points']@act_['r'][0, B['head']].T+act_['p'][0, B['head']])
+        c = bpy.data.hair_curves.new('Hair')
+        c.add_curves(np.diff(h['start']).tolist())
+        c.points.foreach_set('position', p.astype('f').ravel())
+        c.points.foreach_set('radius', (h['width']*.5).astype('f'))
+        s = bpy.data.materials.new('Hair')
+        s.use_nodes = True
+        s.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.09, .055, .032, 1)
+        c.materials.append(s)
+        o = bpy.data.objects.new('Hair', c)
+        scene.collection.objects.link(o)
+        out['Hair'] = (o, None)
+    return out
+
+
+def light():
+    """The light on every point of him, from the lamps and the windows of the hall and from what they
+    fall on: as he looks at the player, as he looks at the queue, and with mouth open and lids closed."""
+    import time
+    out = {}
+    for key, seconds, mouth, blink in (('a', 0, 0, 0), ('b', GLANCE, 0, 0), ('c', 0, .65, 1)):
+        begun = time.time()
+        scene = hall()
+        made = stand(scene, Pose(seconds), mouth, blink)
+        scene.cycles.samples = 400
+        scene.cycles.use_adaptive_sampling = False
+        scene.cycles.max_bounces = 6
+        scene.render.bake.target = 'VERTEX_COLORS'
+        scene.render.bake.use_clear = True
+        for name, (o, group) in made.items():
+            if group is None or (key == 'c' and name not in ('head', 'Teeth', 'Tongue', 'Eyes')):
+                continue
+            activate(o)
+            bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS')
+            c = np.empty(4*len(o.data.vertices), 'f')
+            o.data.color_attributes['light'].data.foreach_get('color', c)
+            out[f'{key}_{name}'] = c.reshape(-1, 4)[group, :3]
+        print(key, 'mean light', {n: out[f'{key}_{n}'].mean(0).round(3).tolist() for n in ('head', 'arms', 'cloth0', 'Eyes')},
+              round(time.time()-begun), 's')
+    np.savez(folder/'light.npz', **out)
+
+
+def probe():
+    """All that can be seen from where his face is, his own shirt and arms included."""
+    scene = hall()
+    made = stand(scene, Pose(0), hair=False)
+    for n in ('head', 'Eyes', 'Teeth', 'Tongue'):
+        made[n][0].hide_render = True
+    cam = scene.camera
+    cam.data.type, cam.data.panorama_type = 'PANO', 'EQUIRECTANGULAR'
+    cam.data.dof.use_dof = False
+    cam.data.clip_start = .01
+    cam.location = Vector(act_['p'][0, B['head']]+[0, .10, .07])
+    cam.rotation_euler = (math.pi/2, 0, 0)
+    for o in scene.objects:
+        if o.type == 'LIGHT':
+            o.visible_camera = True
+    scene.render.resolution_x, scene.render.resolution_y = 512, 256
+    scene.cycles.samples = 256
+    form = scene.render.image_settings
+    form.file_format, form.color_depth = 'OPEN_EXR', '32'
+    scene.render.filepath = str(folder/'probe.exr')
+    bpy.ops.render.render(write_still=True)
+    image = bpy.data.images.load(scene.render.filepath)
+    a = np.empty(512*256*image.channels, 'f')
+    image.pixels.foreach_get(a)
+    np.save(folder/'probe.npy', a.reshape(256, 512, -1)[::-1, :, :3])
+
+
+def plate():
+    """Desk.jpg once more, with his shadow and his reflection in the varnish but without him."""
+    import os
+    scene = hall()
+    made = stand(scene, Pose(0))
+    for o, _ in made.values():
+        o.visible_camera = False
+    cam = scene.camera
+    cam.location = (8.47, -2.611, 1.922)
+    cam.rotation_euler = (Vector((8.44, -5.56, 1.687))-cam.location).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.lens, cam.data.dof.use_dof = 35, True
+    cam.data.dof.aperture_fstop, cam.data.dof.focus_distance = 2.8, 2.136
+    scene.view_settings.exposure = -.67
+    scene.render.resolution_x, scene.render.resolution_y = 2280, 1140
+    scene.cycles.samples = int(os.environ.get('SAMPLES', 64))
+    scene.render.image_settings.file_format, scene.render.image_settings.quality = 'JPEG', 96
+    scene.render.filepath = str(root/'Sources/Kitchen/Stage/Pool/Desk.jpg')
+    bpy.ops.render.render(write_still=True)
 
 
 if __name__ == '__main__':
