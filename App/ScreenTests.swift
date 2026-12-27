@@ -66,6 +66,14 @@ final class ScreenTests: XCTestCase {
         XCTAssertGreaterThan(number.frame.midX, place + 40)
         XCTAssertFalse(app.buttons["Follow the red cap"].exists)
         shot("Looking away from the number")
+        // Nor does a drag that begins and ends on a button press it.
+        let back = app.buttons["Back to the first window"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let turned = number.frame.midX
+        drag(back.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)), -60, 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        XCTAssertTrue(number.waitForExistence(timeout: 5))
+        XCTAssertLessThan(number.frame.midX, turned - 20)
         tap("Read the blue number", 36)
         XCTAssertTrue(app.buttons["Follow the red cap"].waitForExistence(timeout: 18))
         shot("Deep end")
