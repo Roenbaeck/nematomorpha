@@ -26,6 +26,7 @@ stage = hall['stage']/'Pool'
 POOL = [v for v in ('Still', 'East', 'West', 'Near', 'Middle', 'Far') if not only or v in only]
 WIDE = {'Still', 'East', 'West'}
 LOW, HIGH = -10., 6.
+SKY = 5.5  # How many times brighter the sky is than its photograph.
 sc.render.image_settings.media_type = 'IMAGE'
 
 
@@ -123,7 +124,28 @@ def mirrors(folder):
         lens.latitude_min, lens.latitude_max = 0, 70*pi/180
         cam.data.dof.use_dof = False
         light = picture(folder, name+'Mirror')
+        light = daylight(light[..., :3], (x, y, z))
         write((np.log2(np.maximum(light, 2.**LOW))-LOW)/(HIGH-LOW), stage/(name+'Mirror.jpg'), 'JPEG')
+
+
+def daylight(light, eye):
+    """The sky in the window panes, as bright as it is beside a lit room. The set shows its photograph
+    of the lake as a camera exposed for the hall would, and hides the lamps that stand for the sky.
+    Frames, pillars and forest keep their light and draw the pattern of the windows on the water."""
+    h, w = light.shape[:2]
+    across = ((np.arange(w)+.5)/w-.5)*np.pi
+    up = (1-(np.arange(h)+.5)/h)*70*np.pi/180
+    away = (12-eye[1])/np.cos(across)
+    x = eye[0]+np.tan(across)*(12-eye[1])
+    z = -eye[2]+np.tan(up)[:, None]*away
+    pane = (x > -2)*(x < 27)*(z > .75)*(z < 5.8)
+    r, g, blue = light[..., 0], light[..., 1], light[..., 2]
+    sky = np.clip((blue/np.maximum(r, 1e-4)-.92)/.12, 0, 1)*np.clip((g-.16)/.14, 0, 1)
+    for rope in (2, 4, 6, 8):
+        # White floats look like cloud. Leave out the line they lie along.
+        away = (rope-eye[1])/np.cos(across)
+        sky[abs(np.tan(up)[:, None]*away-eye[2]) < .10] = 0
+    return light*(1+(SKY-1)*(pane*sky)[..., None])*np.where((pane*sky)[..., None] > .5, (1.10, 1., .90), 1.)
 
 
 def masks(folder):
