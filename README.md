@@ -101,10 +101,10 @@ The paper and all messages are part of the game and work offline. See [scene 7 p
 
 On Monday at 08:35, meet Elin at Lövvik swimming hall. Continue from the end of **The depth**, choose **… → Two blue numbers** on the opening screen or launch with `--pool`. Allow four to five minutes.
 
-* Check the messages. At the doors, hold up Saturday’s photograph or go straight in. Get closer to the window and follow the swimmer as she pushes off. Call out as often as you like and turn towards the answer by swiping left or tapping the arrow.
+* Check the messages. At the doors, hold up Saturday’s photograph or go straight in. Get closer to the window and follow the swimmer as she pushes off. Drag to look around the hall. Call out as often as you like and tap the arrow to turn towards the answer.
 * Tap Elin by the coffee machine. Look for a ten in the little pocket or give her your coffee. Ask how deep the water was on Saturday.
 * Listen to the woman who found her. Tap Elin’s phone to play, pause or resume the local radio interview. **Transcript** holds your place. You can listen again at the windows.
-* Swipe left or walk to the far window. Tap a starting block and the blue figure on the tiles in either order. Choose **Follow the red cap**. At the other wall, tap the depth through the patch Elin clears on the glass.
+* Look around from either window and walk to the far one. Tap a starting block and the blue figure on the tiles in either order. Choose **Follow the red cap**. At the other wall, tap the depth through the patch Elin clears on the glass.
 * Decide whether to ask at reception. At the door, bring up Tomas and choose a reply.
 
 The scene saves independently of Saturday’s conversation. **Round the other side** is the next scene on the title card. See the [walkthrough and production notes](Tools/Pool/README.md).

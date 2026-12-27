@@ -7,14 +7,17 @@ import SwiftUI
 @MainActor public final class PoolPreview {
   private let renderer: PoolRenderer
   private let alternate: Bool
+  private let look: SIMD2<Float>?
   private var model: PoolSequence
   private var replayed = false
   private var quiet: Double?
   public var device: MTLDevice { renderer.device }
   public var place: String { model.step.rawValue }
 
-  public init(alternate: Bool) throws {
+  /// `look` holds her head turned as far to the right and up, in radians, wherever she can look about.
+  public init(alternate: Bool, look: SIMD2<Float>? = nil) throws {
     self.alternate = alternate
+    self.look = look
     renderer = try PoolRenderer()
     model = try PoolSequence(script: Line.load("Pool/Lines.json"))
   }
@@ -61,6 +64,10 @@ import SwiftUI
       if let action = next() {
         model.act(action)
         quiet = nil
+      }
+      if let look, model.canLook, simd_distance(look, model.aim) > 0.001 {
+        model.act(.look(look-model.aim))
+        model.act(.rest)
       }
       model.advance(by: min(1.0/30, time-model.now))
     }

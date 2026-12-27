@@ -61,7 +61,7 @@ private struct PoolStage: View {
   let leave: (PoolOverlay.Exit) -> Void
   var body: some View {
     SceneFrame(player: player) {
-      PoolOverlay(model: player.scene, views: views, captions: player.captioned, send: { player.perform($0) },
+      PoolOverlay(model: player.scene, views: views, captions: player.captioned, waiting: player.lost, send: { player.perform($0) },
                   toggle: { player.captioned.toggle() }, hold: { player.held = $0 }, leave: leave)
     }
   }

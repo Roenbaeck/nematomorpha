@@ -5,8 +5,8 @@ import simd
 /// and foreground actions run on the same live clock as the rest of the game.
 @MainActor final class PoolRenderer: SceneDrawing {
   private struct Hall {
-    var eye, forward, right, up, crop, window, swimmer, cup, movement: SIMD4<Float>
-    var leftHand, rightHand, bakedForward, bakedRight, bakedUp: SIMD4<Float>
+    var eye, forward, right, up, crop, window, number, cup, movement: SIMD4<Float>
+    var around, bakedForward, bakedRight, bakedUp: SIMD4<Float>
   }
   let device: MTLDevice
   let views: [String: PoolShot.Camera]
@@ -87,32 +87,28 @@ import simd
     let aspect = Float(texture.width)/Float(texture.height)
     // A turn of the head about the eye is a perspective transform of the
     // Cycles image. Reproject that image and the athlete through one camera.
-    let axis = SIMD3<Float>(0,0,1)
-    let baked = simd_normalize(view.at-view.eye)
-    let across = simd_normalize(simd_cross(baked, axis))
-    let follow = shot.tracking
-    let at = follow ? SIMD3(shot.follow, 1.29, 0.18) : view.at
-    let forward = simd_normalize(at-view.eye)
-    let right = simd_normalize(simd_cross(forward, axis))
-    let lens: Float = follow ? 44 : view.lens
+    let baked = view.axes, live = shot.sight(view, aspect: aspect)
+    // Off to the side, where nobody sees it, when she looks away from the number.
+    let number = shot.framed(view.number, in: view, aspect: aspect) ?? SIMD2(9, 9)
     let face = shot.face?.pose(portrait.performance, lips, aspect: aspect)
     let zoom = face?.frame.z ?? 1
     let gate = min(2.03, max(1.667, aspect))
     let x = -0.107*(zoom-1) + 0.004*sin(shot.time*0.43) + shot.offset
     let y = -0.29*(zoom-1) + 0.0025*(face?.frame.w ?? 0) - 0.5*(gate-1.78) - 0.041
     var h = Hall(
-      eye: .init(view.eye, lens/36), forward: .init(forward, shot.time), right: .init(right, aspect),
-      up: .init(simd_cross(right,forward), shot.offset), crop: shot.crop(aspect),
-      window: .init(view.number.x, view.number.y, shot.condensation, shot.wipe), swimmer: .zero,
-      cup: .init(x, y, zoom, shot.turn), movement: .init(shot.sip, 0, 0, follow ? 1 : 0),
-      leftHand: .zero, rightHand: .zero, bakedForward: .init(baked, view.lens/36),
-      bakedRight: .init(across, 0), bakedUp: .init(simd_cross(across, baked), 0))
-    let live = shot.swim.flatMap { cue in pool.covers(shot.plate) ? cue : nil }
+      eye: .init(view.eye, shot.lens(view)/36), forward: .init(live.forward, shot.time),
+      right: .init(live.right, aspect), up: .init(live.up, shot.offset), crop: shot.crop(aspect),
+      window: .init(view.number.x, view.number.y, shot.condensation, shot.wipe),
+      number: .init(number.x, number.y, 0, 0), cup: .init(x, y, zoom, shot.turn),
+      movement: .init(shot.sip, 0, 0, 0), around: view.around ?? .zero,
+      bakedForward: .init(baked.forward, view.lens/36), bakedRight: .init(baked.right, 0),
+      bakedUp: .init(baked.up, 0))
+    let cue = shot.swim.flatMap { cue in pool.covers(shot.plate) ? cue : nil }
     let eye = view.eye
     try portrait.frame(into: texture, drawable: drawable, before: { buffer in
-      guard let live else { return }
+      guard let cue else { return }
       try withUnsafeBytes(of: &h) {
-        try self.pool.prepare(live, time: shot.time, eye: eye, plate: shot.plate, hall: $0, skin: self.skin,
+        try self.pool.prepare(cue, time: shot.time, eye: eye, plate: shot.plate, hall: $0, skin: self.skin,
                               size: SIMD2(texture.width, texture.height), on: buffer)
       }
     }) { e in
@@ -121,8 +117,8 @@ import simd
         e.setFragmentBytes(&h, length: MemoryLayout<Hall>.stride, index: 1)
       }
       uniforms()
-      if let live {
-        pool.draw(live, plate: shot.plate, image: image, skin: skin, fogged: shot.condensation > 0, on: e)
+      if let cue {
+        pool.draw(cue, plate: shot.plate, image: image, skin: skin, fogged: shot.condensation > 0, on: e)
       } else {
         e.setRenderPipelineState(background)
         e.setFragmentTexture(image, index: 0)

@@ -315,7 +315,7 @@ Elin lowers the phone.
 
 > **Elin** — Which end has the starting blocks?
 
-**Find where the swimmer started.** Go to the window. You can see the woman in the red cap and a ladder with yellow grips. Walk to the far window or swipe left along the gallery. You can go back and forth and replay the interview. Neither ladder tells you anything about Saturday.
+**Find where the swimmer started.** Go to the window. You can see the woman in the red cap and a ladder with yellow grips. Drag to look around the hall. Walk to the far window. You can go back and forth and replay the interview. Neither ladder tells you anything about Saturday.
 
 Tap any of the five starting blocks.
 

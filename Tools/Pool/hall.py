@@ -100,6 +100,7 @@ def lamp(p, target, color, power, size, depth):
     sc.collection.objects.link(o)
     o.location=p
     o.rotation_euler=(Vector(target)-Vector(p)).to_track_quat('-Z','Y').to_euler()
+    return o
 
 def mat(name,c,r=.48,m=0,glow=0,grain=0,tile=None,amount=.18):
     a=b.data.materials.new(name)
@@ -287,13 +288,15 @@ for x in [-2.08,27.08]:
     for i in range(12):
         t=i*pi/6
         box((x+d*.247,3.2+.302*sin(t),2.5+.302*cos(t)),(.008,.015,.05),black).rotation_euler.x=-t
-    for t,col in [(2.8,red),(4.15,iron)]:
-        pipe([(x+d*.26,3.2,2.5),(x+d*.26,3.2+.292*sin(t),2.5+.292*cos(t))],.012,col)
+    # Two minutes after they have met at the doors. Both dials are read from the pool.
+    for t,reach,thick in [((8+37/60)*pi/6,.185,.014),(37*pi/30,.285,.009)]:
+        pipe([(x+d*.26,3.2-d*.05*sin(t),2.5-.05*cos(t)),(x+d*.26,3.2+d*reach*sin(t),2.5+reach*cos(t))],thick,iron)
 for x in range(-2,28):
     box((x,12,2.89),(.07,.103,5.81),iron,.005)
     if x%4==0:
         box((x,11.8,2.96),(.22,.31,5.94),beams,.009)
-        box((x,5,5.36),(.22,14,.744),beams,.009)
+        # A little narrower than the post it enters. Faces that coincide shade each other black.
+        box((x,5,5.36),(.216,14,.744),beams,.009)
 for z in [.48,1.21,3.78,4.01,5.31]:box((12.5,12,z),(29,.108,.073),iron)
 box((12.5,12,.375),(29,.1,.75),concrete)
 box((12.5,12,3),(29,.015,5.85),glass)
@@ -326,10 +329,10 @@ box((12.5,-2.004,1.8),(29,.018,2.522),glass)
 box((12.5,-2.17,.617),(29,.421,.047),wood,.008)
 box((12.5,-3.93,.274),(29,3.92,.14),lobby)
 box((12.5,-3.93,3.18),(29,3.92,.174),cream)
+gallery=[]
 for x in range(-1,28,3):
-    box((x,-4,3.08),(1.59,.396,.083),white,.006)
-    box((x,-4,3.03),(1.51,.324,.031),light)
-    lamp((x,-4,2.98),(x,-3.8,.4),(1,.862,.694),37,1.5,.4)
+    gallery+=[box((x,-4,3.08),(1.59,.396,.083),white,.006),box((x,-4,3.03),(1.51,.324,.031),light),
+              lamp((x,-4,2.98),(x,-3.8,.4),(1,.862,.694),37,1.5,.4)]
 for x,w in [(-.135,3.73),(15.52,23.32)]:
     box((x,-5.75,1.85),(w,.18,3.18),wall)
     box((x,-5.647,2.066),(w,.033,.153),strip)
@@ -363,7 +366,7 @@ for x,angle in [(3.227,.12),(3.503,-.21)]:
         box((x+R(-.017,.017),-7.198,2.18+R(-.037,.037)),(R(.001,.006),.0004,R(.001,.003)),cream)
 box((2.94,-6.98,.353),(1.81,.448,.016),black)
 for i in range(96):box((2.059+i*.018,-6.98,.363),(.008,.45,.008),iron)
-lamp((2.91,-6.39,3),(2.94,-6.4,.4),(1,.85,.66),26,.45,.45)
+gallery.append(lamp((2.91,-6.39,3),(2.94,-6.4,.4),(1,.85,.66),26,.45,.45))
 # Exterior. Yellow brick, cream pointing, sheltered bus stop.
 brick=mat('Brick',(.483,.238,.098),.66,grain=41,amount=.305)
 for x,w in [(-2,8),(10.91,14)]:
@@ -544,7 +547,9 @@ sc.render.image_settings.quality=96
 sc.render.use_persistent_data=True
 views={}
 selected=os.environ.get('SHOTS','').split()
-def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0):
+def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0,around=None):
+    """`lens` frames the live view. With `around`, the picture itself is a panorama from the same eye:
+    degrees to the left, right, below and above the line of sight, so that the player can look about."""
     cam.location=eye
     cam.rotation_euler=(Vector(at)-cam.location).to_track_quat('-Z','Y').to_euler()
     cam.data.lens=lens
@@ -559,26 +564,41 @@ def shot(name,eye,at,lens,fstop=5.6,focus=None,ev=0):
         number=point((.009 if eye[0]<14 else 24.991,1.58,.18)),
         blocks=[point((25.30,1+i*2,.81)) for i in range(5)] if name=='Far' else [])
     if not selected or name in selected:
+        if around:
+            left,right,low,high=(a*pi/180 for a in around)
+            cam.data.type='PANO'
+            pano=cam.data if hasattr(cam.data,'panorama_type') else cam.data.cycles
+            pano.panorama_type='EQUIRECTANGULAR'
+            pano.longitude_min,pano.longitude_max=left,right
+            pano.latitude_min,pano.latitude_max=low,high
+            size=sc.render.resolution_x,sc.render.resolution_y
+            # As sharp at the eye as the flat pictures were.
+            sc.render.resolution_x=draft or round((32 if lens<20 else 35)*(around[1]-around[0])/16)*16
+            sc.render.resolution_y=round(sc.render.resolution_x*(high-low)/(right-left)/2)*2
+        # Overhead, the lamps behind her, also the one in the vestibule, would lie in the old pane as grey smears on the ceiling and walls.
+        for o in gallery:o.visible_glossy=not around
         folder=stage/'Depth' if name=='Entrance' and not draft else out
         sc.render.filepath=str(folder/(name+'.jpg'))
         b.ops.render.render(write_still=True)
+        if around:
+            cam.data.type='PERSP'
+            sc.render.resolution_x,sc.render.resolution_y=size
+    if around:views[name]['around']=[round(a*pi/180,5) for a in around]
 
 shot('Stop',(.41,-14.7,1.95),(2.238,-7.2,2.36),28)
 door=((2.87,-8.342,2.067),(2.934,-7.182,1.915),28,12,1.76)
 shot('Doors',*door)
-# The pan along the first lane uses the same eye with a narrower live lens.
-sc.render.resolution_x=draft or 3840
-sc.render.resolution_y=sc.render.resolution_x//2
-shot('Still',(1.62,-2.62,1.98),(3.23,1.29,.08),16.6,6)
+# In the views of the pool the player can turn her head as far as the panorama goes, and no further:
+# the ends of the gallery, where Elin would be standing, stay out of it. So does the far number,
+# which is to be read from the other window.
+shot('Still',(1.62,-2.62,1.98),(3.23,1.29,.08),16.6,6,around=(-82,55.5,-34,50))
 # Two views centred between the uprights. The live camera pans from
 # right to left as the red cap passes each length of glass.
 for name,x in [('East',17),('West',9)]:
-    shot(name,(x,-2.76,1.96),(x,1.29,.06),10,7)
-sc.render.resolution_x=draft or 2280
-sc.render.resolution_y=sc.render.resolution_x//2
-shot('Near',(5.09,-2.62,1.926),(1.244,1.3,.519),31)
-shot('Middle',(12.82,-2.617,1.92),(18.98,2.5,.967),26)
-shot('Far',(21.58,-2.712,1.945),(24.561,1,.758),32)
+    shot(name,(x,-2.76,1.96),(x,1.29,.06),10,7,around=(-74,74,-34,50))
+shot('Near',(5.09,-2.62,1.926),(1.244,1.3,.519),31,around=(-44,68,-32,42))
+shot('Middle',(12.82,-2.617,1.92),(18.98,2.5,.967),26,around=(-56,40,-32,42))
+shot('Far',(21.58,-2.712,1.945),(24.561,1,.758),32,around=(-68,48,-32,42))
 shot('Coffee',(4.44,-3.041,1.962),(4.611,-5.628,1.731),41,1.88,1.447)
 shot('Desk',(8.47,-2.611,1.922),(8.44,-5.56,1.687),35,2.8,2.136)
 shot('Exit',(3.29,-4.03,1.963),(2.18,-6.745,1.911),46,2.42,1.49)

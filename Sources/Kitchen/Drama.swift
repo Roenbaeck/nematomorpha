@@ -47,11 +47,14 @@ protocol Drama: Equatable {
   func fading(_ name: String) -> Double
   mutating func advance(by seconds: Double)
   mutating func act(_ choice: Choice)
+  /// Whether a choice shows that the player wants to go on after a call has taken the sound.
+  func resumes(_ choice: Choice) -> Bool
 }
 
 extension Drama {
   func level(_ name: String) -> Float { 1 }
   func fading(_ name: String) -> Double { 0.45 }
+  func resumes(_ choice: Choice) -> Bool { true }
 }
 
 /// A scene may move between the beach, the kitchen and the recorded image.
@@ -73,12 +76,18 @@ extension PierRenderer: SceneDrawing {}
   }
   @Published var captioned = true
   /// Time stands still while the menu is open.
-  @Published var held = false { didSet { if held != oldValue { hush() } } }
+  @Published var held = false {
+    didSet {
+      guard held != oldValue else { return }
+      if !held { lost = false }
+      hush()
+    }
+  }
   let renderer: any SceneDrawing<Scene.Picture>
   let sounds: Sounds
   private var active = true
   /// A phone call or an alarm has taken the sound. The story waits.
-  private var lost = false
+  @Published private(set) var lost = false
   private var last = CACurrentMediaTime()
   private var lastShot: Scene.Picture?
   /// The picture of the end has been drawn.
@@ -114,7 +123,7 @@ extension PierRenderer: SceneDrawing {}
 
   func perform(_ choice: Scene.Choice) {
     // iOS does not promise to say when the sound is free again.
-    if lost {
+    if lost, scene.resumes(choice) {
       lost = false
       hush()
     }

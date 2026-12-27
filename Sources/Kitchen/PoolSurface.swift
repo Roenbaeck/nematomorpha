@@ -39,7 +39,33 @@ import simd
         try loader.newTexture(URL: Resources.url("Pool/" + name), options: [.SRGB: false, .generateMipmaps: mips])
       }
     }
-    masks = try Dictionary(uniqueKeysWithValues: Self.plates.map { ($0, try image($0.rawValue + "Water.png")) })
+    // A mask has two channels, and the panoramas are large. Keep half of what the loader makes of them.
+    guard let queue = device.makeCommandQueue(), let function = library.makeFunction(name: "halved") else {
+      throw CocoaError(.fileReadUnknown)
+    }
+    let halved = try device.makeComputePipelineState(function: function)
+    func mask(_ name: String) throws -> MTLTexture {
+      try autoreleasepool {
+        let whole = try image(name)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg8Unorm, width: whole.width,
+                                                         height: whole.height, mipmapped: false)
+        d.storageMode = .private
+        d.usage = [.shaderRead, .shaderWrite]
+        guard let half = device.makeTexture(descriptor: d), let buffer = queue.makeCommandBuffer(),
+              let e = buffer.makeComputeCommandEncoder() else { throw CocoaError(.fileReadUnknown) }
+        e.setComputePipelineState(halved)
+        e.setTextures([whole, half], range: 0..<2)
+        let w = halved.threadExecutionWidth, h = halved.maxTotalThreadsPerThreadgroup/w
+        e.dispatchThreadgroups(MTLSize(width: (whole.width+w-1)/w, height: (whole.height+h-1)/h, depth: 1),
+                               threadsPerThreadgroup: MTLSize(width: w, height: h, depth: 1))
+        e.endEncoding()
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        // An app that has just been left gets no time on the graphics chip. The whole one works too.
+        return buffer.status == .completed ? half : whole
+      }
+    }
+    masks = try Dictionary(uniqueKeysWithValues: Self.plates.map { ($0, try mask($0.rawValue + "Water.png")) })
     mirrors = try Dictionary(uniqueKeysWithValues: Self.plates.map {
       ($0, try image($0.rawValue + "Mirror.jpg", mips: true))
     })
