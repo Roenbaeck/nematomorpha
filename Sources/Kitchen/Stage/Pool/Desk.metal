@@ -119,7 +119,7 @@ fragment float4 attendantLight(front::Lit i [[stage_in]],constant Hall& h [[buff
     if(dot(n,facet)<-.05) {
         // The inside of the collar and the sleeves.
         n=-n;
-        light*=.33;
+        light=hall(sheet,n,4.)*.26;
     }
     float open=saturate(1.15*grey(light)/max(.02,grey(hall(sheet,n,4.))));
     float nv=saturate(dot(n,v));
@@ -155,8 +155,8 @@ fragment float4 attendantLight(front::Lit i [[stage_in]],constant Hall& h [[buff
         float cell=sin(q.x*3700.)*sin(q.z*3300.+1.57*floor(q.x*1178.));
         float weave=cell*saturate(1.3-far*.9);
         float worn=cloud(q.xz*float2(410.,370.))*.6+cloud(q.xz*float2(150.,170.))*.4;
-        albedo*=.86+.28*worn+.10*weave;
-        float3 m=bumped(n,i.p,.00010*weave+.00010*worn);
+        albedo*=.95+.10*worn+.10*weave;
+        float3 m=bumped(n,i.p,.00010*weave+.00003*worn);
         float edge=i.extra*.05, soft=max(fwidth(edge),.0002);
         if(i.kind==tipped) {
             albedo=mix(albedo,float3(.60,.60,.57),.92*stripe(edge,.0044,.0010,soft));
@@ -179,7 +179,7 @@ fragment float4 attendantLight(front::Lit i [[stage_in]],constant Hall& h [[buff
         float r=along>0.?length(off):9., soft=clamp(fwidth(r),.02,.3);
         float a=atan2(dot(off,now.up.xyz),dot(off,now.across.xyz));
         float fibre=cloud(float2(a*9.+side*7.,r*2.))*.6+cloud(float2(a*23.,r*3.+4.))*.4;
-        float3 iris=mix(float3(.150,.135,.085),float3(.090,.140,.170),smoothstep(.42,.70,r+.12*fibre));
+        float3 iris=mix(float3(.150,.140,.105),float3(.105,.135,.150),smoothstep(.42,.70,r+.12*fibre));
         iris*=.55+.95*fibre;
         iris*=1.-.72*smoothstep(.74,1.,r);
         // Light from above gathers at the bottom of the iris.
@@ -192,7 +192,7 @@ fragment float4 attendantLight(front::Lit i [[stage_in]],constant Hall& h [[buff
         nv=saturate(dot(m,v));
         c=ball*light+hall(sheet,reflect(-v,m),0.)*mirror(.032,.08,nv)*smoothstep(.10,.55,open)*(r<1.1?1.:.55);
     } else if(i.kind==tooth||i.kind==tongue) {
-        c=albedo*light+hall(sheet,reflect(-v,n),1.)*mirror(.04,.3,nv)*open*open*.6;
+        c=albedo*light*.78+hall(sheet,reflect(-v,n),1.)*mirror(.04,.3,nv)*open*open*.6;
     } else if(i.kind==plate) {
         float2 uv=float2(i.uv.x*.5,(1200.+(1.-i.uv.y)*336.)/1536.);
         albedo=pow(atlas.sample(fine,uv).rgb,float3(2.2))*.86;
@@ -207,7 +207,8 @@ fragment float4 attendantLight(front::Lit i [[stage_in]],constant Hall& h [[buff
 
 fragment float4 attendantLash(front::Lit i [[stage_in]],constant Hall& h [[buffer(1)]],
                               texture2d<float> card [[texture(0)]],texture2d<float> tone [[texture(2)]]) {
-    float cover=card.sample(front::fine,i.uv).a;
+    // The lower ones are short and fair.
+    float cover=card.sample(front::fine,i.uv).a*mix(.38,.80,i.extra);
     if(cover<.04)discard_fragment();
     return front::printed(i.albedo*i.light,i.ndc,cover,h,tone);
 }
