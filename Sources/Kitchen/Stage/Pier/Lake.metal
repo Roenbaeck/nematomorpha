@@ -1717,6 +1717,8 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
         contact=touched(depth,uv,here,turn,stretch,20.,s).x;
 #endif
         contact=saturate(contact*1.5-.05)*smoothstep(.0045,.0065,here);
+        // Those in Near.metal bring most of their own.
+        contact*=1.-.75*smoothstep(1.006,1.014,d*here/.043);
         // Nothing below the lake surface touches anything.
         float3x3 camera=basis(s);
         float3 ray=camera*float3(i.xy*float2(s.lens.z,1.)*s.lens.y,1.);

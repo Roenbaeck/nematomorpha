@@ -19,6 +19,8 @@ struct Person: Sendable, Equatable {
   var acts: [ActCue]
   /// How far the mouth is open.
   var mouth: Float = 0
+  /// The shape of the lips, where the sounds of a line are known.
+  var lips: Lips?
   /// How high up the body the clothes are soaked, in metres above the soles.
   var soaked: Float = 0
   /// Parts of the wardrobe that are only worn at times.

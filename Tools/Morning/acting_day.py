@@ -15,7 +15,7 @@ for who, member in json.loads((folder/'Cast.json').read_text())['people'].items(
         rigs()[who] = dict(joints=joints)
 
 
-def stand(who, xy, face, eyes, ground, gesture=None):
+def stand(who, xy, face, eyes, ground, gesture=None, behind=None):
     actor = Actor(who)
     n = 30 * 10
     t = np.arange(n) / RATE
@@ -26,6 +26,12 @@ def stand(who, xy, face, eyes, ground, gesture=None):
     if gesture:
         point, toward = gesture
         w = gate(.3, 1.35, 3.8, 5.2, t)
+        if behind:
+            # Up behind the counter first, and only then out over it. The same way back. Closer to her or
+            # higher, the elbow would fold until the arm went through its own sleeve, the thumb through her apron.
+            # Farther to her right stand the jars.
+            point = passing(t, (0, behind), (1.6, point), (4.35, behind), time=.8, arc=(0, 0, .02))
+            w = gate(.3, .95, 4.3, 5.3, t)
         hands.append(dict(side=-1, weight=w, frame='world', at=point, touch='palm',
                           finger=toward, palm=(0,0,-1), curl=.20, reach=.98))
     # Follow the player's look, then return to them.
@@ -48,14 +54,15 @@ def build():
     yard = lambda x, y, f=None: flat(x,y,f)+.66
     pier = stage(True)
     beach = stage()
-    counter = (-9.63,-4.50)
+    # Just behind the inner edge of the counter, so that her apron hangs free of it.
+    counter = (-9.772,-4.530)
     here = (-7.48,-4.14,2.24)
     dock = (-.27,6.53)
     down = (-1.12,5.83,.02)
     acts = {
         'maj.counter': stand('maj',counter,1.78,[here,(-8.98,-4.22,1.65)],yard),
         'maj.tell': stand('maj',counter,1.78,[here,(-8.85,-4.16,1.91)],yard,
-                          ((-9.08,-4.53,1.88),(1,.22,-.04))),
+                          ((-9.222,-4.560,1.88),(1,.22,-.04)), behind=(-9.445,-4.644,1.715)),
         'elin.sign': stand('elin',(-.41,-1.34),2.86,[(-1.3,-1.9,.86),(-.95,.09,2.)],beach),
         'elin.board': stand('elin',dock,-.72,[(-1.5,4.91,1.29),down],pier),
         'elin.point': stand('elin',dock,-.72,[down,(-1.5,4.92,1.3)],pier,

@@ -7,14 +7,54 @@ struct Line: Decodable, Sendable {
   let who, text: String
   let seconds: Double
   let mouth: [Float]
+  /// The shape of the lips, for those we see up close. They have a file of their own beside the lines.
+  var lips: [Lips]?
   static func load(_ file: String) throws -> [String: Line] {
-    try JSONDecoder().decode([String: Line].self, from: Data(contentsOf: Resources.url(file)))
+    var lines = try JSONDecoder().decode([String: Line].self, from: Data(contentsOf: Resources.url(file)))
+    if let beside = try? Resources.url(file.replacingOccurrences(of: "Lines", with: "Lips")) {
+      let shapes = try JSONDecoder().decode([String: [Lips]].self, from: Data(contentsOf: beside))
+      for (name, lips) in shapes { lines[name]?.lips = lips }
+    }
+    return lines
+  }
+  func lips(at time: Double) -> Lips? {
+    guard let lips, time >= 0, Int(time * 30) < lips.count else { return nil }
+    let i = Int(time * 30)
+    var now = lips[i].toward(lips[min(i + 1, lips.count - 1)], Float(time * 30 - Double(i)))
+    let end = Double(lips.count) / 30
+    now.speaks = PierCue.ease(0, 0.3, time) * (1 - PierCue.ease(end - 0.3, end, time))
+    return now
   }
   func mouth(at time: Double) -> Float {
     let i = Int(time * 30)
     guard mouth.indices.contains(i) else { return 0 }
     return (mouth[max(0, i - 1)] + 2 * mouth[i] + mouth[min(i + 1, mouth.count - 1)]) / 4
   }
+}
+
+/// The shape of a mouth while it speaks, from Tools/Near/lips.py.
+struct Lips: Decodable, Sendable, Equatable {
+  /// jaw, purse, wide, press, tuck, lift, weight, and how far into speaking the face is
+  private var shape: SIMD8<Float>
+  var jaw: Float { shape[0] }
+  var purse: Float { shape[1] }
+  var wide: Float { shape[2] }
+  var press: Float { shape[3] }
+  var tuck: Float { shape[4] }
+  var lift: Float { shape[5] }
+  var weight: Float { shape[6] }
+  var speaks: Float {
+    get { shape[7] }
+    set { shape[7] = newValue }
+  }
+  init(_ shape: SIMD8<Float>) { self.shape = shape }
+  init(from decoder: Decoder) throws {
+    var row = try decoder.unkeyedContainer()
+    var shape = SIMD8<Float>.zero
+    for i in 0..<7 { shape[i] = try row.decode(Float.self) / 100 }
+    self.shape = shape
+  }
+  func toward(_ next: Lips, _ part: Float) -> Lips { Lips(shape + (next.shape - shape) * part) }
 }
 
 /// How a scene begins: where the player left off, or from the start. Only somebody who asks to start

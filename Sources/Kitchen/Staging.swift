@@ -52,6 +52,11 @@ struct Soundtrack: Equatable {
       script[voice.name].flatMap { $0.who == who ? $0.mouth(at: now - voice.since) : nil }
     }.max() ?? 0
   }
+  func lips(_ who: String) -> Lips? {
+    voices.lazy.compactMap { voice in
+      script[voice.name].flatMap { $0.who == who ? $0.lips(at: now - voice.since) : nil }
+    }.first
+  }
 
   /// Says something, once, when everybody has finished and `pause` has passed. Tells when it begins.
   @discardableResult mutating func say(_ name: String, after pause: Double = 0.28) -> Double {
