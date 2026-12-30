@@ -25,7 +25,8 @@ extension MorningSequence {
     s.people = [
       Person(id: "sara", acts: [ActCue(act: "far.one", time: clock)], soaked: 2),
       Person(id: "johan", acts: [ActCue(act: "far.two", time: clock)], soaked: 2),
-      Person(id: "maj", acts: company.acts("maj", at: clock), mouth: track.mouth("maj") * 0.58),
+      Person(id: "maj", acts: company.acts("maj", at: clock), mouth: track.mouth("maj") * 0.58,
+             lips: track.lips("maj")),
     ]
     if together && ![.bed, .night, .end].contains(beat) {
       s.people.append(Person(

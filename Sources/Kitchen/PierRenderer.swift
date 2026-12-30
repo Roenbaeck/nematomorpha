@@ -367,16 +367,20 @@ public final class PierRenderer {
     return acts
   }
   private let morningObjects: PierMesh?
+  /// Those the player meets face to face, by their name in Cast.json.
+  private let near: [String: Near]
   private let speech: Speech
   /// Pipelines for the half-size reflection and for the multisampled view.
   private struct Look {
     let pier, foliage, actor, strands, glass, submerged: MTLRenderPipelineState
     let resident, wader, crown: MTLRenderPipelineState
+    let near: Near.Look
   }
   /// Everything that is compiled for one hour. All hours share the same source.
   private struct Lighting {
     let mirrored, viewed: Look
     let water, fleece, lens, pierShadow, leafShadow, actorShadow, castShadow: MTLRenderPipelineState
+    let nearShadow: MTLRenderPipelineState
     /// She only jumps in the evening.
     var swell, bead, drench: MTLRenderPipelineState?
     /// Contact shading, which only dusk does by itself.
@@ -443,6 +447,7 @@ public final class PierRenderer {
     hinge = SIMD3(h[0], h[1], h[2])
     facing = turn
     cast = try Cast(dev)
+    near = try ["maj": Near(dev, name: "Maj")]
     acts = try Acts(
       Data(contentsOf: Resources.url("Pier/Acts.bin")),
       index: Data(contentsOf: Resources.url("Pier/Acts.json")))
@@ -460,7 +465,7 @@ public final class PierRenderer {
     sweatshirt = try SleeveDrawing(dev)
     speech = try JSONDecoder().decode(
       Speech.self, from: Data(contentsOf: Resources.url("Pier/Speech.json")))
-    let source = try ["Lake", "Cast", "Sleeves"].map {
+    let source = try ["Lake", "Cast", "Sleeves", "Near"].map {
       try String(contentsOf: Resources.url("Pier/\($0).metal"), encoding: .utf8)
     }.joined()
     let count = dev.supportsTextureSampleCount(4) ? 4 : 1
@@ -543,7 +548,10 @@ public final class PierRenderer {
         submerged: try pipeline("perform", "waterline", format: format, samples: samples),
         resident: try pipeline("enact", "resident", format: format, samples: samples),
         wader: try pipeline("enact", "wader", format: format, samples: samples),
-        crown: try pipeline("enact", "crown", format: format, samples: samples))
+        crown: try pipeline("enact", "crown", format: format, samples: samples),
+        near: .init(
+          solid: try pipeline("nearing", "nearby", format: format, samples: samples),
+          hair: try pipeline("combed", "tress", format: format, samples: samples)))
     }
     var light = Lighting(
       mirrored: try look(.bgra8Unorm, 1), viewed: try look(.rgba16Float, count),
@@ -552,7 +560,8 @@ public final class PierRenderer {
       lens: try pipeline("sky", "finishLens", format: .bgra8Unorm, depth: false),
       pierShadow: try pipeline("beach"),
       leafShadow: try pipeline("beach", "dapple", format: .invalid),
-      actorShadow: try pipeline("perform"), castShadow: try pipeline("enact"))
+      actorShadow: try pipeline("perform"), castShadow: try pipeline("enact"),
+      nearShadow: try pipeline("nearing"))
     if hour == .evening {
       light.swell = try pipeline("heave", "heaving", samples: count)
       light.bead = try pipeline("spatter", "bead", blend: .sum, depth: false)
@@ -571,11 +580,16 @@ public final class PierRenderer {
 
   /// Somebody in the picture, posed.
   private struct Company {
+    let person: Person
     let parts: [PierMesh.Layout.Part]
     let pose: Skeleton.Pose
     var guise: SIMD4<Float>
     let low, high: SIMD3<Float>
     let dry: Bool
+    /// The finer version of them, when they are close enough for it to show, and the height of their head
+    /// in pixels.
+    let near: Near?
+    let size: Float
   }
   /// The part of a body to draw, by its height above the lake. The water can only hide what lies
   /// below 3 cm, ripples included. The two halves overlap by a millimetre.
@@ -594,7 +608,9 @@ public final class PierRenderer {
   private static func dry(_ places: [SIMD3<Float>]) -> Bool {
     places.allSatisfy { $0.z > 0.2 }
   }
-  private func company(_ shot: PierShot, acts: Acts) -> [Company] {
+  /// Off only for pictures that compare the two versions of somebody.
+  var showsNear = true
+  private func company(_ shot: PierShot, acts: Acts, eye: SIMD3<Float>, reach: Float, height: Int) -> [Company] {
     shot.people.compactMap { person in
       guard let member = cast.members[person.id] else { return nil }
       // Elin's own body is drawn by itself. Here she only gets what she has put on since.
@@ -612,11 +628,13 @@ public final class PierRenderer {
       let depth = -(places.map(\.z).min() ?? 0)
       let phase = Float((shot.clock + Double(low.x)).truncatingRemainder(dividingBy: 4.1))
       let blink: Float = phase > 0 && phase < 0.16 ? 1 : 0
+      let fine = showsNear ? near[person.id] : nil
+      let size = fine?.size(pose, eye: eye, reach: reach, height: height) ?? 0
       return Company(
-        parts: parts, pose: pose,
+        person: person, parts: parts, pose: pose,
         guise: .init(
           person.mouth, blink, max(person.soaked, depth + 0.05), person.soaked > 1.5 ? 1 : 0),
-        low: low, high: high, dry: Self.dry(places))
+        low: low, high: high, dry: Self.dry(places), near: Near.shows(size, of: height) ? fine : nil, size: size)
     }
   }
 
@@ -717,7 +735,8 @@ public final class PierRenderer {
     let joints = Skeleton(rest: performance.rest).places(pose)
     let dry = Self.dry(joints)
     u.focus = body(pose, shot)
-    let others = company(shot, acts: acts)
+    let others = company(
+      shot, acts: acts, eye: .init(u.camera.x, u.camera.y, u.camera.z), reach: u.lens.y, height: h)
     var lake = shot.stir
     // Eight at most, those who stir it most.
     lake.waders += shot.people.compactMap(\.acts.last).flatMap(acts.waders)
@@ -847,6 +866,21 @@ public final class PierRenderer {
             default: sight.sees(one.low, one.high)
             }
           guard visible || !skipsUnseen else { continue }
+          if let near = one.near {
+            near.dress(
+              enc, pose: one.pose, person: one.person, clock: shot.clock,
+              eye: .init(u.camera.x, u.camera.y, u.camera.z), size: one.size)
+            if wanted {
+              enc.setVertexTexture(sunMap, index: 4)
+              enc.setVertexTexture(portraitMap, index: 11)
+              enc.setRenderPipelineState(look.near.hair)
+              near.hair(enc, size: one.size)
+            } else {
+              enc.setRenderPipelineState(shadow ? light.nearShadow : look.near.solid)
+              near.body(enc)
+            }
+            continue
+          }
           var guise = one.guise
           enc.setVertexBytes(
             one.pose, length: MemoryLayout<simd_float4x4>.stride * one.pose.count, index: 2)

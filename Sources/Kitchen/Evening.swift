@@ -211,7 +211,7 @@ struct EveningSequence: Drama {
   private var glance: Glance?
   private var tread: Tread?
   private var company = Company()
-  private var track: Soundtrack
+  private(set) var track: Soundtrack
   private var cut: Cut?
   /// The stretch opened out of black.
   private var opened = false
@@ -313,7 +313,7 @@ struct EveningSequence: Drama {
     return company.roles.keys.sorted().compactMap { name in
       let role = company[name]!
       let id = name == "rescue2" ? "rescue" : name
-      var person = Person(id: id, acts: company.acts(name, at: now), mouth: track.mouth(id) * 0.62)
+      var person = Person(id: id, acts: company.acts(name, at: now), mouth: track.mouth(id) * 0.62, lips: track.lips(id))
       switch id {
       case "elin":
         person.sheds = ["goggles", "lens"]
