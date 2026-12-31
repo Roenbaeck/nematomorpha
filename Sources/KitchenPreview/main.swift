@@ -23,8 +23,10 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   let shallows = args.contains("--shallows")
   let evening = args.contains("--evening")
   let morning = args.contains("--morning")
-  let opening = morning || args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
-  let pier = opening ? try PierRenderer(morning: morning) : nil
+  let boathouses = args.contains("--boathouses")
+  let opening = boathouses || morning || args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
+  let stage = try option("--stage").map { try StagePreview($0) }
+  let pier = !opening ? nil : try boathouses || stage?.inTheForest == true ? PierRenderer.forest() : PierRenderer(morning: morning)
   let width = Int(ProcessInfo.processInfo.environment["WIDTH"] ?? "1440")!
   let height = Int(ProcessInfo.processInfo.environment["HEIGHT"] ?? "810")!
   let comparison = args.contains("--splash")
@@ -61,17 +63,19 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // Scene 5: --morning [--calls] [--kiosk-first] [--skip-pier] [--score]
   // Scene 6: --splash [--home] [--known] [--uncertain] [--mum-frame N] [--score]
   // Scene 7: --depth [--score]
+  // Chapter 2, scene 2: --boathouses [--from stretch] [--patient] [--straight] [--score]
   // Chapter 2: --pool [--alternate] [--score] [--look right,up], in radians
-  if pool != nil || depth != nil || comparison || morning || shallows || evening || option("--stage") != nil {
+  if pool != nil || depth != nil || comparison || morning || shallows || evening || boathouses || option("--stage") != nil {
     let patient = args.contains("--patient")
     var scene: (any ScenePreview)? =
-      morning
+      boathouses
+      ? try BoathousePreview(pier!, from: option("--from"), patient: patient, straight: args.contains("--straight"))
+      : morning
       ? try MorningPreview(calls: args.contains("--calls"), kioskFirst: args.contains("--kiosk-first"),
                            skipPier: args.contains("--skip-pier"))
       : shallows ? try ShallowsPreview(pier!, from: option("--from"), patient: patient)
       : evening ? try EveningPreview(
           pier!, from: option("--from"), patient: patient, straight: args.contains("--straight")) : nil
-    let stage = try option("--stage").map { try StagePreview($0) }
     let start = Double(option("--start") ?? "0")!
     if args.contains("--score"), let pool {
       for frame in 0..<18000 {
@@ -94,6 +98,14 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
         splash.advance(to: Double(frame) / fps)
         for sound in splash.soundtrack { print(sound) }
         if splash.place.0 == "end" { print("end", frame); return }
+      }
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    if args.contains("--score"), var visit = scene as? BoathousePreview {
+      for frame in 0..<18000 {
+        visit.advance(to: Double(frame) / fps)
+        for sound in visit.soundtrack { print(sound) }
+        if visit.place.0 == "end" { print("end", frame); return }
       }
       throw CocoaError(.fileReadCorruptFile)
     }

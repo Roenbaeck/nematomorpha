@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct PoolOverlay: View {
-  enum Exit { case again, opening, depth }
+  enum Exit { case onward, again, opening, depth }
   private static let elin = Album.load("Elin", scene: "Depth")
   let model: PoolSequence
   let views: [String: PoolShot.Camera]
@@ -406,8 +406,8 @@ struct PoolOverlay: View {
         Text("Round the other side").font(.system(size: 34, design: .serif))
         Text("Monday, 09:20   ·   The boathouses at Lomtjärn").foregroundStyle(Palette.cream)
         HStack {
+          PillButton("Go on", "chevron.right", primary: true) { leave(.onward) }
           PillButton("Play again", "arrow.counterclockwise") { leave(.again) }
-          PillButton("Back to Mum’s photo", "photo") { leave(.opening) }
         }.padding(.top, 17)
       }
     }

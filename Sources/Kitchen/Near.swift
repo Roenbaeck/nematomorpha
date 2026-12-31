@@ -1,11 +1,13 @@
-import MetalKit
+import CoreGraphics
+import ImageIO
+import Metal
 import simd
 
 /// Somebody at the distance of a conversation: finer skin, hair strand by strand, sewn clothes. They play
 /// the same acts on the same joints as in Cast.json. Tools/Near/pack.py writes the files.
 struct NearIndex: Decodable {
-  /// Bytes of a point and of a point of a hair, as in Near.metal.
-  static let point = 40, strand = 16
+  /// Bytes of a point, of a point of a hair and of the same in the picture, as in Near.metal.
+  static let point = 40, strand = 16, spun = 48
   let points, morphs, triangles, strands: [Int]
   let head: SIMD3<Float>
   /// Which way gravity pulls, seen from her head, in the pose the hair is combed for.
@@ -15,6 +17,39 @@ struct NearIndex: Decodable {
   let fine: Int
   /// Where each twentieth part of the hair ends. The hairs lie in random order, so any part covers the head.
   let share: [Int]
+  /// The colour of the eyes at the pupil and at the rim, and of the darkest and the lightest hair, on the head
+  /// and on the face.
+  let iris, tones, brows: [SIMD3<Float>]
+  let parts: [Part]
+  /// A part of the surface that is drawn while they wear `on`, or always, unless they wear `off`, which hides it.
+  struct Part: Decodable {
+    let on, off: String
+    /// The same surface with ever fewer triangles.
+    let levels: [Level]
+    func shows(_ wears: Set<String>) -> Bool { (on.isEmpty || wears.contains(on)) && !wears.contains(off) }
+    /// The thinnest surface whose errors stay below a pixel, for a head of `size` pixels.
+    func level(_ size: Float) -> Level {
+      // A head is a quarter of a metre tall.
+      levels.last { $0.off * size < 0.22 } ?? levels[0]
+    }
+  }
+  /// How many metres a surface is off at most, its first corner and how many there are.
+  struct Level: Decodable {
+    let off: Float, first, count: Int
+    init(from decoder: Decoder) throws {
+      var row = try decoder.unkeyedContainer()
+      off = try row.decode(Float.self)
+      first = try row.decode(Int.self)
+      count = try row.decode(Int.self)
+    }
+  }
+  /// Whether everything they wear exists here. If not, only the plain version of them is right.
+  func has(_ wears: Set<String>) -> Bool { wears.isSubset(of: parts.map(\.on)) }
+  /// Whether they wear nothing over what they swim in. Somebody without a shirt or a blanket never does.
+  func bare(_ wears: Set<String>) -> Bool {
+    let covers = Set(parts.map(\.off)).subtracting([""])
+    return !covers.isEmpty && covers.isDisjoint(with: wears)
+  }
 }
 
 /// The face of one moment. The same moment always gives the same face.
@@ -93,23 +128,30 @@ struct NearFace: Equatable {
 private struct Moment {
   var face: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
   var eyes: (SIMD4<Float>, SIMD4<Float>)
-  var head, fall, more: SIMD4<Float>
+  var head, fall, more, wet: SIMD4<Float>
+  var iris, hair, brow: (SIMD4<Float>, SIMD4<Float>)
 }
 
 /// One person, ready to be drawn into the passes of PierRenderer.
 final class Near {
   /// Everything that is compiled for one hour and one kind of target.
   struct Look { let solid, hair: MTLRenderPipelineState }
+  /// Everybody who has a finer version.
+  static let met = ["maj", "sara", "police", "johan", "anders"].filter { (try? Resources.url("Pier/\($0.capitalized).bin")) != nil }
+  /// The same at the boathouses.
+  static let inTheForest = ["nils"].filter { (try? Resources.url("Boathouses/\($0.capitalized).bin")) != nil }
   let index: NearIndex
   private let points, morphs, triangles, strands, weave: MTLBuffer
+  /// The hair in one picture, as `comb` in Near.metal leaves it.
+  private let spun: MTLBuffer
   private let skin: MTLTexture
   /// How many corners of the weave belong to the fine hairs, and to each twentieth part of the rest.
   private let shares: [Int]
 
-  init(_ device: MTLDevice, name: String) throws {
-    let data = try Data(contentsOf: Resources.url("Pier/\(name).bin"))
+  init(_ device: MTLDevice, name: String, directory: String = "Pier") throws {
+    let data = try Data(contentsOf: Resources.url("\(directory)/\(name).bin"))
     let index = try JSONDecoder().decode(
-      NearIndex.self, from: Data(contentsOf: Resources.url("Pier/\(name).json")))
+      NearIndex.self, from: Data(contentsOf: Resources.url("\(directory)/\(name).json")))
     self.index = index
     func buffer(_ part: [Int]) throws -> MTLBuffer {
       guard part.count == 2, part[0] >= 0, part[1] > 0, part[0] + part[1] <= data.count,
@@ -123,7 +165,9 @@ final class Near {
     strands = try buffer(index.strands)
     // Two edges of a ribbon for every point of a hair. After its last point the strip begins anew.
     let count = index.strands[1] / NearIndex.strand
-    guard index.eyes.count == 2, index.share.count == 21, index.share.last == count, index.fine <= count else {
+    guard index.parts.allSatisfy({ part in
+      part.levels.count > 1 && part.levels.allSatisfy { ($0.first + $0.count) * 4 <= index.triangles[1] }
+    }), [index.eyes, index.iris, index.tones, index.brows].allSatisfy({ $0.count == 2 }), index.share.count == 21, index.share.last == count, index.fine <= count else {
       throw CocoaError(.fileReadCorruptFile)
     }
     var corners: [UInt32] = [], ends: [Int] = []
@@ -141,8 +185,45 @@ final class Near {
       throw CocoaError(.fileReadCorruptFile)
     }
     self.weave = weave
-    skin = try MTKTextureLoader(device: device).newTexture(
-      URL: Resources.url("Pier/\(name).jpg"), options: [.SRGB: false, .generateMipmaps: true])
+    guard let spun = device.makeBuffer(length: count * NearIndex.spun, options: .storageModePrivate) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    self.spun = spun
+    skin = try Self.sheet(device, Resources.url("\(directory)/\(name).jpg"))
+  }
+
+  /// The skin from its picture, where the colour lies to the left and the relief to the right. Here the relief becomes
+  /// the fourth channel, which takes half the room and is read at once with the colour.
+  private static func sheet(_ device: MTLDevice, _ url: URL) throws -> MTLTexture {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+      let space = image.colorSpace
+    else { throw CocoaError(.fileReadCorruptFile) }
+    let wide = image.width, w = wide / 2, h = image.height
+    var pixels = [UInt32](repeating: 0, count: wide * h)
+    let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+      // The colours stay as they are in the file. The shader knows what they mean.
+      guard let page = CGContext(
+        data: raw.baseAddress, width: wide, height: h, bitsPerComponent: 8, bytesPerRow: wide * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+      else { return false }
+      page.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: h))
+      let p = raw.bindMemory(to: UInt32.self)
+      for y in 0..<h {
+        for x in 0..<w { p[y * w + x] = p[y * wide + x] & 0xff_ffff | (p[y * wide + w + x] & 0xff00) << 16 }
+      }
+      return true
+    }
+    let about = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: true)
+    guard drawn, let made = device.makeTexture(descriptor: about), let command = device.makeCommandQueue()?.makeCommandBuffer(),
+      let blit = command.makeBlitCommandEncoder()
+    else { throw CocoaError(.fileReadCorruptFile) }
+    pixels.withUnsafeBytes {
+      made.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 4)
+    }
+    blit.generateMipmaps(for: made)
+    blit.endEncoding()
+    command.commit()
+    return made
   }
 
   /// How many pixels tall her head is in the picture.
@@ -155,23 +236,46 @@ final class Near {
   /// height, whatever the screen. Maj is still larger than that where the walk home ends, so nobody sees her change.
   static func shows(_ size: Float, of height: Int) -> Bool { size * 90 > Float(height) }
 
-  /// Sets the pose and the face for the calls that follow. `size` is that of her head in pixels.
-  func dress(_ e: MTLRenderCommandEncoder, pose: Skeleton.Pose, person: Person, clock: Double, eye: SIMD3<Float>,
-             size: Float) {
+  /// The face of the moment. `size` is that of the head in pixels, and `wet` how high up they are wet, in metres.
+  private func moment(pose: Skeleton.Pose, person: Person, clock: Double, eye: SIMD3<Float>, size: Float, wet: Float) -> Moment {
     let back = simd_inverse(pose[4]) * SIMD4(eye, 1)
     let face = NearFace(clock: clock, seed: Double(person.id.utf8.reduce(0) { $0 + Int($1) } % 97) * 0.37,
                         mouth: person.mouth, lips: person.lips, eyes: index.eyes, eye: SIMD3(back.x, back.y, back.z))
     let w = face.weights, hairs = Self.hairs(size)
-    var now = Moment(
+    return Moment(
       face: (.init(w[0], w[1], w[2], w[3]), .init(w[4], w[5], w[6], w[7]), .init(w[8], w[9], w[10], 0)),
       eyes: (.init(index.eyes[0], face.turned.x), .init(index.eyes[1], face.turned.y)),
-      head: .init(index.head, face.raised), fall: .init(fall(pose[4]), 0), more: .init(1 / hairs.part, Float(index.share[hairs.groups - 1]), hairs.last, 0))
+      head: .init(index.head, face.raised), fall: .init(fall(pose[4]), 0), more: .init(1 / hairs.part, Float(index.share[hairs.groups - 1]), hairs.last, index.bare(person.wears) ? 1 : 0),
+      wet: .init(wet, person.soaked > 1.5 ? 1 : 0, index.bare(person.wears) ? 1 : 0.5, 0),
+      iris: (.init(index.iris[0], 0), .init(index.iris[1], 0)), hair: (.init(index.tones[0], 0), .init(index.tones[1], 0)),
+      brow: (.init(index.brows[0], 0), .init(index.brows[1], 0)))
+  }
+
+  /// Sets the pose and the face for `body`.
+  func dress(_ e: MTLRenderCommandEncoder, pose: Skeleton.Pose, person: Person, clock: Double, eye: SIMD3<Float>,
+             size: Float, wet: Float) {
+    var now = moment(pose: pose, person: person, clock: clock, eye: eye, size: size, wet: wet)
     e.setVertexBytes(pose, length: MemoryLayout<simd_float4x4>.stride * pose.count, index: 2)
     e.setFragmentBytes([pose[4]], length: MemoryLayout<simd_float4x4>.stride, index: 2)
     e.setVertexBuffer(morphs, offset: 0, index: 3)
     e.setVertexBytes(&now, length: MemoryLayout<Moment>.stride, index: 5)
     e.setFragmentBytes(&now, length: MemoryLayout<Moment>.stride, index: 5)
     e.setFragmentTexture(skin, index: 20)
+  }
+
+  /// Works out where every hair is in the picture that is drawn next, and its light.
+  func comb(_ e: MTLComputeCommandEncoder, state: MTLComputePipelineState, pose: Skeleton.Pose, person: Person,
+            clock: Double, eye: SIMD3<Float>, size: Float, wet: Float) {
+    var now = moment(pose: pose, person: person, clock: clock, eye: eye, size: size, wet: wet)
+    e.setComputePipelineState(state)
+    e.setBuffer(strands, offset: 0, index: 0)
+    e.setBytes(pose, length: MemoryLayout<simd_float4x4>.stride * pose.count, index: 2)
+    e.setBuffer(morphs, offset: 0, index: 3)
+    e.setBytes(&now, length: MemoryLayout<Moment>.stride, index: 5)
+    e.setBuffer(spun, offset: 0, index: 7)
+    e.dispatchThreads(
+      MTLSize(width: index.share[Self.hairs(size).groups], height: 1, depth: 1),
+      threadsPerThreadgroup: MTLSize(width: state.threadExecutionWidth, height: 1, depth: 1))
   }
 
   /// The hair is combed for one direction of gravity. When the head bends, the ends swing towards the new one.
@@ -185,19 +289,23 @@ final class Near {
   /// How many twentieths of the hairs are drawn, and how much of the last of them shows. Far away there are
   /// fewer, each of them wider, so that together they always cover as much.
   static func hairs(_ size: Float) -> (part: Float, groups: Int, last: Float) {
-    let part = max(0.15, min(1, size / 520))
+    let part = max(0.15, min(1, size / 800))
     let groups = max(1, min(20, Int((part * 20).rounded(.up))))
     return (part, groups, part * 20 - Float(groups - 1))
   }
 
-  func body(_ e: MTLRenderCommandEncoder) {
+  func body(_ e: MTLRenderCommandEncoder, wears: Set<String>, size: Float, shadow: Bool) {
     e.setVertexBuffer(points, offset: 0, index: 0)
-    e.drawIndexedPrimitives(type: .triangle, indexCount: index.triangles[1] / 4, indexType: .uint32,
-                            indexBuffer: triangles, indexBufferOffset: 0)
+    for part in index.parts where part.shows(wears) {
+      let level = shadow ? part.levels.last! : part.level(size)
+      guard level.count > 0 else { continue }
+      e.drawIndexedPrimitives(type: .triangle, indexCount: level.count, indexType: .uint32,
+                              indexBuffer: triangles, indexBufferOffset: level.first * 4)
+    }
   }
 
   func hair(_ e: MTLRenderCommandEncoder, size: Float) {
-    e.setVertexBuffer(strands, offset: 0, index: 0)
+    e.setVertexBuffer(spun, offset: 0, index: 0)
     let count = shares[Self.hairs(size).groups]
     e.drawIndexedPrimitives(type: .triangleStrip, indexCount: count, indexType: .uint32,
                             indexBuffer: weave, indexBufferOffset: 0)

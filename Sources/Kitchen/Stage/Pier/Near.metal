@@ -4,6 +4,7 @@ namespace near {
 // A place on cloth or on the sheet of the skin, the square root of the colour with the kind behind it, and
 // in extra how much of its surroundings a point sees, then the distance to a hem and to a seam. On the head
 // extra goes on with what the point sees when the eyes are closed. The rest of it and shut are its direction then.
+// On other skin the second, and on cloth the fourth, is what the point sees when a shirt or a blanket is off.
 struct Point {packed_float3 p;uint n;uchar4 weight,joint;short2 st;uchar4 colour,extra;ushort morph,shut;};
 struct Hair {packed_short3 p;ushort morph;packed_char3 out;uchar open;uchar width,flags,tone,seed;};
 struct Moment {
@@ -11,9 +12,13 @@ struct Moment {
     float4 eye[2];   // the middle of each eye at rest, and how far it is turned aside
     float4 head;     // the joint of the head at rest, and how far the eyes are raised
     float4 fall;     // which way the ends of the hair fall when the head bends, in metres
-    float4 more;     // how much wider the hairs are drawn, where their last group begins, and how much of it shows
+    float4 more;     // how much wider the hairs are drawn, where their last group begins, how much of it shows, and 1 for somebody undressed for swimming
+    float4 wet;      // how high up they are wet in metres above the soles, and how wet the hair is
+    float4 iris[2];  // the colour of the eyes at the pupil and at the rim
+    float4 hair[2],brow[2];  // the darkest hair and the lightest, on the head and on the face
 };
-enum Kind {head,arm,stripes,apron,trousers,leather,wool,button,tape,eye,tooth,tongue};
+enum Kind {head,arm,stripes,apron,trousers,leather,wool,button,tape,eye,tooth,tongue,swim,jersey,fleece,uniform_,vest,reflective,rubber,metal_,glass,print_};
+bool isSewn(int k) {return (k>=stripes&&k<=tape)||k>=swim;}
 struct Lit {
     float4 clip [[position]];
     float3 pos [[centroid_perspective]],n [[centroid_perspective]],rest [[centroid_perspective]],albedo [[centroid_perspective]];
@@ -21,6 +26,8 @@ struct Lit {
     float3 extra [[centroid_perspective]];
     int kind [[flat]];
 };
+// A point of a hair in the picture: where it is, how far its edge lies from it, and the light it sends to the lens.
+struct Spun {float4 clip;packed_float3 light;float cover;float2 edge;float seed,room;};
 struct Strand {float4 clip [[position]];float3 light [[centroid_perspective]];float cover [[centroid_perspective]];float seed [[flat]];};
 constexpr sampler fine(filter::linear,mip_filter::linear,max_anisotropy(4),address::clamp_to_edge);
 float3 moved(float3 p,uint m,constant Moment& now,device const packed_short3* morphs) {
@@ -38,6 +45,9 @@ float3 unfolded(float2 q) {
 }
 // The kiosk's own axes: x to the south, y out through the hatch, z up from its yard. Lake.metal has the same.
 float3 stall(float3 p) {
+#ifdef TARN
+    return float3(0.,-1000.,0.);
+#endif
     float2 d=p.xy-float2(-9.2,-4.5);
     return float3(d.x*.20791-d.y*.97815,d.x*.97815+d.y*.20791,p.z-.62);
 }
@@ -71,7 +81,8 @@ float indoors(float3 q) {return smoothstep(.10,.03,q.y)*step(max(abs(q.x)-2.4,ab
 // One of the two lamps: the way to it, and what of its light gets here past the opening and the counter.
 float lamp(int k,float3 q,thread float3& d) {
     float3 to=LAMPS[k]-q;float r2=dot(to,to),r=sqrt(r2);to/=r;
-    float open=1.;
+    // Whoever stands beside the kiosk has its wall between them and the lamps.
+    float open=indoors(q);
     if(q.y>.02) {
         open=through(q,to,.05);
         if(q.y>.5)open*=smoothstep(-.06,.06,q.z+to.z*((q.y-.5)/max(.01,-to.y))-1.045);
@@ -148,11 +159,19 @@ struct Air {float cast,lamps;float3 v;};
 float3 fallen(float3 n,float3 m,float3 round,float3 p,float ao,Air air,thread float3& warm) {
     float3 key=saturate((float3(dot(n,sun()),mix(dot(n,sun()),dot(m,sun()),.65),dot(m,sun()))+round)/(1.+round));
     float3 l=SUNLIGHT*key*pow(float3(air.cast),float3(.70,.92,1.));
+#ifdef DUSK
+    // Under an open evening sky there is no warm wall whose light could fill the hollows.
+    float3 shade=pow(float3(ao),float3(.86,1.,1.05));
+#else
     float3 shade=pow(float3(ao),float3(.72,1.,1.12));
+#endif
     float3 a=around(n,p,1.),b=around(m,p,1.);
     warm=0.;
     l+=float3(a.r,mix(a.g,b.g,.65),b.b)*shade;
 #ifdef DUSK
+#ifdef TARN
+    return l*mix(.55,1.,max(air.cast,roofed(p,n)));
+#endif
     l*=mix(.55,1.,air.cast);
     float3 q=stall(p),e=0.;
     for(int k=0;k<2;k++) {
@@ -176,6 +195,9 @@ float3 glint(float3 m,float3 p,float rough,float f0,Air air) {
     float3 l=SUNLIGHT*3.1*lobe(m,sun(),air.v,rough,f0)*air.cast;
 #ifdef DUSK
     l*=.25;
+#ifdef TARN
+    return l;
+#endif
     float3 q=stall(p);
     for(int k=0;k<2;k++) {
         float3 d;float power=lamp(k,q,d);
@@ -185,7 +207,13 @@ float3 glint(float3 m,float3 p,float rough,float f0,Air air) {
     return l;
 }
 #define DASH(d,w) (1.-smoothstep((w)-px*.55,(w)+px*.75,abs(d)))
-float3 cloth(Lit i,constant Shot& s,float3 n,bool inside,float ao,Air air,texture2d<float> env) {
+// How wet a place is, 0 to 1. The edge wanders with the cloth.
+float soaked(float3 rest,constant Moment& now) {
+    if(now.wet.x<=0.)return 0.;
+    float edge=.05*(noise(float2(rest.x*19.+rest.y*23.,rest.z*7.))-.5)+.02*(noise(rest.xz*90.)-.5);
+    return smoothstep(.022,-.012,rest.z-now.wet.x-edge);
+}
+float3 cloth(Lit i,constant Shot& s,constant Moment& now,float3 n,bool inside,float ao,Air air,texture2d<float> env) {
     float2 st=i.st;
     float3 base=i.albedo;
     float2 sx=dfdx(st),sy=dfdy(st);
@@ -232,6 +260,77 @@ float3 cloth(Lit i,constant Shot& s,float3 n,bool inside,float ao,Air air,textur
             height+=.00030*smoothstep(at+.0020,at,hem)*step(i.kind==tape?1.:0.,.5);
             base=mix(base,base*1.9+.012,stitch*.75);stitch=0.;
         }
+    } else if(i.kind==swim) {
+        // A smooth, elastic knit with two rows of stitches along every edge.
+        float knit=sin(st.x*2.*M_PI_F/.00062)*sin(st.y*2.*M_PI_F/.00048)*CLEAR(.0007);
+        float wet=soaked(i.rest,now);
+        base*=(1.+.10*knit)*(1.+.14*worn);
+        height=knit*.00002+worn*.00010+noise(st*float2(260.,190.))*.00003;
+        float row=max(DASH(hem-.0062,.0003),DASH(hem-.0092,.0003))*dash;
+        height-=(row*.6+DASH(seam,.0009)+.4*DASH(hem-.0077,.0030))*.00014;
+        groove=max(DASH(seam,.0005)*.6,row*.35);
+        base*=mix(1.,.50,wet);
+        rough=mix(.52,.30,wet);f0=.030;sheen=mix(.9,.35,wet);round=.06;
+    } else if(i.kind==jersey) {
+        // A T-shirt: fine ribs of knitting, and yarn that is a little uneven.
+        float rib=sin(st.x*2.*M_PI_F/.00085),loop=rib*sin(st.y*2.*M_PI_F/.00070+rib)*CLEAR(.0009);
+        float slub=noise(float2(st.x*1300.,st.y*60.))*.5+noise(float2(st.x*160.,st.y*820.))*.5-.5;
+        float wet=soaked(i.rest,now);
+        base*=(1.+.07*loop+.10*slub*CLEAR(.0016))*(1.+.15*worn);
+        height=loop*.00003+slub*.00005*CLEAR(.002)+worn*.00030;
+        float row=max(DASH(hem-.0150,.00034),DASH(hem-.0186,.00034))*dash;
+        height-=(row*.5+DASH(seam,.0011))*.00020;
+        groove=max(DASH(seam,.0006)*.55,row*.22);
+        base*=mix(1.,.46,wet);
+        rough=mix(.86,.36,wet);sheen=mix(.8,.2,wet);round=.17;
+    } else if(i.kind==fleece) {
+        // A felted woollen blanket. Loose fibres catch the light, and its edge is sewn over with thick yarn.
+        float tuft=noise(st*float2(240.,170.))*.6+noise(st*float2(700.,520.))*.4*CLEAR(.0018)-.5*mix(.6,1.,CLEAR(.0018));
+        float hairs_=(noise(float2(st.x*1900.+st.y*600.,st.y*260.))-.5)*CLEAR(.0010);
+        base*=(1.+.34*tuft+.30*hairs_)*(1.+.24*worn);
+        height=tuft*.00042+hairs_*.00012+worn*.0006;
+        rough=1.;f0=.012;sheen=2.0;round=.24;
+        float whip=smoothstep(.0085,.0070,hem)*(.55+.45*sin(st.y*2.*M_PI_F/.0062+st.x*2.*M_PI_F/.0062));
+        height+=whip*.0006*CLEAR(.004);groove=DASH(hem-.0085,.0008)*.45;
+    } else if(i.kind==uniform_) {
+        // A close twill with a little sheen.
+        float rib=sin((st.x+st.y*.7)*2.*M_PI_F/.00080)*CLEAR(.0008);
+        float slub=noise(float2(st.x*520.,st.y*90.))*.5+noise(float2(st.x*110.,st.y*640.))*.5-.5;
+        base*=(1.+.10*rib+.12*slub*CLEAR(.003))*(1.+.20*worn);
+        height=rib*.00004+slub*.00005+worn*.00028;
+        rough=.68;sheen=1.0;round=.07;
+        float row=max(DASH(hem-.0022,.00034),max(DASH(seam-.0016,.00034),DASH(seam-.0064,.00034)));
+        groove=max(DASH(seam,.00055)*.6,row*dash*.25);
+        height-=(DASH(seam,.0010)+row*dash*.5)*.00020;
+        base=mix(base,base*1.7+.006,row*dash*.5);
+    } else if(i.kind==vest) {
+        // Fluorescent mesh: small holes in rows, and colour that is brighter than the light on it.
+        float2 cell=float2(st.x/.0021+.5*floor(st.y/.0018),st.y/.0018),at=fract(cell)-.5;
+        float hole=mix(.20,1.-smoothstep(.16,.30,length(at)),CLEAR(.00125));
+        float knit=sin(st.x*2.*M_PI_F/.00070)*CLEAR(.0008);
+        base*=(1.-.45*hole+.05*knit)*(1.+.08*worn);
+        height=-hole*.00020+knit*.00002+worn*.00022;
+        rough=.50;f0=.035;sheen=.5;round=.16;
+        float row=max(DASH(hem-.0024,.00036),DASH(seam-.0024,.00036))*dash;
+        groove=max(DASH(seam,.0006)*.5,row*.25);height-=(DASH(seam,.0010)+row*.5)*.00020;
+    } else if(i.kind==reflective) {
+        // A silver band. Under its clear face lie rows of tiny diamonds.
+        float2 cell=float2(st.x+st.y,st.x-st.y)/.0046,at=abs(fract(cell)-.5);
+        float net=smoothstep(.44,.49,max(at.x,at.y))*CLEAR(.0030);
+        base*=(1.-.22*net)*(1.+.10*worn);
+        height=net*.00005+worn*.00016;
+        rough=.36;f0=.10;sheen=.2;round=.04;
+        float row=DASH(hem-.0024,.00036)*dash;groove=row*.35;height-=row*.00012;
+    } else if(i.kind==rubber) {
+        height=noise(st*1400.)*.00003*CLEAR(.0012);rough=.40;f0=.042;sheen=.15;round=.03;
+        base*=.92+.16*noise(st*300.);
+    } else if(i.kind==metal_) {
+        height=noise(float2(st.x*2600.,st.y*160.))*.00001*CLEAR(.0008);rough=.26;f0=.55;sheen=0.;round=0.;base*=.30;
+    } else if(i.kind==glass) {
+        rough=.07;f0=.045;sheen=0.;round=0.;
+    } else if(i.kind==print_) {
+        rough=.62;f0=.035;sheen=.2;round=.05;
+        base*=.95+.10*noise(st*900.);
     } else if(i.kind==leather) {
         height=noise(st*700.)*.00006;rough=.42;f0=.045;sheen=.1;
         base*=.85+.3*noise(st*160.);
@@ -255,14 +354,23 @@ float3 cloth(Lit i,constant Shot& s,float3 n,bool inside,float ao,Air air,textur
     l+=(base*.7+.010)*edge*sheen*(around(m,i.pos,ao)+SUNLIGHT*.3*air.cast*saturate(dot(m,sun())+.3));
     l+=glint(m,i.pos,rough,f0,air)*(.4+.6*ao);
     l+=seen(env,i.pos,reflect(-air.v,m),saturate(rough*1.15))*gleam(f0,rough,nv)*ao*ao*.8;
+    if(i.kind==vest)l+=base*float3(.06,.13,.00)*around(m,i.pos,ao).b*2.;
+    if(i.kind==reflective) {
+        // It throws light back to where it came from: some of the sky behind the player, and most of a torch.
+#ifdef DUSK
+        l+=base*(.10+.22*nv)*float3(.80,.90,1.)*ao;
+#else
+        l+=base*(.20+.40*nv)*float3(.86,.93,1.)*ao;
+#endif
+    }
     return l;
     #undef CLEAR
 }
 #undef DASH
-// The sheet of the skin: the face above the hands, colour to the left and relief to the right. As in pack.py.
+// The sheet of the skin: the face above the hands, with the relief as its fourth channel.
 constant float FACE=1200./1570.;
 constant float4 HANDS=float4(.355,.795,.770,.995);
-float3 skin(Lit i,constant Shot& s,float3 n,float ao,Air air,texture2d<float> env,texture2d<float> atlas,
+float3 skin(Lit i,constant Shot& s,constant Moment& now,float3 n,float ao,Air air,texture2d<float> env,texture2d<float> atlas,
             texture2d<float> photo) {
     float3 base=i.albedo,m=n;
     float2 q=float2(i.rest.x+i.rest.y*.6,i.rest.z);
@@ -273,9 +381,9 @@ float3 skin(Lit i,constant Shot& s,float3 n,float ao,Air air,texture2d<float> en
         // The sheet covers head and throat. The neck below it has its colour from the points.
         float2 on=i.st*2.,rim=min(on,1.-on);
         float in=smoothstep(.004,.05,min(rim.x,rim.y));
-        float2 uv=clamp(on,.002,.998)*float2(.5,FACE);
-        base=mix(base,pow(atlas.sample(fine,uv).rgb,float3(2.2)),in);
-        float relief=mix(.62,atlas.sample(fine,uv+float2(.5,0)).g,in);
+        float4 sheet=atlas.sample(fine,clamp(on,.002,.998)*float2(1,FACE));
+        base=mix(base,pow(sheet.rgb,float3(2.2)),in);
+        float relief=mix(.62,sheet.a,in);
         // Pores between the points of the sheet.
         float pore=(noise(q*2100.)*.6+noise(q*float2(3300.,3100.)+7.)*.4-.5)*close;
         m=bumped(n,i.pos,relief*.0013+pore*.00004);
@@ -283,25 +391,42 @@ float3 skin(Lit i,constant Shot& s,float3 n,float ao,Air air,texture2d<float> en
         rough=mix(.56,.43,smoothstep(.45,.72,relief));
         oil=.62+.6*smoothstep(.5,.75,relief);
     } else {
-        float2 on=(i.st-HANDS.xy)/(HANDS.zw-HANDS.xy),uv=clamp(on,.002,.998)*float2(.5,1.-FACE)+float2(0,FACE);
+        float2 on=(i.st-HANDS.xy)/(HANDS.zw-HANDS.xy),uv=clamp(on,.002,.998)*float2(1,1.-FACE)+float2(0,FACE);
         float3 c=pow(photo.sample(tex,i.st).rgb,float3(2.2)),wide=pow(photo.sample(tex,i.st,level(4.)).rgb,float3(2.2));
-        float3 hand=pow(atlas.sample(fine,uv).rgb,float3(2.2));
-        float relief=atlas.sample(fine,uv+float2(.5,0)).g;
+        float4 sheet=atlas.sample(fine,uv);
+        float3 hand=pow(sheet.rgb,float3(2.2));
+        float relief=sheet.a;
         // No triangle lies on both sides of the edge of the hands.
         bool in=all(on>=0.)&&all(on<=1.);
         base=in?hand:base*clamp(c/max(wide,.02),.72,1.2);
         m=bumped(n,i.pos,noise(q*1500.)*.00005*close+noise(q*float2(620.,700.))*.00009*near+(in?relief*.0013:noise(q*95.)*.0004));
-        rough=.50;oil=.75;
+        // Towards the shoulders it goes over into the skin of the neck.
+        float high=smoothstep(1.15,1.38,i.rest.z);
+        rough=mix(.50,.47,high);oil=mix(.75,.90,high);
     }
     base*=1.+float3(.03,-.05,-.06)*(noise(q*38.)*.6+noise(q*120.)*.4-.5);
+    // Water on skin is a smooth film with some drops, which dries in patches.
+    float wet=soaked(i.rest,now);
+    if(wet>0.) {
+        wet*=now.wet.z*smoothstep(.18,.55,noise(q*float2(31.,17.))*.7+noise(q*110.)*.3+.12);
+        base*=1.-.12*wet;rough*=1.-.38*wet;oil+=1.1*wet;
+    }
     float nv=saturate(dot(m,air.v));
     float3 warm,l=base*fallen(n,m,float3(.34,.17,.10),i.pos,ao,air,warm);
     // Light that has gone round inside comes out red, most where little else reaches.
+#ifdef DUSK
+    l*=mix(float3(1.14,.98,.95),float3(1.),smoothstep(.15,.85,ao));
+#else
     l*=mix(float3(1.32,.96,.90),float3(1.),smoothstep(.15,.85,ao));
+#endif
     l+=base*float3(.62,.20,.09)*pow(1.-nv,3.)*saturate(.35+dot(-air.v,sun()))*air.cast*SUNLIGHT*.5;
 #ifdef DUSK
     // A face keeps some of its warmth, or it would look like chalk under so blue a sky.
+#ifdef TARN
+    l=l*float3(1.,.965,.93)+base*float3(.016,.005,.0)*ao;
+#else
     l=l*float3(.98,.88,.78)+base*float3(.022,.008,.0)*ao;
+#endif
     // The lamps are orange already. More red on top of that, and she would glow.
     l+=base*warm*float3(.94,1.04,1.22);
 #else
@@ -327,8 +452,8 @@ float3 ball(Lit i,constant Shot& s,constant Moment& now,float3 n,float ao,Air ai
     float2 at=float2(dot(off,across),dot(off,up))-float2(dot(look,across),dot(look,up))*.16*smoothstep(1.,.6,r);
     float in=length(at),a=atan2(at.y,at.x);
     float fibre=noise(float2(a*9.+side*7.,in*2.))*.6+noise(float2(a*23.,in*3.+4.))*.4;
-    // Grey blue, with a paler ring and a trace of brown round the pupil.
-    float3 iris=mix(float3(.150,.135,.100),float3(.130,.178,.205),smoothstep(.40,.62,in+.12*fibre));
+    // One colour round the pupil and another at the rim.
+    float3 iris=mix(now.iris[0].rgb,now.iris[1].rgb,smoothstep(.40,.62,in+.12*fibre));
     iris*=.50+1.0*fibre;
     iris*=1.-.70*smoothstep(.76,1.,in);
     iris*=1.+.60*smoothstep(.1,-.8,at.y);
@@ -349,8 +474,9 @@ float3 ball(Lit i,constant Shot& s,constant Moment& now,float3 n,float ao,Air ai
 }
 // The light one hair sends to the lens: from its surface, through it, and once round inside it.
 // After Marschner and Karis, as in Tools/Pool/desk.py, for one direction of light.
-float3 shine(float3 l,float3 v,float3 t,float3 tone,float past) {
-    constexpr float shift=.035,rough=.30;
+// `clear` is how much of the light from the surface and through the hair gets past the hairs beside it.
+float3 shine(float3 l,float3 v,float3 t,float3 tone,float past,float rough,float clear) {
+    constexpr float shift=.035;
     float sl=clamp(dot(t,l),-1.,1.),sv=clamp(dot(t,v),-1.,1.);
     float cd=cos(.5*abs(asin(sv)-asin(sl)));
     float3 lp=l-sl*t,vp=v-sv*t;
@@ -358,9 +484,9 @@ float3 shine(float3 l,float3 v,float3 t,float3 tone,float past) {
     #define BELL(b,x) (exp(-.5*(x)*(x)/((b)*(b)))/(2.5066*(b)))
     #define EDGE(c) (.0465+.9535*pow(1.-saturate(c),5.))
     float m=BELL(rough*rough*1.414*max(half_,.25),sl+sv+4.*shift*(half_*sqrt(1.-sv*sv)));
-    float3 c=m*.25*half_*EDGE(sqrt(saturate(.5+.5*dot(v,l))))*2.*past;
+    float3 c=m*.25*half_*EDGE(sqrt(saturate(.5+.5*dot(v,l))))*2.*past*clear;
     float n=1.19/cd+.36*cd,h=half_*(1.+(.6-.8*phi)/n),f=EDGE(cd*sqrt(saturate(1.-h*h)));
-    c+=BELL(rough*rough*.5+.03,sl+sv-shift)*(1.-f)*(1.-f)*exp(-3.65*phi-3.98)*.6*pow(tone,float3(.5*sqrt(saturate(1.-h*h/(n*n)))/cd))*sqrt(past);
+    c+=BELL(rough*rough*.5+.03,sl+sv-shift)*(1.-f)*(1.-f)*exp(-3.65*phi-3.98)*.6*pow(tone,float3(.5*sqrt(saturate(1.-h*h/(n*n)))/cd))*sqrt(past)*clear*clear;
     f=EDGE(cd*.5);
     c+=BELL(rough*rough*2.,sl+sv-4.*shift)*(1.-f)*(1.-f)*f*exp(17.*phi-16.78)*pow(tone,float3(.8/cd))*past;
     #undef BELL
@@ -391,19 +517,17 @@ vertex near::Lit nearing(uint id [[vertex_id]],device const near::Point* data [[
     int kind=v.colour.w;
     float3 c=float3(v.colour.xyz)/255.;
     float2 st=float2(v.st)/32767.;
-    if(kind>=near::stripes&&kind<=near::tape)st*=2.;
+    if(near::isSewn(kind)) {st*=2.;extra.x=mix(extra.x,v.extra.w/255.,now.more.w);}
+    else if(kind==near::arm)extra.x=mix(extra.x,extra.y,now.more.w);
     return {project(p,s),p,m,float3(v.p),c*c,st,extra,kind};
 }
-fragment float4 nearby(near::Lit i [[stage_in]],constant Shot& s [[buffer(1)]],constant float4x4& joint [[buffer(2)]],
-                       constant near::Moment& now [[buffer(5)]],constant Stir& q [[buffer(6)]],
-                       texture2d<float> env [[texture(0)]],texture2d<float> photo [[texture(1)]],
-                       depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],
-                       texture2d<float> atlas [[texture(20)]],bool clockwise [[front_facing]]) {
-    using namespace near;
+namespace near {
+float3 lit(Lit i,constant Shot& s,constant float4x4& joint,constant Moment& now,constant Stir& q,texture2d<float> env,
+           texture2d<float> photo,depth2d<float> depth,depth2d<float> portrait,texture2d<float> atlas,bool clockwise) {
     Air air;
     air.v=normalize(s.eye.xyz-i.pos);
     float3 n=normalize(i.n);
-    bool sewn=i.kind>=stripes&&i.kind<=tape,inside=sewn&&!outside(clockwise,s);
+    bool sewn=isSewn(i.kind),inside=sewn&&!outside(clockwise,s);
     if(inside)n=-n;
     n=normalize(n+air.v*max(0.,.06-dot(n,air.v)));
     air.cast=shadow(depth,portrait,i.pos,n,i.clip.xy,s);
@@ -413,32 +537,53 @@ fragment float4 nearby(near::Lit i [[stage_in]],constant Shot& s [[buffer(1)]],c
     air.lamps=1.;
 #endif
     float ao=i.extra.x;
+#ifdef DUSK
+    // Lamps behind somebody light the rim of the head, but not the hollow between the lips.
+    if(i.kind==head) {
+        float3 d=worldly(normalize(float3(0,-1.3,2.17)-stall(i.pos)));
+        air.lamps*=mix(1.,smoothstep(.25,.75,ao),saturate(-2.*dot(d,air.v)));
+    }
+#endif
     float3 l;
     // The back of the skin shows only when she opens her mouth.
     if(i.kind==head&&!outside(clockwise,s))l=i.albedo*float3(.030,.012,.010);
-    else if(i.kind<=arm)l=skin(i,s,n,ao,air,env,atlas,photo);
-    else if(sewn)l=cloth(i,s,n,inside,ao,air,env);
+    else if(i.kind<=arm)l=skin(i,s,now,n,ao,air,env,atlas,photo);
+    else if(sewn)l=cloth(i,s,now,n,inside,ao,air,env);
     else if(i.kind==eye)l=ball(i,s,now,n,ao,air,joint,env);
     else {
         // Teeth and tongue sit in the shade of the lips.
-        float deep=ao*saturate(.35+1.6*now.face[0].x);
-        l=i.albedo*fallen(n,n,float3(.3,.2,.15),i.pos,deep,air)*saturate(deep*2.2)+seen(env,i.pos,reflect(-air.v,n),.3)*gleam(.04,.3,saturate(dot(n,air.v)))*deep*.6;
+        float deep=ao*saturate(.35+1.6*now.face[0].x),front=smoothstep(.15,.60,dot(n,air.v));
+        // A lamp behind their head does not reach in there.
+        air.lamps*=front;
+        l=i.albedo*fallen(n,n,float3(.3,.2,.15),i.pos,deep,air)*saturate(deep*2.2)+seen(env,i.pos,reflect(-air.v,n),.3)*gleam(.04,.3,saturate(dot(n,air.v)))*deep*.6*front;
+#ifdef DUSK
+        // Teeth are more yellow than one thinks, and under a blue sky they would look like chalk.
+        l*=float3(.86,.76,.63);
+#endif
     }
     if(q.beacon.w>0.)l+=i.albedo*1.6*flash(i.pos,n,q);
 #ifdef DUSK
-    l+=i.albedo*torchlight(n,i.pos,s);
+    l+=i.albedo*torchlight(n,i.pos,s)*(i.kind==reflective?4.:1.);
 #endif
-    return near::kept(develop(l),i.clip,s);
+    return l;
+}
+}
+#define SOMEBODY near::Lit i [[stage_in]],constant Shot& s [[buffer(1)]],constant float4x4& joint [[buffer(2)]],\
+    constant near::Moment& now [[buffer(5)]],constant Stir& q [[buffer(6)]],\
+    texture2d<float> env [[texture(0)]],texture2d<float> photo [[texture(1)]],\
+    depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]],\
+    texture2d<float> atlas [[texture(20)]],bool clockwise [[front_facing]]
+fragment float4 nearby(SOMEBODY) {
+    return near::kept(develop(near::lit(i,s,joint,now,q,env,photo,depth,portrait,atlas,clockwise)),i.clip,s);
 }
 // A hair is much thinner than a pixel. It is drawn one pixel wide and covers as much of it as it should,
 // so that it neither breaks up nor crawls.
-vertex near::Strand combed(uint id [[vertex_id]],device const near::Hair* data [[buffer(0)]],
-                           constant Shot& s [[buffer(1)]],device const float4x4* poses [[buffer(2)]],
-                           device const packed_short3* morphs [[buffer(3)]],constant near::Moment& now [[buffer(5)]],
-                           constant Stir& q [[buffer(6)]],
-                           depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]) {
+kernel void comb(uint k [[thread_position_in_grid]],device const near::Hair* data [[buffer(0)]],
+                 constant Shot& s [[buffer(1)]],device const float4x4* poses [[buffer(2)]],
+                 device const packed_short3* morphs [[buffer(3)]],constant near::Moment& now [[buffer(5)]],
+                 constant Stir& q [[buffer(6)]],device near::Spun* spun [[buffer(7)]],
+                 depth2d<float> depth [[texture(4)]],depth2d<float> portrait [[texture(11)]]) {
     using namespace near;
-    uint k=id/2;
     device const Hair& a=data[k];
     device const Hair& before=data[a.flags&4?k:k-1];
     device const Hair& after=data[a.flags&8?k:k+1];
@@ -465,11 +610,15 @@ vertex near::Strand combed(uint id [[vertex_id]],device const near::Hair* data [
     // The last group fades in, so that no hairs come and go while she sways.
     if(k>=uint(now.more.y))wide*=now.more.z;
     float drawn=max(wide,1.05);
-    clip.xy+=float2(-way.y,way.x)*(id&1?.5:-.5)*drawn/picture*clip.w;
+    float2 edge=float2(-way.y,way.x)*.5*drawn/picture*clip.w;
     float seed=a.seed/255.,white=a.tone/255.,open=a.open/255.;
     float3 v=normalize(s.eye.xyz-p);
-    // From a dark brown grey to white. Each hair has a warmth of its own.
-    float3 tone=mix(float3(.048,.042,.038),float3(.40,.395,.385),white)*(1.+.10*(seed-.5)*float3(1.,.2,-1.));
+    // From the darkest of their hairs to the lightest. Each has a warmth of its own.
+    float3 tone=mix(kind==0?now.hair[0].rgb:now.brow[0].rgb,kind==0?now.hair[1].rgb:now.brow[1].rgb,white)*(1.+.10*(seed-.5)*float3(1.,.2,-1.));
+    // Wet hair lies smooth, and its light is narrow.
+    float rough=mix(.30,.19,kind==0?now.wet.y:0.);
+    // White hair hands on what falls on it. Dark hair swallows most of it, and keeps its colour.
+    float clear=mix(kind==0?.14:.18,1.,smoothstep(.20,.60,dot(kind==0?now.hair[1].rgb:now.brow[1].rgb,float3(.333))));
     float cast=1.,lamps=1.;
     constexpr sampler near_(filter::linear,compare_func::less_equal,address::clamp_to_edge);
 #ifdef DUSK
@@ -489,16 +638,16 @@ vertex near::Strand combed(uint id [[vertex_id]],device const near::Hair* data [
     // Hair before a point takes light away, less on the side that faces the light.
     #define PAST(l) pow(open,1.25-.95*dot(out,l))
     float3 c=0.;
-    if(cast>0.)c+=SUNLIGHT*M_PI_F*shine(sun(),v,t,tone,PAST(sun()))*cast;
+    if(cast>0.)c+=SUNLIGHT*M_PI_F*shine(sun(),v,t,tone,PAST(sun()),rough,clear)*cast;
     // The rest of what is around, from six sides.
     float3 side=normalize(cross(float3(0,0,1),v)),ahead=normalize(float3(v.xy,.25)),up=float3(0,0,1);
     float3 from[6]={up,normalize(side+up*.4),normalize(-side+up*.4),ahead,normalize(-ahead+up*.6),-up};
-    for(int i=0;i<6;i++)c+=around(from[i],p,1.)*(2.*M_PI_F/3.)*shine(from[i],v,t,tone,PAST(from[i]));
+    for(int i=0;i<6;i++)c+=around(from[i],p,1.)*(2.*M_PI_F/3.)*shine(from[i],v,t,tone,PAST(from[i]),rough,clear);
 #ifdef DUSK
     float3 at=stall(p);
     for(int i=0;i<2;i++) {
         float3 l;float power=lamp(i,at,l);
-        if(power>.01)c+=LAMPLIGHT*(power/(1.+.55*power))*M_PI_F*shine(l,v,t,tone,PAST(l))*lamps;
+        if(power>.01)c+=LAMPLIGHT*(power/(1.+.55*power))*M_PI_F*shine(l,v,t,tone,PAST(l),rough,clear)*lamps;
     }
     c+=tone*torchlight(out,p,s);
 #endif
@@ -506,13 +655,25 @@ vertex near::Strand combed(uint id [[vertex_id]],device const near::Hair* data [
     if(q.beacon.w>0.)c+=tone*1.6*flash(p,out,q);
     // Brows and lashes lie in the hollow of the eye. At dusk the light comes from above, and finds even less of them.
 #ifdef DUSK
-    if(kind>0)c*=kind==1?.26:.16;
+    // Under so blue a sky brows would turn blue, too, where they lie flat.
+#ifdef TARN
+    if(kind>0)c*=kind==1?float3(.34,.32,.30):float3(.18);
+#else
+    if(kind>0)c*=kind==1?float3(.30,.26,.215):float3(.16);
+#endif
 #else
     if(kind>0)c*=kind==1?.42:.22;
     // A lock before her ear lies alone in the light from the hatch. It may shine, not blaze.
     else c/=1.+1.6*max(0.,dot(c,float3(.333))-.20);
 #endif
-    return {clip,c,min(1.,wide/drawn),seed};
+    spun[k]={clip,c,min(1.,wide/drawn),edge,seed,0.};
+}
+// The light is worked out once for each point, not for either edge of the ribbon.
+vertex near::Strand combed(uint id [[vertex_id]],device const near::Spun* spun [[buffer(0)]]) {
+    device const near::Spun& a=spun[id/2];
+    float4 clip=a.clip;
+    clip.xy+=id&1?a.edge:-a.edge;
+    return {clip,float3(a.light),a.cover,a.seed};
 }
 fragment Covered tress(near::Strand i [[stage_in]],constant Shot& s [[buffer(1)]]) {
     int count=int(s.dimensions.z+.5);

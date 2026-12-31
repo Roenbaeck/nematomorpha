@@ -739,6 +739,7 @@ def look():
     show(person, pieces, views, folder/said.get('tag', 'try'), pose=pose, size=size, samples=int(said.get('samples', 28)))
 
 
-for step in steps:
-    if step in ('groom', 'check', 'look'):
-        globals()[step]()
+if __name__ == '__main__':
+    for step in steps:
+        if step in ('groom', 'check', 'look'):
+            globals()[step]()

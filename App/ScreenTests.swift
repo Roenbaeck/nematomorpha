@@ -85,6 +85,7 @@ final class ScreenTests: XCTestCase {
         tap("You’re thinking about Tomas, aren’t you?", 38)
         tap("I keep thinking about it too", 34)
         XCTAssertTrue(app.staticTexts["Round the other side"].waitForExistence(timeout: 24))
+        XCTAssertTrue(app.buttons["Go on"].exists)
         tap("Play again")
         XCTAssertTrue(app.buttons["Check your phone"].waitForExistence(timeout: 28))
         app.terminate()
@@ -625,6 +626,64 @@ final class ScreenTests: XCTestCase {
         play(app, "Road", "A second or two", timeout: 40)
         play(app, "Kitchen", "Go on", timeout: 40)
         XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout: 20))
+        app.terminate()
+    }
+
+    /// Chapter Two, scene 2, up to the open doors.
+    @MainActor
+    func testBoathouses() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--boathouses-test"]
+        app.launch()
+        play(app, "Water", "Down to the water", timeout: 50)
+        play(app, "Voice", "Where are you?", timeout: 40)
+        play(app, "Gravel", "Along the gravel", timeout: 30)
+        play(app, "Gap", "Call Elin", timeout: 40)
+        play(app, "Round", "Round the other side", timeout: 30)
+        let handle = app.buttons["The door handle"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 60))
+        play(app, "Doors", nil)
+        // Drawn by a finger it catches on the gravel. Two touches lift it and pull it open.
+        let grip = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grip.press(
+            forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: 200,
+            thenHoldForDuration: 0.1)
+        XCTAssertTrue(handle.exists)
+        play(app, "Caught", nil)
+        for _ in 0..<2 {
+            XCTAssertTrue(handle.waitForExistence(timeout: 12))
+            handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.buttons["The trailer"].waitForExistence(timeout: 40))
+        // Stopping here and coming back finds the doors open.
+        app.terminate()
+        app.launchArguments = ["--boathouses-test", "--keep"]
+        app.launch()
+        play(app, "Blue", "The inside of the door", timeout: 40)
+        play(app, "Open end", "The open end", timeout: 20)
+        play(app, "Where they stood", "The end of the gravel", timeout: 20)
+        XCTAssertTrue(app.buttons["The trailer"].waitForExistence(timeout: 20))
+        app.terminate()
+    }
+
+    /// The same scene from the trailer to the card at its end.
+    @MainActor
+    func testBoathousesHome() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--boathouses-test", "--boathouses-from=haul"]
+        app.launch()
+        // Without a hand on the handle the wheel meets the post.
+        play(app, "Oar", "The oar", timeout: 60)
+        play(app, "Question", "What happened?", timeout: 75)
+        play(app, "Paper", "Read it", timeout: 60)
+        XCTAssertTrue(app.staticTexts["Man dies after being brought ashore"].waitForExistence(timeout: 5))
+        play(app, "Road", "Put the phone away")
+        play(app, "Doors", "The open doors", timeout: 40)
+        XCTAssertTrue(app.staticTexts["The last thing in the kiosk"].waitForExistence(timeout: 30))
+        play(app, "Again", "Play again")
+        XCTAssertTrue(app.buttons["Down to the water"].waitForExistence(timeout: 50))
         app.terminate()
     }
 

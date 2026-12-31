@@ -49,6 +49,8 @@
         var time: Double?
         var wears, sheds: [String]?
         var soaked, mouth: Float?
+        /// The thing that carries them, by its name in `moves`.
+        var on: String?
       }
       let eye, aim: [Float]
       var reach: Float?
@@ -62,8 +64,12 @@
       /// The sweatshirt in the player's hands: left and right sleeve, how far it is held up, and the
       /// seconds since the sleeves were let go.
       var sleeves: [Float]?
+      /// Where the doors, the trailer and the boat are: x, y, z, then turn, pitch and roll in degrees.
+      var moves: [String: [Float]]?
     }
     private let sheet: Sheet
+    /// Whether the sheet describes the boathouses, which are another world than the beach.
+    public var inTheForest: Bool { sheet.hour == Hour.still.rawValue }
     public init(_ file: String) throws {
       sheet = try JSONDecoder().decode(Sheet.self, from: Data(contentsOf: URL(fileURLWithPath: file)))
       guard sheet.eye.count == 3, sheet.aim.count == 3 else { throw CocoaError(.fileReadCorruptFile) }
@@ -83,6 +89,16 @@
       shot.later = sheet.later ?? false
       shot.props = Set(sheet.props ?? [])
       shot.gone = Set(sheet.gone ?? [])
+      if shot.hour == .still {
+        shot.moves = Boathouse.still
+        for (prop, at) in sheet.moves ?? [:] where at.count >= 3 {
+          let q = at.dropFirst(3).map { $0 * .pi / 180 } + [0, 0, 0]
+          shot.moves[prop] = Boathouse.place(.init(at[0], at[1], at[2]), turn: q[0], pitch: q[1], roll: q[2])
+        }
+        if sheet.moves?["trailer"] != nil, let at = shot.moves["trailer"] {
+          for (wheel, place) in Boathouse.wheels(at) where sheet.moves?[wheel] == nil { shot.moves[wheel] = place }
+        }
+      }
       shot.stir.bare = sheet.bare ?? false
       if let q = sheet.sleeves, q.count >= 3 {
         let swing: Float = q.count > 3 ? q[3] + Float(time) : -1
@@ -91,7 +107,7 @@
       }
       shot.people = (sheet.people ?? []).map {
         Person(
-          id: $0.id, acts: [ActCue(act: $0.act, time: ($0.time ?? 0) + time)], mouth: $0.mouth ?? 0,
+          id: $0.id, acts: [ActCue(act: $0.act, time: ($0.time ?? 0) + time, frame: $0.on.flatMap { shot.moves[$0] })], mouth: $0.mouth ?? 0,
           soaked: $0.soaked ?? 0, wears: Set($0.wears ?? []), sheds: Set($0.sheds ?? []))
       }
       return shot
@@ -177,6 +193,39 @@
     public func overlay(_ bytes: inout Data, width: Int, height: Int) {
       let hud = EveningOverlay(model: model, captions: true, send: { _ in })
       lay(hud, over: &bytes, width: width, height: height)
+    }
+  }
+
+  @MainActor public struct BoathousePreview: ScenePreview {
+    private var model: BoathouseSequence
+    private let explores: Bool, straight: Bool
+    private let photo: CGImage?
+    public var shot: PierShot { model.shot }
+    public var place: (String, Double) { (model.stretch.rawValue, model.elapsed) }
+    /// With `patient` the player does nothing. With `straight` they go with Elin, and steer the trailer well.
+    public init(_ renderer: PierRenderer, from start: String?, patient: Bool = false, straight: Bool = false) throws {
+      model = BoathouseSequence(
+        script: try Line.load("Boathouses/Lines.json"),
+        from: .init(stretch: start.flatMap(BoathouseStretch.init(rawValue:)) ?? .arrive, called: start != nil && start != "arrive"))
+      explores = !patient
+      self.straight = straight
+      photo = try? renderer.still(BoathouseSequence.photograph, width: 900, height: 600)
+    }
+    public mutating func advance(to time: Double) {
+      while model.now < time - 1e-6 {
+        if explores, let choice = straight ? model.shortcut ?? model.suggestion : model.suggestion { model.act(choice) }
+        model.advance(by: min(1 / 30.0, time - model.now))
+      }
+    }
+    public func overlay(_ bytes: inout Data, width: Int, height: Int) {
+      let hud = BoathouseOverlay(model: model, captions: true, photo: photo, send: { _ in })
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+    /// One row per audible source at the current exposure, for the offline mix.
+    public var soundtrack: [String] {
+      model.heard.map { voice in
+        "\(model.now) Boathouses/\(voice.name) \(voice.since) \(model.level(voice.name)) \(BoathouseSequence.loops.contains(voice.name) ? 1 : 0)"
+      }
     }
   }
 

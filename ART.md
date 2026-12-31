@@ -1,6 +1,6 @@
 # Behind the kitchen scene
 
-For the scenes on the beach, see [Both feet off the ground](Tools/Opening/README.md), [The man in the shirt](Tools/Shallows/README.md) and [Who else was in the water?](Tools/Evening/README.md).
+For the scenes on the beach, see [Both feet off the ground](Tools/Opening/README.md), [The man in the shirt](Tools/Shallows/README.md) and [Who else was in the water?](Tools/Evening/README.md). For the forest lake in Chapter Two, see [Round the other side](Tools/Boathouses/README.md).
 
 ## Staging
 

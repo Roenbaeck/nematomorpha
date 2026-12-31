@@ -20,7 +20,7 @@ root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root/'Tools/Audio'))
 scenes = ('Evening', 'Morning')
 # What the ear does not find in its dictionary, in words that it knows.
-HEARD = {'tomas': 'thomas'}
+HEARD = {'tomas': 'thomas', 'johan': 'johann', 'elin': 'ellen', 'talluddsvägen': 'tall loose vague en'}
 # PocketSphinx is built for one version of Python, which need not have NumPy.
 PYTHON = shutil.which('python3.12') or sys.executable
 EAR = """
@@ -52,7 +52,7 @@ def shapes(job):
     scene, name, text, count = job
     from articulation import TAKES, curves
     clip = root/'Sources/Kitchen/Stage'/scene/(name+'.m4a')
-    words = re.sub(r"[^a-z' ]", ' ', text.lower().replace('’', "'").replace('-', ' ')).split()
+    words = re.sub(r"[^a-zåäö' ]", ' ', text.lower().replace('’', "'").replace('-', ' ')).split()
     low = (np.clip(sound(clip, 16000), -1, 1)*24000).astype('<i2').tobytes()
     said = subprocess.run([PYTHON, '-c', EAR, str(root/'work/alignment'), ' '.join(HEARD.get(w, w) for w in words)],
                           input=low, check=True, capture_output=True).stdout
@@ -66,6 +66,8 @@ def shapes(job):
     if last[1] in 'PBM' and end-.02 <= last[0] < end+.15:
         end = min(last[0]+.06, len(full)/24000-.05)
     marks = [m for m in marks if m[0] < end-.02]+[(end, '-')]
+    # A sound the ear gave no time to would have no loudness either.
+    marks = [m for m, n in zip(marks, marks[1:]+[(9e9, '')]) if int(n[0]*100) > int(m[0]*100)]
     TAKES[name] = ' '.join(f'{int(a*100)}{b}' for a, b in marks)
     if len(full)/24000-loud[-1] > .95:
         full = full[:int((loud[-1]+.9)*24000)]

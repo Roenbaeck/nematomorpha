@@ -17,8 +17,8 @@ private struct NearFiles {
 }
 
 /// A damaged or half-written file would read outside a buffer on the GPU, where nothing stops it.
-@Test func nearFilesHoldTogether() throws {
-  let files = try NearFiles("Maj"), index = files.index
+@Test(arguments: Near.met) func nearFilesHoldTogether(who: String) throws {
+  let files = try NearFiles(who.capitalized), index = files.index
   let points = index.points[1] / NearIndex.point, moved = index.morphs[1] / (11 * 6)
   #expect(points * NearIndex.point == index.points[1])
   #expect(moved * 66 == index.morphs[1])
@@ -37,7 +37,14 @@ private struct NearFiles {
     else { Issue.record("Point \(i) is wrong: \(weights) \(joints) \(morph)"); return }
     kinds.insert(files.load(index.points, at + 31, as: UInt8.self))
   }
-  #expect(kinds.isSuperset(of: [0, 1, 2, 3, 9, 10, 11]), "skin, shirt, apron, eyes and mouth")
+  #expect(kinds.isSuperset(of: [0, 1, 9, 10, 11]), "skin, eyes and mouth")
+  #expect(!kinds.isDisjoint(with: [2, 12, 15]), "something to wear")
+  // Every part has less to draw the farther away it is, and lies inside the file.
+  for part in index.parts {
+    #expect(zip(part.levels, part.levels.dropFirst()).allSatisfy { $0.off < $1.off && $0.count >= $1.count })
+    #expect(part.levels.allSatisfy { $0.count % 3 == 0 && $0.first >= 0 && ($0.first + $0.count) * 4 <= index.triangles[1] })
+    #expect(part.levels[0].count > 0 && part.level(620).count >= part.level(60).count)
+  }
   // Directions fill a square, 16 bits each way. Closed eyes only turn what lies on the lids.
   var turned = 0
   for i in 0..<points where files.load(index.points, i * NearIndex.point + 31, as: UInt8.self) == 0 {
@@ -74,14 +81,38 @@ private struct NearFiles {
   #expect(zip(index.share, index.share.dropFirst()).allSatisfy(<))
 }
 
-@Test func everyLineOfMajHasLips() throws {
-  for scene in ["Evening", "Morning"] {
-    let lines = try Line.load("\(scene)/Lines.json").filter { $0.value.who == "maj" }
+/// What the evening lets them put on has to exist in the finer version too, or a shirt would be missing.
+@Test func nearPeopleWearWhatTheStoryAsks() throws {
+  struct People: Decodable { let people: [String: Cast.Member] }
+  let people = try JSONDecoder().decode(People.self, from: Data(contentsOf: Resources.url("Pier/Cast.json"))).people
+  let parts = try Dictionary(uniqueKeysWithValues: Near.met.map { ($0, try NearFiles($0.capitalized).index.parts) })
+  for (who, parts) in parts {
+    let extra = Set(try #require(people[who]).parts.filter { $0.extra == true }.map(\.name))
+    #expect(Set(parts.flatMap { [$0.on, $0.off] }).subtracting([""]).isSubset(of: extra), "\(who)")
+  }
+  var story = EveningSequence(script: try Line.load("Evening/Lines.json")), met: Set<String> = []
+  while story.stretch != .end, story.now < 500 {
+    if let choice = story.suggestion { story.act(choice) }
+    story.advance(by: 1 / 10.0)
+    for person in story.shot.people {
+      guard let own = parts[person.id] else { continue }
+      met.insert(person.id)
+      let known = Set(own.map(\.on))
+      guard person.wears.isSubset(of: known) else { Issue.record("\(person.id) wears \(person.wears) at \(story.now)"); return }
+    }
+  }
+  #expect(met == Set(Near.met))
+}
+
+/// Anders says nothing in the evening.
+@Test(arguments: Near.met.filter { $0 != "anders" }) func everyLineHasLips(who: String) throws {
+  for scene in who == "maj" ? ["Evening", "Morning"] : ["Evening"] {
+    let lines = try Line.load("\(scene)/Lines.json").filter { $0.value.who == who }
     #expect(!lines.isEmpty)
     for (name, line) in lines {
       let lips = try #require(line.lips, "\(scene) \(name)")
       #expect(lips.count == line.mouth.count)
-      #expect(lips.map(\.jaw).max()! > 0.15, "She speaks in \(scene) \(name)")
+      #expect(lips.map(\.jaw).max()! > 0.15, "They speak in \(scene) \(name)")
       #expect(lips.first!.jaw < 0.1 && lips.last!.jaw < 0.05)
       #expect(line.lips(at: -0.1) == nil && line.lips(at: line.seconds + 1) == nil)
     }
@@ -221,8 +252,8 @@ private struct Speech {
 }
 
 /// How much of a pupil the player sees past the lids. It counts lines from the player's eye to places on the pupil.
-@Test func majLooksWithOpenEyes() throws {
-  let files = try NearFiles("Maj"), index = files.index
+@Test(arguments: Near.met) func nearPeopleLookWithOpenEyes(who: String) throws {
+  let files = try NearFiles(who.capitalized), index = files.index
   let count = index.points[1] / NearIndex.point
   func kind(_ i: Int) -> UInt8 { files.load(index.points, i * NearIndex.point + 31, as: UInt8.self) }
   func place(_ i: Int) -> SIMD3<Float> {
@@ -240,8 +271,9 @@ private struct Speech {
   for (side, middle) in index.eyes.enumerated() {
     let ball = (0..<count).filter { kind($0) == 9 && simd_distance(place($0), middle) < 0.02 }
     let radius = ball.map { simd_distance(place($0), middle) }.sorted()[ball.count / 2]
-    let lids = (0..<index.triangles[1] / 12).map { t in
-      (0..<3).map { Int(files.load(index.triangles, t * 12 + $0 * 4, as: UInt32.self)) }
+    // Only what is drawn this close. The coarsest lids are for shadows, and hang where they like.
+    let lids = index.parts.map { $0.levels[0] }.flatMap { l in stride(from: l.first, to: l.first + l.count, by: 3) }.map { t in
+      (0..<3).map { Int(files.load(index.triangles, (t + $0) * 4, as: UInt32.self)) }
     }.filter { $0.allSatisfy { kind($0) == 0 } && simd_distance(place($0[0]), middle) < 0.04 }
     for up: Float in [-0.1, 0, 0.1, 0.2, 0.3] {
       let eye = middle + 2 * SIMD3<Float>(0, -cos(up), sin(up))
@@ -271,7 +303,8 @@ private struct Speech {
           if !hidden { free += 1 }
         }
       }
-      #expect(free * 10 >= all * 7, "Eye \(side), player \(up) above: \(free) of \(all) places on the pupil show")
+      // Anders is past sixty, and his brow hangs over his eyes when one stands above him.
+      #expect(free * 10 >= all * (who == "anders" ? 5 : 7), "Eye \(side), player \(up) above: \(free) of \(all) places on the pupil show")
     }
   }
 }

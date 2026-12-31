@@ -91,6 +91,7 @@ struct PierOverlay: View {
       control("Before the splash", "film.stack", .splash)
       control("The depth", "newspaper", .depth)
       control("Two blue numbers", "water.waves", .pool)
+      control("Round the other side", "sailboat", .boathouses)
     }
     .onChange(of: phase) { _, _ in options = false }
   }
@@ -303,7 +304,7 @@ struct PierOverlay: View {
 
 /// The scenes of the chapter, one after another. They share the beach, which takes a moment to load.
 public struct ChapterOneView: View {
-  private enum Place { case opening, shallows, evening, kitchen, morning, splash, depth, pool }
+  private enum Place { case opening, shallows, evening, kitchen, morning, splash, depth, pool, boathouses }
   @State private var place: Place
   @State private var beach: PierRenderer?
   @State private var history: MorningProgress?
@@ -321,14 +322,30 @@ public struct ChapterOneView: View {
     let splash = args.contains { $0.hasPrefix("--splash") }
     let depth = args.contains { $0.hasPrefix("--depth") }
     let pool = args.contains { $0 == "--pool" || $0 == "--pool-test" }
-    _place = State(initialValue: direct ? .kitchen : pool ? .pool : depth ? .depth : splash ? .splash : morning ? .morning
+    let boathouses = args.contains { $0.hasPrefix("--boathouses") }
+    _place = State(initialValue: direct ? .kitchen : boathouses ? .boathouses : pool ? .pool : depth ? .depth : splash ? .splash : morning ? .morning
                     : evening ? .evening : shallows ? .shallows : .opening)
   }
   public var body: some View {
     switch place {
+    case .boathouses:
+      BoathouseView(entry: entry) { next in
+        switch next {
+        case .again:
+          entry = .again
+          restarts += 1
+        case .opening: place = .opening
+        case .pool:
+          entry = .resumed
+          place = .pool
+        }
+      }.id(restarts)
     case .pool:
       PoolView(entry: entry) { next in
         switch next {
+        case .onward:
+          entry = .fresh
+          place = .boathouses
         case .again:
           entry = .again
           restarts += 1
@@ -431,6 +448,13 @@ public struct ChapterOneView: View {
     case .opening:
       OpeningView(beach: beach) { action, renderer in
         if case .kitchen = action { return cook() }
+        if case .boathouses = action {
+          beach = nil
+          history = nil
+          entry = .resumed
+          place = .boathouses
+          return
+        }
         if case .pool = action {
           beach = nil
           history = nil
@@ -488,7 +512,7 @@ private struct OpeningView: View {
       } else {
         PierOverlay(model: player.sequence, captions: player.captioned) { action in
           switch action {
-          case .kitchen, .onward, .rejoin, .evening, .morning, .splash, .depth, .pool: leave(action, player.renderer)
+          case .kitchen, .onward, .rejoin, .evening, .morning, .splash, .depth, .pool, .boathouses: leave(action, player.renderer)
           default: player.perform(action)
           }
         }

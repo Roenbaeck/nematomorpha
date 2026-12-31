@@ -25,7 +25,19 @@ PAIRED = ('eyes', 'cheek', 'ears')
 
 # Every act somebody is seen in close up, with the folder it is kept in.
 ACTS = {'maj': [('Pier', 'maj.tell'), ('Pier', 'maj.turn'), ('Pier', 'maj.wall'), ('Pier', 'maj.call'),
-                ('Morning', 'maj.counter'), ('Morning', 'maj.tell')]}
+                ('Morning', 'maj.counter'), ('Morning', 'maj.tell')],
+        'sara': [('Pier', 'sara.'+a) for a in ('watch', 'hold', 'thank', 'names', 'leave')],
+        'johan': [('Pier', 'johan.'+a) for a in ('bench', 'names', 'leave')],
+        'anders': [('Pier', 'anders.bench')],
+        'police': [('Pier', 'police.'+a) for a in ('listen', 'turn', 'wall')]}
+# And what the bathers do in the lake and on the sand, in no more than what they swim in.
+BARE = {'sara': [('Pier', 'sara.'+a) for a in ('stand', 'alarm', 'reach', 'kneel', 'shiver')],
+        'johan': [('Pier', 'johan.'+a) for a in ('stand', 'run', 'reach', 'press', 'sit')],
+        'anders': [('Pier', 'anders.'+a) for a in ('sit', 'rise', 'call', 'stand')]}
+# The parts of the wardrobe that are on in an act: what Person.wears says there.
+WEARS = {'sara.watch': ('openblanket', 'unfastened'), 'sara.hold': ('openblanket', 'unfastened'), 'sara.thank': ('openblanket', 'watch'),
+         'sara.names': ('openblanket', 'watch'), 'sara.leave': ('openblanket', 'watch'),
+         **{f'johan.{a}': ('tee',) for a in ('bench', 'names', 'leave')}, 'anders.bench': ('tee',)}
 
 
 class Person:

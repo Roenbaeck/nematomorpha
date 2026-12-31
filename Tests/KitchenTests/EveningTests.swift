@@ -321,6 +321,38 @@ private enum Player: String, CaseIterable, Sendable {
   }
 }
 
+/// Shade is shared between neighbouring pixels. Along thin edges it used to pick up whatever was left in the
+/// GPU, and the table behind the bench glinted while Sara spoke.
+@MainActor @Test func eveningStaysStill() async throws {
+  guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.apple7) else { return }
+  let renderer = try PierRenderer()
+  try await Task.detached { try renderer.prepare(.dusk) }.value
+  var story = EveningSequence(script: try script())
+  for _ in 0..<9000 where story.stretch != .sara || story.elapsed < 14 {
+    Player.thorough.plays(&story)
+    story.advance(by: 1 / 30.0)
+  }
+  #expect(story.stretch == .sara)
+  let (width, height) = (1748, 804)
+  let d = MTLTextureDescriptor.texture2DDescriptor(
+    pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+  d.storageMode = .shared
+  d.usage = .renderTarget
+  let texture = try #require(renderer.device.makeTexture(descriptor: d))
+  func render() throws -> [UInt8] {
+    try renderer.render(into: texture, shot: story.shot)
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    texture.getBytes(
+      &bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+    return bytes
+  }
+  let first = try render()
+  for _ in 0..<4 {
+    let apart = zip(first, try render()).lazy.map { abs(Int($0) - Int($1)) }.max()
+    #expect(try #require(apart) < 12)
+  }
+}
+
 /// Where a joint of somebody is in the picture that the player sees.
 private func sight(_ joint: Int, of id: String, in story: EveningSequence, _ acts: Acts) throws -> SIMD2<Float> {
   let skeleton = Skeleton(rest: try #require(try Wardrobe.load()[id]).rest)

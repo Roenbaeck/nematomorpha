@@ -21,6 +21,11 @@ struct Scene {
     half3 n, tint;
     // Material with the atlas column in its fraction, and the variation or atlas row.
     float2 mark;
+#ifdef TARN
+    // The place and direction before a door or a cart was moved, for the grain of its boards.
+    float3 own;
+    half3 facing;
+#endif
 };
 // The same for the vertex stage, which also cuts everything off at the surface of the lake. A
 // fragment that discards would make the GPU shade what stands behind it as well.
@@ -29,6 +34,10 @@ struct Built {
     float3 pos;
     half3 n, tint;
     float2 mark;
+#ifdef TARN
+    float3 own;
+    half3 facing;
+#endif
     float above [[clip_distance]];
 };
 struct Person {
@@ -80,7 +89,13 @@ float3x3 basis(constant Shot& s) {
 // open: over the lake and towards the west. This file is compiled a second time for that hour.
 float3 sun() {return float3(.3714,.2971,.8797);}
 constant float3 WEST=float3(.9285,-.3714,0.);
+#ifdef TARN
+// The third time it is compiled for the little lake in the forest, on a morning with an even white sky. The
+// light comes from above there, too. No lamp is lit.
+constant float3 HAZE=float3(.735,.765,.775);
+#else
 constant float3 HAZE=float3(.335,.392,.478);
+#endif
 #else
 float3 sun() {return normalize(float3(.81,-.33,.60));}
 constant float3 HAZE=float3(.532,.642,.692);
@@ -101,6 +116,10 @@ float4 lightClip(float3 p,constant Shot& s) {
 // The kiosk's own axes: x to the south, y out through the hatch, z up from the yard. The numbers are
 // those of place() in shore.py and of the hatch and the lamps in kiosk.py.
 float3 yard(float3 p) {
+#ifdef TARN
+    // There is no kiosk here.
+    return float3(0.,-1000.,0.);
+#endif
     float2 d=p.xy-float2(-9.2,-4.5);
     return float3(d.x*.20791-d.y*.97815,d.x*.97815+d.y*.20791,p.z-.62);
 }
@@ -124,6 +143,11 @@ float4 lightClip(float3 p) {
 #endif
 // Where the lake begins. The same line as in Tools/Opening/shore.py.
 float shore(float x) {
+#ifdef TARN
+    // The gap between the second and the third shed, and the slip inside the third.
+    float gap=smoothstep(2.3,2.5,x)*smoothstep(4.1,3.9,x),slip=smoothstep(3.9,4.1,x)*smoothstep(8.5,8.3,x);
+    return .05*sin(x*.41+2.4)+.04*sin(x*.97)-3.4*gap-2.4*slip-34.*smoothstep(31.,64.,abs(x));
+#endif
     float w=(x+29.)/14.,e=(x-27.)/10.5;
     return 1.18+.13*sin(x*.41+2.4)+.06*sin(x*.97)+4.4*exp(-w*w)+5.*exp(-e*e)-34.*smoothstep(31.,64.,abs(x));
 }
@@ -134,6 +158,15 @@ float4 portraitClip(float3 p,constant Shot& s) {
     float3 q=p-s.focus.xyz;
     return float4(dot(q,right)/s.focus.w,dot(q,up)/s.focus.w,.50-dot(q,sun())/9.,1);
 }
+#ifdef TARN
+// How far a place lies inside the shed that stands in the lake, between its walls and below its roof: 0 or 1,
+// and between them at its two open ends. Its walls are thicker than the step that takes a surface off them.
+float roofed(float3 p) {
+    float in=step(4.02,p.x)*step(p.x,8.38)*step(p.z,2.90+1.40*(1.-abs(p.x-6.2)/2.2)-.02);
+    return in*smoothstep(-7.70,-7.35,p.y)*smoothstep(1.90,1.55,p.y);
+}
+float roofed(float3 p,float3 n) {return roofed(p+n*.12);}
+#endif
 float dither(float2 pixel) {return fract(52.9829189*fract(dot(floor(pixel),float2(.06711056,.00583715))));}
 float grain(float2 pixel) {return hash(floor(pixel)*1.37+4.1);}
 float2 spiral(int i,float count,float turn) {
@@ -144,24 +177,49 @@ float2 spiral(int i,float count,float turn) {
 // Pixels are worked out four at a time. Each of the four looks in other directions, and all of them get the
 // mean, so that a few samples do for a shade without grain. Only where all four come past.
 float even(float v,float2 pixel) {
+#ifdef QUADS
+    // Past the edge of a shape some of the four are not worked out. Differences between them would then hold
+    // anything at all, which glinted along the edge of the table. Only those that take part count here.
+    return quad_sum(v)/quad_sum(1.);
+#else
     float2 side=1.-2.*fmod(floor(pixel),2.);
     v+=.5*side.x*dfdx(v);
     return v+.5*side.y*dfdy(v);
+#endif
 }
-// What each of the four texels that gather() gives has to say about a place between them.
+// What each of the four texels that gather() gives has to say about a place between them. It rounds the place
+// to 1/256 of a texel before it picks them, so half of that goes on top, or the two disagree along the edges.
 float4 shares(float2 at) {
-    float2 f=fract(at-.5);
+    float2 f=fract(at-.5+1./512.);
     return float4((1.-f.x)*f.y,f.x*f.y,f.x*(1.-f.y),(1.-f.x)*(1.-f.y));
 }
 // How much of the sky a place still sees. Dark where something touches it, and gone an arm's length on.
 // The lake asks for each pixel alone, since its waves break up any grain.
+// HIGH is how far up something may be and still take light away, in depths of the map. Each is 55 m.
+#ifdef TARN
+constant float HIGH=.0255;
+#else
+constant float HIGH=.085;
+#endif
 float shadow(depth2d<float> depth,depth2d<float> portrait,float3 p,float3 n,float2 pixel,constant Shot& s,bool alone=false) {
     // The waves break up what the lake shows of this.
     if(s.take.w<1.5)return 1.;
     #define EVEN(v) (alone?(v):even(v,pixel))
+#ifdef TARN
+    // Under the roof of the shed no light falls from above at all. skylight() knows what comes in at its ends.
+    float covered=roofed(p,n);
+    if(EVEN(covered<1.?1.:0.)<.1)return 0.;
+#else
+    const float covered=0.;
+#endif
+#ifdef TARN
+    // An upright board is read further out, or it shades itself halfway down.
+    float3 coords=lightClip(p+n*mix(.02,.12,smoothstep(.75,.35,n.z)),s).xyz;
+#else
     float3 coords=lightClip(p+n*.02,s).xyz;
+#endif
     float k=smoothstep(.88,1.,max(abs(coords.x),abs(coords.y)));
-    if(EVEN(k<1.?1.:0.)<.1)return 1.;
+    if(EVEN(k<1.?1.:0.)<.1)return 1.-covered;
     int own=int(fmod(pixel.x,2.))+2*int(fmod(pixel.y,2.));
     float turn=alone?dither(pixel):0.;
     // The map fills a tenth of its sheet. That is fine enough here, and quicker to read.
@@ -172,20 +230,34 @@ float shadow(depth2d<float> depth,depth2d<float> portrait,float3 p,float3 n,floa
         float2 at=uv+spiral(i*4+own,8,turn)*(.42*.15625/OVERHEAD);
         float4 d=coords.z-depth.gather(nearest,at);
         // Branches and wires high above take nothing away.
-        float4 w=smoothstep(.0006,.0017,d)*step(d,.085)*shares(at*2048.);
+        float4 w=smoothstep(.0006,.0017,d)*step(d,HIGH)*shares(at*2048.);
         found+=dot(w,1.);sum+=dot(w,d);
     }
     found=EVEN(found);sum=EVEN(sum);
-    if(found<.02)return 1.;
+    if(found<.02)return 1.-covered;
     float reach=sum/found*55.;
     float radius=clamp(reach*.42,.035,.55)*.15625/OVERHEAD;
     float a=0;
+#ifdef TARN
+    // A white sky comes in from every side, so only what is close above counts. Wherever a branch is the
+    // first thing the map met, nothing is.
+    for(int i=0;i<6;i++) {
+        float2 at=uv+spiral(i*4+own,24,turn)*radius;
+        float4 d=coords.z-.0011-radius*.32-depth.gather(nearest,at);
+        a+=1.-dot(step(0.,d)*step(d,HIGH),shares(at*2048.));
+    }
+#else
     for(int i=0;i<6;i++)a+=depth.sample_compare(pcf,uv+spiral(i*4+own,24,turn)*radius,coords.z-.0011-radius*.32);
+#endif
     a=EVEN(a);
     #undef EVEN
     // The higher the cover, the more light finds its way in under it.
+#ifdef TARN
+    float open=.16+.84*smoothstep(.12,1.3,reach);
+#else
     float open=.10+.62*smoothstep(.25,3.2,reach);
-    return mix(1.,mix(open,1.,a/6.),(1.-k)*saturate(found*7.));
+#endif
+    return mix(1.,mix(open,1.,a/6.),(1.-k)*saturate(found*7.))*(1.-covered);
 }
 // Whether anybody stands between a place and the lamps in the kiosk.
 float shaded(depth2d<float> lamps,float3 p,float2 pixel,constant Shot& s) {
@@ -256,6 +328,11 @@ float4 project(float3 p,constant Shot& s) {
 // under is how much of the gloom reaches a place: all of it below the trees, little in the open.
 float3 grade(float3 rgb,float2 xy,constant Shot& s,float under=1.) {
     if(s.take.w<1.5)return rgb;
+#ifdef TARN
+    // White light, without contrast. Green is quieter in it than in the sun.
+    rgb=mix(float3(dot(rgb,float3(.24,.65,.11))),rgb,.88);
+    return max(rgb*float3(.990,1.,1.004)+float3(.008,.010,.011),0.);
+#endif
 #ifdef DUSK
     // Colours sink towards blue as the light goes. Later, under the trees, hardly any are left.
     float seen=dot(rgb,float3(.24,.65,.11)),gloom=s.hour.x*under;
@@ -310,6 +387,10 @@ float3 heavens(float up,float glow) {
 float4 surroundings(texture2d<float> env,float3 ray,float blur) {
     float2 uv=float2(.5+.5*atan2(ray.x,ray.y)/M_PI_F,(1308.-832.6*asin(min(abs(ray.z),1.)))/1368.);
     float3 c=env.sample(horizon,uv,level(blur)).rgb;
+#ifdef TARN
+    // This shore was painted in its own light. What stands in the water is a little darker than itself.
+    return float4(ray.z<0.?c*float3(.90,.92,.92):c,1.);
+#endif
 #ifdef DUSK
     // The painting gives the trees and the shapes of the clouds. Leaves hold almost no blue, which
     // tells them from the sky, and the sky's own colours are new.
@@ -338,10 +419,20 @@ float3 tilt(float3 p,float a,float turn) {
     float2 yz=rot(float2(v,p.z),a);
     return float3(p.xy+side*(yz.x-v),yz.y);
 }
-vertex Built beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer(0)]],constant Shot& s [[buffer(1)]]) {
+vertex Built beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer(0)]],constant Shot& s [[buffer(1)]]
+#ifdef TARN
+                   ,constant float4x4& move [[buffer(8)]]
+#endif
+                   ) {
     BeachVertex v=data[id];
     float3 p=v.p.xyz,n=v.n.xyz;
     int m=int(v.p.w+.5);
+#ifdef TARN
+    // Doors, a cart and a boat. For everything else this changes nothing. There is no wind.
+    p=(move*float4(p,1.)).xyz;n=(move*float4(n,0.)).xyz;
+    if(m==10)p.x+=.004*sin(.8*s.lens.w+p.z*.7+p.y);
+    return {project(p,s),p,half3(n),half3(v.c.rgb),float2(v.p.w,v.n.w),v.p.xyz,half3(v.n.xyz),s.take.w<.5?1.:p.z};
+#else
     if(v.c.a>.5){
         p=s.hinge.xyz+tilt(p-s.hinge.xyz,s.hinge.w,s.take.z);
         n=tilt(n,s.hinge.w,s.take.z);
@@ -358,11 +449,45 @@ vertex Built beach(uint id [[vertex_id]],device const BeachVertex* data [[buffer
     float mark=v.n.w;
     if(m==5&&s.take.y<.5)mark*=1.-v.c.a/.45;
     return {project(p,s),p,half3(n),half3(v.c.rgb),float2(v.p.w,mark),s.take.w<.5||(m==17&&s.take.w>1.5)?1.:p.z};
+#endif
 }
 
 #ifdef DUSK
+#ifdef TARN
+// What comes in at an open end of the shed: how much of what a surface sees it is. The middle of the opening
+// stands for all of it, drawn towards whoever is close to it.
+float opening(float3 n,float3 p,float3 low,float3 high,float out) {
+    float3 to=mix(.5*(low+high),clamp(p,low,high),.45)-p;
+    float r2=dot(to,to)+.05;
+    float2 size=(high-low).xz;
+    float3 d=to/sqrt(r2);
+    float area=size.x*size.y*(.35+.65*saturate(d.y*out));
+    return area/(M_PI_F*r2+area)*saturate((dot(n,d)+.18)/1.18);
+}
+#endif
 // What reaches a surface from the sky, by the way it faces.
 float3 skylight(float3 n,float3 p) {
+#ifdef TARN
+    // The whole sky is white. The woods stand close on three sides, and only the lake lies open.
+    float in=roofed(p,n),deep=smoothstep(-8.,-17.,p.y);
+    float3 l=0.;
+    if(in<1.) {
+        float3 up=float3(.960,.985,1.005)*mix(1.,.82,deep);
+        float3 side=mix(float3(.385,.402,.378),float3(.600,.628,.645),smoothstep(-.8,.9,n.y))*mix(1.,.80,deep);
+        float3 below=mix(float3(.215,.206,.172),float3(.350,.370,.376),smoothstep(-1.5,1.,p.y));
+        l=n.z>0.?mix(side,up,n.z):mix(side,below,-n.z);
+    }
+    if(in>0.) {
+        // Nobody sees the inside before the big doors stand open.
+        float lake=opening(n,p,float3(4.35,1.8,.02),float3(7.95,1.8,2.75),1.);
+        float road=opening(n,p,float3(4.80,-7.6,.5),float3(7.60,-7.6,2.85),-1.);
+        float3 room=float3(1.03,1.065,1.08)*lake+float3(.80,.825,.785)*road;
+        // Old boards hand on some of what falls on them, most near the ends.
+        room+=float3(.092,.087,.077)*(.30+exp(-.45*abs(1.8-p.y))+exp(-.45*abs(p.y+7.6)))*(.75+.25*n.z);
+        l=mix(l,room,in);
+    }
+    return l;
+#endif
     // The woods stand close behind the beach and shut out the south.
     float inland=smoothstep(-7.,-15.,p.y);
     float3 up=float3(.440,.522,.660)*mix(1.,.80,inland);
@@ -395,6 +520,9 @@ float3 hatchlight(float3 n,float3 p,float cast,float round=.12) {
 }
 // The lamp that somebody points at the lake.
 float3 torchlight(float3 n,float3 p,constant Shot& s) {
+#ifdef TARN
+    return 0.;
+#endif
     if(s.torch.w<=0.)return 0.;
     float3 d=s.torch.xyz-p;float r2=dot(d,d);d/=sqrt(r2);
     float aim=dot(-d,normalize(s.beam.xyz-s.torch.xyz));
@@ -402,9 +530,17 @@ float3 torchlight(float3 n,float3 p,constant Shot& s) {
     return float3(.80,.93,1.)*spot*s.torch.w*saturate((dot(n,d)+.1)/1.1)/(r2+.25);
 }
 float3 shade(float3 c,float3 n,float3 view,float occlusion,float cast,float gloss,float3 p,float lamps,constant Shot& s) {
+#ifdef TARN
+    // In the shed the light from its ends is all there is, and nothing above takes any more away.
+    float in=roofed(p,n);
+    cast=mix(cast*mix(.55,1.,cast),1.,in);
+    float3 l=c*c*skylight(n,p)*cast*occlusion;
+    l+=pow(saturate(dot(n,normalize(view+sun()))),24.)*gloss*cast*(1.-in)*float3(.34,.35,.36);
+#else
     float3 l=c*c*(skylight(n,p)*mix(.55,1.,cast)*cast*occlusion+hatchlight(n,p,lamps)*(.4+.6*occlusion)+torchlight(n,p,s));
     float3 h=normalize(view+sun());
     l+=pow(saturate(dot(n,h)),24.)*gloss*cast*float3(.12,.15,.20);
+#endif
     return sqrt(max(l,float3(.0006))/(1.+.21*l));
 }
 #endif
@@ -474,6 +610,11 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     int m=int(i.mark.x+.5);
     float3 n=normalize(float3(i.n)),c=float3(i.tint),view=normalize(s.eye.xyz-p);
     float occ=1.,gloss=.038,variation=i.mark.y;
+#ifdef TARN
+    const float3 own=i.own,facing=float3(i.facing);
+#else
+    const float3 own=p,facing=n;
+#endif
     float dist=length(s.eye.xyz-p);
     if(m==17) {
         float glint=.5+.5*sin(p.x*39.+p.y*19.+s.lens.w*4.);
@@ -501,8 +642,8 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     if(m==1 || m==2 || m==3) {
         // Upright boards run their grain along the wall they stand in, whichever way it faces.
         // Straight along x or y, since turning with the surface would squeeze the grain round a post.
-        float2 wall=abs(n.z)>=.9?float2(.71,.71):(abs(n.x)>abs(n.y)?float2(0.,1.):float2(1.,0.));
-        float2 q=m==1?p.xy:(m==2?p.yx:float2(p.z,dot(p.xy,wall)));
+        float2 wall=abs(facing.z)>=.9?float2(.71,.71):(abs(facing.x)>abs(facing.y)?float2(0.,1.):float2(1.,0.));
+        float2 q=m==1?own.xy:(m==2?own.yx:float2(own.z,dot(own.xy,wall)));
         q.y+=variation*21.;
         float knot=noise(q*float2(1.9,6.1));
         q.y+=.003*sin(q.x*4.+variation)+.012*knot;
@@ -561,7 +702,7 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
 #endif
     } else if(m==13) {
         float3 wood=surfaces.sample(tex,st).rgb;
-        c*=wood*1.12*(.90+.2*noise(p.xy*3.1+p.z*2.));
+        c*=wood*1.12*(.90+.2*noise(own.xy*3.1+own.z*2.));
         gloss=.05;
     } else if(m==15) {
         // Granite: speckled, lichen on top, a damp foot at the edge of the lake.
@@ -679,7 +820,12 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     if(inland>0.) {
         float canopy=noise(p.xy*.53+p.z*.13)+.34*noise(p.xy*3.1+p.z*.77);
 #ifdef DUSK
+#ifdef TARN
+        // Here the crowns begin behind the road.
+        occ*=mix(1.,.74+.26*smoothstep(.22,.80,canopy),smoothstep(-12.,-19.,p.y));
+#else
         occ*=mix(1.,.66+.34*smoothstep(.22,.80,canopy),smoothstep(-5.,-13.,p.y));
+#endif
     }
     float lamps=1.;
     float3 from=yard(p);
@@ -708,7 +854,12 @@ float gauss(float2 p,float2 r) {float2 q=p/r;return exp(-dot(q,q));}
 #ifdef DUSK
 // The lamps are part of what surrounds people, so that everything they wear answers to them.
 float3 surround(float3 n,float3 p) {return skylight(n,p)*1.18+hatchlight(n,p,1.,.45);}
+#ifdef TARN
+// The brightest part of a white sky is the one straight above.
+constant float3 SUNLIGHT=float3(.250,.255,.258);
+#else
 constant float3 SUNLIGHT=float3(.270,.290,.340);
+#endif
 #else
 // The sky above, trees to the side, and warm light coming back up off the boards.
 float3 surround(float3 n,float3 p) {
@@ -766,7 +917,11 @@ fragment Covered foliage(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],tex
     float inner=mix(.40,1.,smoothstep(.18,.74,clump));
 #ifdef DUSK
     // Green is the first colour to go.
+#ifdef TARN
+    c=mix(float3(dot(c,float3(.3,.55,.15))),c,.86)*float3(.90,.92,.90);
+#else
     c=mix(float3(dot(c,float3(.3,.55,.15))),c,.66)*float3(.80,.80,.88);
+#endif
     float3 l=c*(skylight(n,p)*1.5*inner+hatchlight(n,p,1.)*.8+torchlight(n,p,s));
 #else
     float3 l=c*(float3(1.72,1.26,.80)*saturate((nl+.32)/1.32)*cast+(surround(n,p+float3(0,0,1.6))*1.25)*inner);
@@ -969,7 +1124,11 @@ float3 skinLight(float3 albedo,float3 n,float3 fine,float3 soft,float3 v,float3 
     l+=albedo*float3(.060,.018,.006)*(1.-key.r*.6);
 #ifdef DUSK
     // A face keeps some of its warmth, or it would look like chalk under so blue a sky.
+#ifdef TARN
+    l=l*float3(1.,.95,.90)+albedo*float3(.020,.006,.0)*occlusion;
+#else
     l=l*float3(.93,.81,.69)+albedo*float3(.030,.010,.0)*occlusion;
+#endif
 #endif
     float edge=pow(1.-saturate(dot(n,v)),3.);
     l+=albedo*float3(.62,.20,.09)*edge*saturate(.35+dot(-v,sun()))*cast;
@@ -1365,6 +1524,29 @@ float3 water(float3 at,float3 ray,float dist,float2 uv,float4 clip,float near,co
     float3x3 camera=basis(s);
     float t=s.lens.w;
     float2 p=at.xy;
+#ifdef TARN
+    // No wind. The surface breathes so little that only a straight edge in the picture on it gives it away.
+    float2 calm=(float2(noise(p*.61+float2(t*.05,3.)),noise(p*.57+float2(9.,-t*.04)))-.5)*.0034;
+    calm+=(float2(noise(p*3.1+float2(t*.21,1.)),noise(p*2.9-float2(5.,t*.19)))-.5)*.0016;
+    if(people.state.y+people.ring.w>0.&&dist<40.)calm-=wake(p,t,people);
+    float3 up=normalize(float3(calm,1.)),away=reflect(ray,up);
+    away.z=abs(away.z);
+    float2 bent=(float3(calm,0.)*camera).xy;
+    bent/=max(1.,length(bent)/.55);
+    float4 beside=mirror.sample(tex,uv+float2(.14*bent.x,.43*bent.y)*2.);
+    float3 above=beside.rgb+landscape(env,away,.4)*(1.-beside.a);
+    float shine=.021+.979*pow(1.-saturate(dot(-ray,up)),5.);
+    // The water of a forest lake is brown. The bottom shows for a step or two and is gone.
+    float depth_=max(p.y-shore(p.x),abs(p.x)-62.);
+    float bed=noise(p*2.3)*.5+noise(p*9.)*.3+noise(p*31.)*.2;
+    float3 brown=mix(float3(.40,.31,.19)*(.62+.60*bed),float3(.105,.090,.062),smoothstep(-.1,1.7,depth_+.5*bed));
+    brown*=mix(.62,1.,shadow(depth,portrait,float3(p,0.),float3(0,0,1),clip.xy,s,true));
+    // Pollen and a needle here and there lie on the surface and do not move.
+    float2 cell=floor(p*17.);
+    float speck=step(.988,hash(cell+3.))*smoothstep(.20,.10,length(fract(p*17.)-.5+.5*(float2(hash(cell+7.),hash(cell+11.))-.5)));
+    float3 still_=sqrt(mix(brown*brown,above*above,shine)+float3(.10,.10,.065)*speck*smoothstep(9.,3.,dist));
+    return mix(still_,HAZE,.10*smoothstep(30.,140.,dist));
+#endif
     float g=waves(p,t);
     float e=clamp(dist*.0029,.019,.14);
     float2 slope=(float2(waves(p+float2(e,0),t),waves(p+float2(0,e),t))-g)*(.0132/e);
@@ -1732,6 +1914,10 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     // On Saturday we lean far enough in to see the rope and speak to Elin at arm's length.
     float close=s.hour.z>.5?smoothstep(.14,.43,d):smoothstep(.50,1.35,d);
 #endif
+#ifdef TARN
+    // In white light the lens is stopped down and holds the far shore, too.
+    focus=16.;
+#endif
     float circle=max(smoothstep(focus+1.,focus+15.,d),6.*(1.-close)*(1.-s.performance.w));
     if(s.hour.z>.5) {
         float nearPier=1.-smoothstep(1.2,3.8,abs(s.eye.y-5.8));
@@ -1758,7 +1944,11 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     // Close by, a cheek or a neck is round enough to shade itself.
     contact*=mix(.60,1.,smoothstep(.9,2.6,d));
     c*=1.-float3(.60,.58,.54)*contact;
+#ifdef TARN
+    c+=hot*.030;
+#else
     c+=hot*.060*float3(1.,.800,.560);
+#endif
     if(s.torch.w>0.) {
         // The lamp itself, if nothing stands before it.
         float3 to=(s.torch.xyz-s.eye.xyz)*basis(s);
@@ -1785,8 +1975,13 @@ fragment float4 finishLens(Back i [[stage_in]],constant Shot& s [[buffer(1)]],
     // Roll bright values off like film before the contrast curve.
     c=select(c,.80+.22*(1.-exp(-(c-.80)/.22)),c>.80);
 #ifdef DUSK
+#ifdef TARN
+    c=mix(c,c*c*(3.-2.*c),.22);
+    c+=float3(.008,.012,.012)*(1.-l)+float3(.008,.006,.0)*smoothstep(.40,.90,l);
+#else
     c=mix(c,c*c*(3.-2.*c),.16);
     c+=float3(.004,.012,.026)*(1.-l)+float3(.022,.012,.004)*smoothstep(.40,.90,l);
+#endif
 #else
     c=mix(c,c*c*(3.-2.*c),.236);
     c+=cool*(1.-l)+float3(.084,.044,.008)*smoothstep(.33,.86,l);

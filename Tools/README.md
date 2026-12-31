@@ -32,10 +32,12 @@ Steps 3, 4 and 5 do not depend on each other once the script is settled. They ca
 Mistakes that the reviews of the last two scenes found more than once. Go through the list before calling a scene finished.
 
 * **Lines of sight.** Stand where the player stands in every stretch. Two rings on top of each other mean that somebody hides somebody else.
+* **Somebody goes where they say.** If a line announces that somebody leaves, they leave while the player can still see it.
 * **Nobody freezes.** An act that does not loop stops on its last picture. It has to last longer than the stretch can.
 * **Nothing changes in sight.** Somebody who leaves, a garment that is taken, a thing that is picked up: do it in the dark or out of the picture. Turn round in every stretch and see who is still there.
 * **Hands.** Draw every act from the player's place and from the front. Forearms go through bodies, and what is held hangs beside the hand.
 * **Looks.** Whoever speaks looks at the one they speak to, and the others look at whoever speaks. A loop cannot know when a line comes, so conversations need acts as long as the stretch.
+* **Names.** A sound and a line must differ in more than a capital letter. On a Mac `Oar` and `oar` are one file, on a phone they are two.
 * **Captions.** A question stays until it is answered. The name of a sound goes when the sound does.
 * **Fingers.** Whatever invites a pull has to be pulled in a screen test, not only touched.
 * **Both kinds of player.** Play it with one who knows the way and one who does nothing. Then with one who only looks around.
@@ -47,6 +49,8 @@ Mistakes that the reviews of the last two scenes found more than once. Go throug
 | `ScenePlayer` in [Drama.swift](../Sources/Kitchen/Drama.swift) | Clock, picture, sound that follows the picture, pause, interruption by a phone call, measurement on the phone |
 | `Soundtrack`, `Company`, `Stroll`, `Gaze` in [Staging.swift](../Sources/Kitchen/Staging.swift) | Lines one after another, people who go over from one act to the next, walks round what stands in the way, and where somebody looks |
 | `Person`, `ActCue`, `Acts`, `Cast` in [Cast.swift](../Sources/Kitchen/Cast.swift) | Anybody doing anything, blended from one act to the next |
-| `PierView`, `PierShot`, `Stir`, `Hour` | A camera anywhere on the beach, in the low sun or at dusk. Things with a name can be added, taken away or moved. Wet clothes, ripples and silt follow from where people stand and how they move. |
+| `PierRenderer.init(_:)`, `Setting` | The same light, water, people and controls at another place. A place is a world, its people, their acts and a far shore in a folder of its own, as in [Boathouses](Boathouses/README.md). |
+| `PierShot.moves` | Doors, a trailer, a boat: anything the world names can be turned and moved each second, with its shadow and the grain of its wood. `ActCue.frame` lets somebody go along with it. |
+| `PierView`, `PierShot`, `Stir`, `Hour` | A camera anywhere on the beach, in the low sun, at dusk or under a white sky. Things with a name can be added, taken away or moved. Wet clothes, ripples and silt follow from where people stand and how they move. |
 | [Controls.swift](../Sources/Kitchen/Controls.swift) | Buttons, captions with names, menus, title cards, looking around, marks on things in the picture that also work with VoiceOver |
 | [Lake.metal](../Sources/Kitchen/Stage/Pier/Lake.metal) and [Cast.metal](../Sources/Kitchen/Stage/Pier/Cast.metal) | Water, light and shadow, skin, hair and nine kinds of cloth |

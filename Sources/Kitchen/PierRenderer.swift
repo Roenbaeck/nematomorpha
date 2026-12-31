@@ -11,8 +11,12 @@ struct PierView: Sendable, Equatable {
   var breadth: Float = 0
 }
 
-/// The light on the beach: low sun, or the dusk after it has gone down.
-enum Hour: String, Sendable { case evening, dusk }
+/// The light: low sun on the beach, the dusk after it has gone down, or an even white morning at the
+/// little lake in the forest.
+enum Hour: String, Sendable { case evening, dusk, still }
+
+/// What is loaded: the beach on Friday, the beach with what lies there on Saturday morning, or the boathouses.
+enum Setting: Sendable { case beach, morning, boathouses }
 
 /// A lamp in somebody's hand, and the place it is pointed at.
 struct Torch: Sendable, Equatable {
@@ -49,6 +53,8 @@ public struct PierShot: Sendable, Equatable {
   /// those in Pier.json.
   var props: Set<String> = []
   var gone: Set<String> = []
+  /// Where the doors, the trailer and the boat are. Their parts of the mesh lie in frames of their own.
+  var moves: [String: simd_float4x4] = [:]
   /// The sweatshirt that the player holds up, while the player does.
   var sleeves: Sleeves?
   public init(
@@ -308,6 +314,14 @@ struct PierSight {
     (self.eye, self.axes, self.reach) = (eye, axes, reach)
     parallel = true
   }
+  /// Whether the view reaches a box that has been moved.
+  func sees(_ low: SIMD3<Float>, _ high: SIMD3<Float>, moved: simd_float4x4, mirrored: Bool = false) -> Bool {
+    let corners = (0..<8).map { k -> SIMD3<Float> in
+      let p = moved * SIMD4(k & 1 == 0 ? low.x : high.x, k & 2 == 0 ? low.y : high.y, k & 4 == 0 ? low.z : high.z, 1)
+      return SIMD3(p.x, p.y, p.z)
+    }
+    return sees(corners.reduce(corners[0], simd_min), corners.reduce(corners[0], simd_max), mirrored: mirrored)
+  }
   /// Whether a box can throw a shadow in the light from the kiosk's hatch, or somebody can see one.
   fileprivate static func byHatch(_ low: SIMD3<Float>, _ high: SIMD3<Float>) -> Bool {
     let middle = SIMD3<Float>(-7.0, -4.0, 1.4)
@@ -381,6 +395,7 @@ public final class PierRenderer {
     let mirrored, viewed: Look
     let water, fleece, lens, pierShadow, leafShadow, actorShadow, castShadow: MTLRenderPipelineState
     let nearShadow: MTLRenderPipelineState
+    let comb: MTLComputePipelineState
     /// She only jumps in the evening.
     var swell, bead, drench: MTLRenderPipelineState?
     /// Contact shading, which only dusk does by itself.
@@ -426,14 +441,21 @@ public final class PierRenderer {
   /// Contact shading reads the resolved depth, which some simulators cannot provide.
   private let resolvesDepth: Bool
 
-  public init(morning: Bool = false) throws {
+  public convenience init(morning: Bool = false) throws { try self.init(morning ? .morning : .beach) }
+
+  /// The boathouses, for the preview.
+  public static func forest() throws -> PierRenderer { try PierRenderer(.boathouses) }
+
+  init(_ setting: Setting) throws {
+    let morning = setting == .morning, forest = setting == .boathouses
     typealias Failure = KitchenRenderer.Failure
     guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else {
       throw Failure("Metal is unavailable on this device.")
     }
     device = dev
     queue = q
-    pier = try PierMesh(dev, name: "Pier", stride: 48)
+    pier = try forest
+      ? PierMesh(dev, name: "World", stride: 48, directory: "Boathouses") : PierMesh(dev, name: "Pier", stride: 48)
     actor = try PierMesh(dev, name: "Swimmer", stride: 96)
     performance = try PierPerformance(
       Data(contentsOf: Resources.url("Pier/Motion.bin")),
@@ -447,11 +469,15 @@ public final class PierRenderer {
     else { throw CocoaError(.fileReadCorruptFile) }
     hinge = SIMD3(h[0], h[1], h[2])
     facing = turn
-    cast = try Cast(dev)
-    near = try ["maj": Near(dev, name: "Maj")]
+    let people = forest ? "Boathouses" : "Pier"
+    cast = try Cast(dev, directory: people)
+    // Those the player meets face to face. On Saturday morning that is only Maj.
+    near = try Dictionary(uniqueKeysWithValues: (forest ? Near.inTheForest : morning ? ["maj"] : Near.met).map {
+      ($0, try Near(dev, name: $0.capitalized, directory: people))
+    })
     acts = try Acts(
-      Data(contentsOf: Resources.url("Pier/Acts.bin")),
-      index: Data(contentsOf: Resources.url("Pier/Acts.json")))
+      Data(contentsOf: Resources.url("\(people)/Acts.bin")),
+      index: Data(contentsOf: Resources.url("\(people)/Acts.json")))
     if morning {
       morningActs = try Acts(
         Data(contentsOf: Resources.url("Morning/Acts.bin")),
@@ -477,7 +503,7 @@ public final class PierRenderer {
       resolvesDepth = dev.supportsFamily(.apple3) || dev.supportsFamily(.mac2)
     #endif
     lamplighter = Lamplighter { try Self.lighting($0, on: dev, source: source, samples: count) }
-    _ = try lamplighter.light(.evening)
+    _ = try lamplighter.light(forest ? .still : .evening)
     let dd = MTLDepthStencilDescriptor()
     dd.depthCompareFunction = .lessEqual
     dd.isDepthWriteEnabled = true
@@ -486,7 +512,7 @@ public final class PierRenderer {
     readOnly = dev.makeDepthStencilState(descriptor: dd)!
     let loader = MTKTextureLoader(device: dev)
     images = try [
-      "Pier/Panorama.png", "skin_albedo.jpg", "hair_ponytail01.png", "Complexion.png",
+      forest ? "Boathouses/Shore.png" : "Pier/Panorama.png", "skin_albedo.jpg", "hair_ponytail01.png", "Complexion.png",
       "Pier/Surfaces.png", "Features.png", "SkinDetails.png", "eye.jpg", "eyelash.png",
       "Pier/Leaves.png", "Pier/Signs.jpg", "Pier/Hair.png",
     ].map {
@@ -505,9 +531,13 @@ public final class PierRenderer {
     _ hour: Hour, on dev: MTLDevice, source: String, samples count: Int
   ) throws -> Lighting {
     var options: MTLCompileOptions?
-    if hour == .dusk {
+    if hour != .evening {
       options = MTLCompileOptions()
       options?.preprocessorMacros = ["DUSK": 1 as NSNumber]
+      // The forest lake is lit from the sky as well, only by another one.
+      if hour == .still { options?.preprocessorMacros?["TARN"] = 1 as NSNumber }
+      // The sums over four neighbours need an A14 or later.
+      if dev.supportsFamily(.apple7) { options?.preprocessorMacros?["QUADS"] = 1 as NSNumber }
     }
     let library = try dev.makeLibrary(source: source, options: options)
     enum Blend { case opaque, over, glass, sum }
@@ -562,7 +592,8 @@ public final class PierRenderer {
       pierShadow: try pipeline("beach"),
       leafShadow: try pipeline("beach", "dapple", format: .invalid),
       actorShadow: try pipeline("perform"), castShadow: try pipeline("enact"),
-      nearShadow: try pipeline("nearing"))
+      nearShadow: try pipeline("nearing"),
+      comb: try dev.makeComputePipelineState(function: library.makeFunction(name: "comb")!))
     if hour == .evening {
       light.swell = try pipeline("heave", "heaving", samples: count)
       light.bead = try pipeline("spatter", "bead", blend: .sum, depth: false)
@@ -629,7 +660,9 @@ public final class PierRenderer {
       let depth = -(places.map(\.z).min() ?? 0)
       let phase = Float((shot.clock + Double(low.x)).truncatingRemainder(dividingBy: 4.1))
       let blink: Float = phase > 0 && phase < 0.16 ? 1 : 0
-      let fine = showsNear ? near[person.id] : nil
+      // In the afternoon the bathers stay some metres away, partly in the lake, where the plain version does.
+      let close = showsNear && (shot.hour != .evening || person.id == "maj")
+      let fine = close ? near[person.id].flatMap { $0.index.has(person.wears) ? $0 : nil } : nil
       let size = fine?.size(pose, eye: eye, reach: reach, height: height) ?? 0
       return Company(
         person: person, parts: parts, pose: pose,
@@ -719,7 +752,8 @@ public final class PierRenderer {
     }
     if let display { command.addCompletedHandler { [display] _ in withExtendedLifetime(display) {} } }
     let light = try lamplighter.light(shot.hour)
-    let dusk = shot.hour == .dusk
+    // Dusk and the forest lake have no sun, and share all that follows from it.
+    let dusk = shot.hour != .evening
     var u = shot.parameters(aspect: Float(w) / Float(h), pivot: hinge, facing: facing, mouth: speech.mouth(shot))
     u.dimensions = .init(Float(w), Float(h), 1, 0)
     // The movie on the phone uses last night's beach and performances, even at the kiosk.
@@ -751,7 +785,7 @@ public final class PierRenderer {
     // Somebody near the hatch, and the player near enough to see what shadow they throw.
     let (low, high) = (joints.reduce(joints[0], simd_min) - 0.3, joints.reduce(joints[0], simd_max) + 0.3)
     let hers = present && PierSight.byHatch(low, high)
-    let hatch = dusk && distance(SIMD2(u.camera.x, u.camera.y), SIMD2(-7, -4)) < 24
+    let hatch = shot.hour == .dusk && distance(SIMD2(u.camera.x, u.camera.y), SIMD2(-7, -4)) < 24
       && (hers || others.contains { PierSight.byHatch($0.low, $0.high) })
     if dusk {
       u.above = .init(above.eye, 0)
@@ -790,21 +824,51 @@ public final class PierRenderer {
         }
         c.clearColor = MTLClearColorMake(0, 0, 0, 0)
       }
+      u.take.w = Float(pass.rawValue)
+      u.dimensions.z = world ? Float(samples) : 1
+      u.performance.z = 0
+      /// Whether somebody has to be drawn in this pass.
+      func shown(_ one: Company) -> Bool {
+        guard skipsUnseen else { return true }
+        return switch pass {
+        case .sun: above.sees(one.low, one.high)
+        case .portrait: PierSight.byHatch(one.low, one.high)
+        // Only what stands near the lake is reflected in it.
+        case .mirror: one.high.y > -1 && sight.sees(one.low, one.high, mirrored: true)
+        default: sight.sees(one.low, one.high)
+        }
+      }
+      let combed = shadow ? [] : others.filter { $0.near != nil && shown($0) }
+      if !combed.isEmpty {
+        guard let enc = command.makeComputeCommandEncoder() else { throw CocoaError(.fileReadUnknown) }
+        enc.setBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
+        enc.setBytes(&stir, length: MemoryLayout<Stir.Uniforms>.stride, index: 6)
+        enc.setTexture(sunMap, index: 4)
+        enc.setTexture(portraitMap, index: 11)
+        for one in combed {
+          one.near?.comb(
+            enc, state: light.comb, pose: one.pose, person: one.person, clock: shot.clock,
+            eye: .init(u.camera.x, u.camera.y, u.camera.z), size: one.size, wet: one.guise.z)
+        }
+        enc.endEncoding()
+      }
       guard let enc = command.makeRenderCommandEncoder(descriptor: desc) else {
         throw CocoaError(.fileReadUnknown)
       }
       if dusk, pass == .sun {
         enc.setViewport(MTLViewport(originX: 0, originY: 0, width: 640, height: 640, znear: 0, zfar: 1))
       }
-      u.take.w = Float(pass.rawValue)
-      u.dimensions.z = world ? Float(samples) : 1
-      u.performance.z = 0
       enc.setVertexBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
       enc.setFragmentBytes(&u, length: MemoryLayout<PierUniforms>.stride, index: 1)
       enc.setVertexBytes(
         pose, length: MemoryLayout<simd_float4x4>.stride * pose.count, index: 2)
       enc.setVertexBytes(&stir, length: MemoryLayout<Stir.Uniforms>.stride, index: 6)
       enc.setFragmentBytes(&stir, length: MemoryLayout<Stir.Uniforms>.stride, index: 6)
+      func place(_ at: simd_float4x4) {
+        var at = at
+        enc.setVertexBytes(&at, length: MemoryLayout<simd_float4x4>.stride, index: 8)
+      }
+      if shot.hour == .still { place(matrix_identity_float4x4) }
       if !shadow {
         for (image, slot) in zip(images, [0, 1, 2, 3, 6, 7, 8, 9, 10, 12, 16, 17]) {
           enc.setFragmentTexture(image, index: slot)
@@ -825,6 +889,7 @@ public final class PierRenderer {
         if shot.childhood, block.today == true { return false }
         if (shot.later ? block.earlier : block.later) == true { return false }
         if let prop = block.prop {
+          if shot.moves[prop] != nil { return false }
           guard block.extra == true ? shot.props.contains(prop) : !shot.gone.contains(prop)
           else { return false }
         }
@@ -843,6 +908,20 @@ public final class PierRenderer {
       if pass != .portrait || dusk {
         enc.setRenderPipelineState(shadow ? light.pierShadow : look.pier)
         pier.draw(enc, part: land[0], where: seen)
+        if shot.hour == .still, pass != .portrait {
+          for (prop, at) in shot.moves {
+            place(at)
+            pier.draw(enc, part: land[0]) { block in
+              guard block.prop == prop else { return false }
+              return switch pass {
+              case .sun: block.role == 0 && above.sees(block.low, block.high, moved: at)
+              case .mirror: block.role < 2 && sight.sees(block.low, block.high, moved: at, mirrored: true)
+              default: sight.sees(block.low, block.high, moved: at)
+              }
+            }
+          }
+          place(matrix_identity_float4x4)
+        }
         if let objects, let props = objects.layout.parts {
           objects.draw(enc, part: props[0], where: seen)
           if !world { objects.draw(enc, part: props[1], where: seen) }
@@ -859,27 +938,17 @@ public final class PierRenderer {
       cut(.whole)
       func residents(hair wanted: Bool) {
         for one in others {
-          let visible =
-            switch pass {
-            case .sun: above.sees(one.low, one.high)
-            case .portrait: PierSight.byHatch(one.low, one.high)
-            // Only what stands near the lake is reflected in it.
-            case .mirror: one.high.y > -1 && sight.sees(one.low, one.high, mirrored: true)
-            default: sight.sees(one.low, one.high)
-            }
-          guard visible || !skipsUnseen else { continue }
+          guard shown(one) else { continue }
           if let near = one.near {
-            near.dress(
-              enc, pose: one.pose, person: one.person, clock: shot.clock,
-              eye: .init(u.camera.x, u.camera.y, u.camera.z), size: one.size)
             if wanted {
-              enc.setVertexTexture(sunMap, index: 4)
-              enc.setVertexTexture(portraitMap, index: 11)
               enc.setRenderPipelineState(look.near.hair)
               near.hair(enc, size: one.size)
             } else {
+              near.dress(
+                enc, pose: one.pose, person: one.person, clock: shot.clock,
+                eye: .init(u.camera.x, u.camera.y, u.camera.z), size: one.size, wet: one.guise.z)
               enc.setRenderPipelineState(shadow ? light.nearShadow : look.near.solid)
-              near.body(enc)
+              near.body(enc, wears: one.person.wears, size: one.size, shadow: shadow)
             }
             continue
           }

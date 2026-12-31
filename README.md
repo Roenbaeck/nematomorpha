@@ -107,7 +107,18 @@ On Monday at 08:35, meet Elin at Lövvik swimming hall. Continue from the end of
 * Look around from either window and walk to the far one. Tap a starting block and the blue figure on the tiles in either order. Choose **Follow the red cap**. At the other wall, tap the depth through the patch Elin clears on the glass.
 * Decide whether to ask at reception. At the door, bring up Tomas and choose a reply.
 
-The scene saves independently of Saturday’s conversation. **Round the other side** is the next scene on the title card. See the [walkthrough and production notes](Tools/Pool/README.md).
+The scene saves independently of Saturday’s conversation. **Go on** on the title card leads to the next scene. See the [walkthrough and production notes](Tools/Pool/README.md).
+
+### Round the other side
+
+The same morning at 09:20, Elin and you stop at a small forest lake to help Maj’s brother Nils get his trailer out. Choose **… → Round the other side** on the opening screen or launch with `--boathouses`. Allow four to five minutes.
+
+* Go down to the water or follow Elin to the doors. When somebody calls, ask where he is, walk along the gravel, or go round behind the sheds.
+* At the doors, put a finger on the handle and draw it down. It catches on the gravel. Without letting go, lift it a little and draw again. Three taps do the same.
+* Look at the inside of the doors and walk through to the open end. Then take hold of the trailer. Drag left or right to steer while you walk backwards. If a wheel meets the post, lift out the oar.
+* Ask what happened or let Elin tell you. Read the item in the paper and put the phone away. Find your way back to the others.
+
+The scene keeps your place. The next one is not built yet. See the [shooting script and production notes](Tools/Boathouses/README.md).
 
 ### Check the scenes
 

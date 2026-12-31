@@ -3,7 +3,7 @@
     blender -b --factory-startup -P Tools/Near/face.py -- figure    the skin and its expressions: figure.npz
     blender -b --factory-startup -P Tools/Near/face.py -- fine      brows, lashes and down: fine.npz
 
-What is one person's alone stands in the tables at the top. README.md tells the order of the steps.
+A name after the step chooses who it is. Without one it is Maj. What is one person's alone stands in the tables at the top. README.md tells the order of the steps.
 """
 from pathlib import Path
 import sys
@@ -11,8 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mathutils.geometry import closest_point_on_tri
 from common import *
 from skin import FOLDS, LIDS, LIPS, MIDDLE, stretched, unevenly
-
-NAME = next((a for a in steps if a in ('maj',)), 'maj')
 
 # MakeHuman targets by kind, on top of the body that cast.py gives her.
 FACES = {'maj': {
@@ -27,24 +25,98 @@ FACES = {'maj': {
     'chin': {'chin-jaw-drop-incr': .55, 'chin-width-decr': .25},
     'mouth': {'mouth-angles-up': .38, 'mouth-laugh-lines-in': .50, 'mouth-cupidsbow-incr': .35},
     'eyes': {'eye-bag-out': .30, 'eye-bag-incr': .30, 'eye-eyefold-down': .25, 'eye-corner2-down': .25},
-    'cheek': {'cheek-volume-incr': .32, 'cheek-bones-incr': .30, 'cheek-trans-down': .35}}}
+    'cheek': {'cheek-volume-incr': .32, 'cheek-bones-incr': .30, 'cheek-trans-down': .35}},
+    'sara': {
+    'shape': {'face_eye_size_incr': .70, 'face_mouth_width_decr': .20},
+    'head': {'head-oval': .20, 'head-rectangular': .12, 'head-scale-horiz-decr': .22, 'head-age-incr': .08},
+    'forehead': {'forehead-scale-vert-decr': .40, 'forehead-temple-decr': .10, 'forehead-nubian-decr': .10},
+    'eyebrows': {'eyebrows-trans-up': .70, 'eyebrows-angle-down': .50, 'eyebrows-trans-backward': .60},
+    'nose': {'nose-width2-decr': .45, 'nose-width3-decr': .35, 'nose-point-up': .10, 'nose-volume-decr': .20, 'nose-hump-incr': .10},
+    'cheek': {'cheek-bones-incr': .22, 'cheek-inner-decr': .30, 'cheek-volume-decr': .10},
+    'eyes': {'eye-height2-incr': .22, 'eye-corner2-up': .05, 'eye-bag-incr': .12},
+    'mouth': {'mouth-angles-up': .28, 'mouth-upperlip-height-decr': .30, 'mouth-lowerlip-volume-decr': .25, 'mouth-cupidsbow-incr': .50, 'mouth-trans-up': .10, 'mouth-laugh-lines-in': .15},
+    'chin': {'chin-width-decr': .30, 'chin-prominent-incr': .10, 'chin-jaw-drop-incr': .10},
+    'expression/units/caucasian': {'eyebrows-left-inner-up': .42, 'eyebrows-right-inner-up': .42}},
+    'police': {
+    'shape': {'face_eye_size_incr': .95, 'face_lips_incr': .15},
+    'head': {'head-age-incr': .45, 'head-rectangular': .35, 'head-scale-horiz-decr': .35},
+    'forehead': {'forehead-scale-vert-decr': .20, 'forehead-temple-decr': .25},
+    'eyebrows': {'eyebrows-trans-up': 1.05, 'eyebrows-angle-down': .60, 'eyebrows-trans-backward': 1.00},
+    'nose': {'nose-hump-incr': .35, 'nose-width2-decr': .30, 'nose-point-down': .10, 'nose-volume-decr': .15},
+    'cheek': {'cheek-bones-incr': .20, 'cheek-inner-decr': .45, 'cheek-trans-down': .20},
+    'eyes': {'eye-bag-incr': .30, 'eye-bag-out': .20, 'eye-eyefold-down': .20, 'eye-height2-incr': .30, 'eye-corner2-down': .20},
+    'mouth': {'mouth-angles-up': .42, 'mouth-laugh-lines-in': .45, 'mouth-cupidsbow-incr': .30, 'mouth-upperlip-height-decr': .20},
+    'chin': {'chin-cleft-incr': .15, 'chin-prominent-incr': .15, 'chin-jaw-drop-incr': .15},
+    'ears': {'ear-wing-incr': .15},
+    'expression/units/caucasian': {'eyebrows-left-inner-up': .42, 'eyebrows-right-inner-up': .42}},
+    'johan': {
+    'shape': {'face_eye_size_incr': 1.00, 'face_lips_incr': .15},
+    'head': {'head-age-incr': .20, 'head-square': .30, 'head-scale-horiz-decr': .15, 'head-fat-incr': .10},
+    'forehead': {'forehead-scale-vert-decr': .35, 'forehead-temple-decr': .15, 'forehead-nubian-incr': .10},
+    'eyebrows': {'eyebrows-trans-up': 1.10, 'eyebrows-angle-down': .60, 'eyebrows-trans-backward': 1.00},
+    'nose': {'nose-width1-decr': .20, 'nose-volume-decr': .20, 'nose-point-up': .10, 'nose-greek-incr': .10},
+    'cheek': {'cheek-bones-incr': .30, 'cheek-inner-decr': .15},
+    'eyes': {'eye-height2-incr': .30, 'eye-bag-incr': .15, 'eye-eyefold-down': .10, 'eye-corner2-down': .12},
+    'mouth': {'mouth-angles-up': .42, 'mouth-laugh-lines-in': .20, 'mouth-cupidsbow-incr': .30, 'mouth-upperlip-height-decr': .25},
+    'chin': {'chin-width-incr': .15, 'chin-prominent-incr': .15, 'chin-cleft-incr': .20},
+    'expression/units/caucasian': {'eyebrows-left-inner-up': .42, 'eyebrows-right-inner-up': .42}},
+    'anders': {
+    'shape': {'face_eye_size_incr': .95, 'face_lips_incr': .20},
+    'head': {'head-age-incr': .60, 'head-fat-incr': .55, 'head-round': .25, 'head-scale-horiz-decr': .15},
+    'forehead': {'forehead-scale-vert-decr': .20, 'forehead-temple-decr': .10},
+    'eyebrows': {'eyebrows-trans-up': 1.20, 'eyebrows-angle-down': .80, 'eyebrows-trans-backward': 1.00},
+    'neck': {'neck-double-incr': .70},
+    'nose': {'nose-volume-incr': .35, 'nose-point-width-incr': .30, 'nose-point-down': .15},
+    'cheek': {'cheek-bones-incr': .20, 'cheek-volume-incr': .35, 'cheek-trans-down': .50},
+    'eyes': {'eye-bag-incr': .50, 'eye-bag-out': .40, 'eye-eyefold-down': .28, 'eye-height2-incr': .30, 'eye-corner2-down': .35},
+    'mouth': {'mouth-angles-up': .45, 'mouth-laugh-lines-in': .55, 'mouth-upperlip-height-decr': .10},
+    'chin': {'chin-jaw-drop-incr': .70, 'chin-width-incr': .10},
+    'ears': {'ear-lobe-incr': .40},
+    'expression/units/caucasian': {'eyebrows-left-inner-up': .45, 'eyebrows-right-inner-up': .45}}}
+NAME = next((a for a in steps if a in FACES), 'maj')
 
 # Soft fullness: a place on the sheet, how wide and how high in millimetres.
-SWELLS = {'maj': [((.8640, .0480), 13, .8), ((.9270, .0500), 11, 2.3), ((.9000, .0480), 14, .6), ((.9560, .0060), 13, 1.6)]}
+SWELLS = {'maj': [((.8640, .0480), 13, .8), ((.9270, .0500), 11, 2.3), ((.9000, .0480), 14, .6), ((.9560, .0060), 13, 1.6)],
+          'sara': [((.8640, .0480), 12, .5)], 'police': [((.8640, .0480), 12, .35), ((.9270, .0500), 11, .5)],
+          'johan': [((.8640, .0480), 13, .5), ((.9180, .0660), 13, .7)],
+          'anders': [((.8640, .0480), 13, .9), ((.9270, .0500), 12, 2.4), ((.9000, .0480), 14, .5), ((.9560, .0060), 13, 1.8)]}
 
 # How far the upper lids have sunk, as a share of a blink.
-HEAVY = {'maj': .13}
+HEAVY = {'maj': .13, 'sara': .09, 'police': .05, 'johan': .03, 'anders': -.12}
 # Brows, lashes and down. The line of the brow on the sheet, from the nose outwards, and how many hairs. `white` is
 # the share of the brow that has lost its colour. Widths are of one hair, in metres.
 FINE = {'maj': dict(brow=[(.8204, .0118), (.8194, .0200), (.8186, .0300), (.8196, .0400), (.8240, .0520)], brows=320, white=.22, brow_width=.00018,
-                    lashes=(135, 55), lash_width=.00015, down=2300, seed=12)}
+                    lashes=(135, 55), lash_width=.00015, down=2300, seed=12),
+        'sara': dict(brow=[(.8226, .0112), (.8213, .0200), (.8203, .0300), (.8207, .0400), (.8248, .0515)], brows=430, white=.03, brow_width=.00015, brow_wide=.92,
+                     lashes=(190, 85), lash_width=.00014, lash_long=1.12, down=1500, downy=.6, seed=21, colours=[(.044, .029, .018), (.176, .121, .066)]),
+        'police': dict(brow=[(.8232, .0098), (.8226, .0190), (.8220, .0300), (.8226, .0410), (.8262, .0520)], brows=560, white=.14, brow_width=.00018, brow_wide=1.28, brow_long=1.2,
+                       lashes=(125, 55), lash_width=.00014, lash_long=.9, down=0, seed=22, colours=[(.024, .018, .013), (.242, .231, .220)]),
+        'johan': dict(brow=[(.8234, .0100), (.8230, .0190), (.8227, .0300), (.8234, .0410), (.8268, .0515)], brows=540, white=.03, brow_width=.00017, brow_wide=1.30, brow_long=1.15,
+                      lashes=(125, 55), lash_width=.00014, lash_long=.95, down=0, seed=23, colours=[(.090, .063, .038), (.275, .190, .105)]),
+        'anders': dict(brow=[(.8224, .0104), (.8214, .0190), (.8208, .0300), (.8220, .0410), (.8268, .0520)], brows=470, white=.62, brow_width=.00020, brow_wide=1.45, brow_long=1.55,
+                       lashes=(105, 45), lash_width=.00014, lash_long=.8, down=500, downy=.7, seed=24, colours=[(.095, .083, .070), (.462, .451, .429)])}
 # What only one side of a face has: every face is a little uneven.
 ASIDE = {'maj': {'eyes': {'l-eye-eyefold-down': .16, 'l-eye-height2-decr': .10, 'r-eye-corner2-down': .10},
                  'cheek': {'r-cheek-volume-incr': .10, 'l-cheek-trans-down': .12},
                  'nose': {'nose-trans-in': .05}, 'mouth': {'mouth-trans-out': .05}, 'head': {'head-angle-in': .12},
-                 'expression/units/caucasian': {'eyebrows-left-up': .10, 'mouth-part-later': .0}}}
+                 'expression/units/caucasian': {'eyebrows-left-up': .10, 'mouth-part-later': .0}},
+         'sara': {'eyes': {'r-eye-eyefold-down': .08, 'r-eye-height2-decr': .08}, 'nose': {'nose-trans-out': .05}, 'mouth': {'mouth-trans-in': .04},
+                  'cheek': {'l-cheek-volume-incr': .06}, 'head': {'head-angle-out': .08}, 'expression/units/caucasian': {'eyebrows-right-up': .08}},
+         'police': {'eyes': {'l-eye-eyefold-down': .10, 'l-eye-height2-decr': .10}, 'nose': {'nose-trans-in': .09}, 'mouth': {'mouth-trans-out': .06},
+                    'cheek': {'r-cheek-trans-down': .12}, 'head': {'head-angle-in': .10}, 'expression/units/caucasian': {'eyebrows-right-up': .10}},
+         'johan': {'eyes': {'r-eye-height2-decr': .12, 'l-eye-corner2-down': .08}, 'nose': {'nose-trans-out': .10}, 'mouth': {'mouth-trans-in': .06},
+                   'cheek': {'l-cheek-volume-incr': .10}, 'head': {'head-angle-out': .12}, 'expression/units/caucasian': {'eyebrows-left-up': .10}},
+         'anders': {'eyes': {'r-eye-eyefold-down': .14, 'r-eye-height2-decr': .12, 'l-eye-bag-incr': .10}, 'nose': {'nose-trans-in': .08}, 'mouth': {'mouth-trans-out': .08},
+                    'cheek': {'l-cheek-trans-down': .15, 'l-cheek-volume-incr': .10}, 'head': {'head-angle-in': .14}, 'expression/units/caucasian': {'eyebrows-left-up': .08}}}
 BALL, DOME = .0156, .0005           # an eye and how far its cornea stands out, at 1.70 m
 
+# Those whose skin shows below the collar: triangles for all of it, how much trunk and legs matter beside the face,
+# what is covered in every scene, and the colour of the iris at the pupil and at its edge.
+BODIES = {'sara': dict(worn=.45, knees=.55, slit=.13, red=.55, tooth=(.60, .545, .455), gum=(.42, .185, .165), triangles=92000, trunk=.05, iris=[(.155, .142, .098), (.122, .152, .150)]),
+          'police': dict(worn=.8, red=.10, tooth=(.57, .505, .405), triangles=64000, trunk=.0, without=('torso', 'legs'), neck=-.06, iris=[(.135, .115, .075), (.105, .120, .105)]),
+          'johan': dict(worn=.95, knees=.8, red=.22, tooth=(.58, .515, .415), triangles=82000, trunk=.05, iris=[(.145, .128, .090), (.110, .148, .180)]),
+          'anders': dict(worn=1.15, knees=.48, red=.45, white=(.560, .520, .465), tooth=(.54, .450, .335), triangles=82000, trunk=.05, iris=[(.160, .145, .110), (.125, .165, .195)])}
+SEAL = .0015                            # how far apart lips can be at rest, in metres
 THIN = 12.                             # how much more readily the unseen parts are thinned out
 HEAD, ARMS = 43000, 16000              # triangles
 NAILS = (6.6, 5.4, 5.6, 5.2, 4.3)       # half the width of each nail, in millimetres
@@ -100,6 +172,9 @@ def sealed(it, p):
     v = uv[:, 1]-MIDDLE
     on = (uv[:, 0] > .86) & (uv[:, 0] < .96) & (abs(v) < .024)
     much = np.interp(v, across, more)*on*(1-smooth(.0190, .0240, abs(v)))
+    if it.name in BODIES:
+        # They have to touch, or the teeth shine through. Beyond the corner the two lines part because the cheek does.
+        much = np.interp(v, across, np.clip(gap+.0005, 0, SEAL))*on*(1-smooth(.0172, .0212, abs(v)))
     # The upper lip comes down for most of it.
     above = np.where(uv[:, 0] < .9085, np.exp(-(np.minimum(uv[:, 0]-.9030, 0)/.0050)**2), 0)
     below = np.where(uv[:, 0] >= .9085, np.exp(-(np.maximum(uv[:, 0]-.9140, 0)/.0050)**2), 0)
@@ -160,7 +235,11 @@ class Sheet:
         return k@it.p[it.t[i]], unit(k@it.n[it.t[i]])
 
     def before(it, x, z):
-        h = it.front.ray_cast(Vector(it.joint+[x*.01, -.3, z*.01]), Vector((0, 1, 0)), .6)
+        # A slender neck ends before the line does.
+        for much in (1, .94, .88, .82, .76, .7):
+            h = it.front.ray_cast(Vector(it.joint+[much*x*.01, -.3, z*.01]), Vector((0, 1, 0)), .6)
+            if h[0] is not None:
+                break
         return np.array(h[0]), np.array(h[1])
 
     def path(it, fold, side, step=.0006):
@@ -343,6 +422,18 @@ def fingers(it, p):
     return out
 
 
+def measured(it, p, hands):
+    """Half the width of each nail, in millimetres, from the width of the finger it sits on."""
+    out = []
+    for f, (joints, tip, up) in zip(FINGERS, hands['r']['fingers']):
+        own = p[it.body.weight(f+'_03_r') > .6]-joints[2]
+        d = unit(tip-joints[2])
+        a, b = own@d, own@np.cross(d, up)
+        on = (a > .35*((tip-joints[2])@d)) & (a < .8*((tip-joints[2])@d))
+        out.append(np.ptp(b[on])/2*1000*BODIES[it.name].get('nails', .70))
+    return out
+
+
 def hinged(it, data, hands):
     """All four fingers bend about one line, though their own joints lie up to a centimetre from it. A short bend
     would fold the skin into itself there, so it is spread over three centimetres of each finger."""
@@ -372,6 +463,8 @@ def handed(it, data, t, p):
     k = it.k
     hands = fingers(it, p)
     lines, knuckles = [], []
+    # How much work and years show in them.
+    worn = BODIES.get(it.name, {}).get('worn', 1.)
     # The bones of the knuckles stand out before the folds are laid over them.
     for h in hands.values():
         for i, (joints, tip, up) in enumerate(h['fingers']):
@@ -413,7 +506,7 @@ def handed(it, data, t, p):
 
     def add(line, **f):
         if line is not None:
-            lines.append((f, *line, 1.))
+            lines.append((f, *line, worn))
     for side, h in hands.items():
         flat = lambda q: h['wrist']+q[:, :1]*h['long']*h['ahead']+q[:, 1:]*h['long']*h['across']
         for number, (path, high, wide) in enumerate(VEINS):
@@ -445,7 +538,7 @@ def handed(it, data, t, p):
                             n.append(np.array(c[1]))
                     if len(at) > 8:
                         at, n = np.array(at), np.array(n)
-                        lines.append((dict(deep=deep*.4, dent=deep, wide=.75, swell=.12, reach=2.2), at, n, np.cross(unit(np.gradient(at, axis=0)), n), np.linspace(0, 1, len(at)), 1.))
+                        lines.append((dict(deep=deep*.4, dent=deep, wide=.75, swell=.12, reach=2.2), at, n, np.cross(unit(np.gradient(at, axis=0)), n), np.linspace(0, 1, len(at)), worn))
                 # The folds inside, where it bends.
                 angle = np.linspace(-1.0, 1.0, 22)
                 for along in ((0,) if j == 2 else (-.0010, .0012)):
@@ -457,8 +550,9 @@ def handed(it, data, t, p):
                             n.append(np.array(c[1]))
                     if len(at) > 8:
                         at, n = np.array(at), np.array(n)
-                        lines.append((dict(deep=.15, dent=.40, wide=.75, reach=2.5), at, n, np.cross(unit(np.gradient(at, axis=0)), n), np.linspace(0, 1, len(at)), 1.))
+                        lines.append((dict(deep=.15, dent=.40, wide=.75, reach=2.5), at, n, np.cross(unit(np.gradient(at, axis=0)), n), np.linspace(0, 1, len(at)), worn))
     # Nails need points of their own.
+    nails = [a*.001*k for a in NAILS] if it.name not in BODIES else [a*.001 for a in measured(it, p, hands)]
     plates = [(chain_, tip, up, i) for h in hands.values() for i, (chain_, tip, up) in enumerate(h['fingers'])]
 
     def nailwards(q):
@@ -479,9 +573,9 @@ def handed(it, data, t, p):
         cross = np.cross(d, up)
         x = q-joints[2]
         a, b, c = x@d, x@cross, x@up
-        half = NAILS[i]*.001*k
+        half = nails[i]
         # A plate with a round root. `far` is the distance inside its edge.
-        root = long-NAILS[i]*2.15*.001*k
+        root = long-nails[i]*2.15
         inside = np.minimum(half-abs(b), a-root-half*.45*(b/half)**2)
         own = (c > -.001) & (a > .2*long) & (a < long+.004) & (abs(b) < half*1.8) & (n@up > -.25)
         inside = np.where(own, inside, -.02)
@@ -663,7 +757,8 @@ def gums(it):
     lit = c.sum(1) > .15
     red = np.array([(c[(piece == i) & lit, 0]/np.maximum(c[(piece == i) & lit, 1], .02)).mean() if ((piece == i) & lit).any() else 1 for i in range(piece.max()+1)])[piece]
     shade = np.random.default_rng(3).uniform(.86, 1.04, piece.max()+1)[piece][:, None]
-    return np.where((red > 1.5)[:, None], np.array([.400, .170, .145]), np.array([.560, .480, .365])*shade)
+    own = BODIES.get(it.name, {})
+    return np.where((red > 1.5)[:, None], np.array(own.get('gum', (.400, .170, .145))), np.array(own.get('tooth', (.560, .480, .365)))*shade)
 
 
 def eyes(it):
@@ -698,18 +793,176 @@ def eyes(it):
         t, n = t[:, ::-1], -n
     p, t = p, t[np.linalg.norm(np.cross(p[t[:, 1]]-p[t[:, 0]], p[t[:, 2]]-p[t[:, 0]]), axis=1) > 1e-12]
     return dict(Eyes_p=p, Eyes_n=n, Eyes_uv=np.concatenate(out['uv']), Eyes_t=t, Eyes_m=np.zeros(len(t), int),
-                eye_centres=np.array(centres), Eyes_tint=whites(p, np.array(centres)[side]))
+                eye_centres=np.array(centres), Eyes_tint=whites(p, np.array(centres)[side], BODIES.get(it.name)))
 
 
-def whites(p, c):
+def whites(p, c, own=None):
     """The white of an eye that has seen much: a little yellow, and red towards its corners."""
     d = unit(p-c)
     side = np.clip(abs(d[:, 0])/.75, 0, 1)
     red = smooth(.45, 1.05, side)[:, None]
+    if own:
+        # Younger eyes are clearer. Water and tears redden them all over.
+        red = np.clip(red*(.55+own.get('red', 0))+.30*own.get('red', 0), 0, 1)
+        return np.array(own.get('white', (.590, .565, .525)))*(1-red)+np.array([.555, .385, .350])*red
     return np.array([.565, .530, .480])*(1-red)+np.array([.540, .400, .355])*red
 
 
+def whole(it, save=True):
+    """The skin of somebody in fewer clothes. It is made in one piece and only parted at the end, so that no
+    seam shows where head, trunk and limbs meet."""
+    body, k, joints, B = it.body, it.k, it.joints, it.B
+    own = BODIES[it.name]
+    p = plain(it, it.place(body))
+    w = it.condense(body, p, joints)
+    morphs = expressions(it, p)
+    # Tired eyes are not wide open: the lower lid stands a little higher too.
+    slit = own.get('slit', 0)
+    p = sealed(it, p+HEAVY[it.name]*morphs['blink']+slit*morphs['slit'])
+    morphs['blink'], morphs['slit'] = (1-HEAVY[it.name])*morphs['blink'], (1-slit)*morphs['slit']
+    q, f = it.compact(np.column_stack([p, w, body.uv]+[morphs[m] for m in MORPHS]), body.tris)
+    o = it.sheet('Skin', q[:, :3], f, q[:, 3:30], q[:, 30:32])
+    base = it.coords(o)
+    near = nearest(q[:, :3])
+    order = np.array([near.find(Vector(v))[1] for v in base])
+    of = it.levels(o, 1)
+    fine = of(base)
+    deltas = [of(base+q[order, 32+3*i:35+3*i])-fine for i in range(len(MORPHS))]
+    it.put(o, base)
+    it.activate(o)
+    bpy.ops.object.modifier_apply(modifier=o.modifiers[0].name)
+    v, n, g, uv, f = it.triangles(o)
+    near = nearest(fine)
+    at = np.array([near.find(Vector(x))[1] for x in v])
+    data, f = sculpted(it, np.column_stack([v, n, g, uv]+[d[at] for d in deltas]), f)
+    data, f = handed(it, data, f, p)
+    label = regions(it, data, f)
+    arms, t = it.compact(data, f[label == 1])
+    np.savez(folder(it)/'arms.npz', p=arms[:, :3], n=arms[:, 3:6], uv=arms[:, 33:35], marks=arms[:, 68:76], t=t)
+    print('in full', len(f), 'triangles')
+    # How much each part is looked at decides how many of the triangles it keeps.
+    wrists = np.min([np.linalg.norm(data[:, :3]-joints[b], axis=1) for b in ('hand_r', 'hand_l', 'tips_r', 'tips_l')], 0)
+    part = np.zeros(len(data), int)
+    part[f] = label[:, None]
+    dear = np.select([part == 0, part == 1], [.25+.75*seen(it, data), own.get('hand', .32)*np.clip(.62-.50*smooth(.06*k, .13*k, wrists)+.38*np.max(data[:, 73:75], 1), 0, 1)], own['trunk'])
+    data, f = thinned(it, data, f, own['triangles'], dear)
+    label = regions(it, data, f)
+    out = {}
+    for i, region in enumerate(('head', 'arms', 'torso', 'legs')):
+        if region in own.get('without', ()):
+            continue
+        x, t = it.compact(data, f[label == i])
+        if region == 'legs':
+            x[:, 3:6] = kneed(it, x[:, :3], x[:, 3:6])
+        out.update({region+'_p': x[:, :3], region+'_n': x[:, 3:6], region+'_w': x[:, 6:33], region+'_uv': x[:, 33:35], region+'_t': t,
+                    region+'_tint': np.tile(own.get('first', [.50, .33, .25]), (len(x), 1))})
+        if region == 'head':
+            out.update({'head_'+m: x[:, 35+3*j:38+3*j] for j, m in enumerate(MORPHS)})
+        if region == 'arms':
+            out['arms_marks'] = np.clip(x[:, 68:76], 0, 1)
+        if region in ('torso', 'legs'):
+            # skin.py gives this one even colour.
+            out[region+'_plain'] = covered(it, x[:, :3], it.place(body), 0)
+        print(region, len(x), 'points', len(t), 'triangles', flush=True)
+    out.update(rest(it), body_p=p, body_w=w, body_t=body.tris, body_uv=body.uv, iris=np.array(own['iris']),
+               rest=np.array([joints[b] for b in sorted(B, key=B.get)]))
+    if save:
+        np.savez(folder(it)/'figure.npz', **out)
+    return out
+
+
+def kneed(it, p, n):
+    """Knees of bone: a kneecap, the tendon below it and a hollow on either side. The body has them as one soft bend, and
+    the light finds them by the normals alone, so no point has to move."""
+    k, own = it.k, BODIES[it.name]
+
+    def height(q):
+        out = np.zeros(len(q))
+        for s in 'rl':
+            j = it.joints['calf_'+s]
+            x, z = (q[:, 0]-j[0]+np.sign(j[0])*.011*k)/k, (q[:, 2]-j[2]-.012*k)/k
+            bone = .0040*(1-smooth(.62, 1.30, np.hypot(x/.022, z/.027)))
+            tendon = .0022*np.exp(-(x/.010)**2)*smooth(-.085, -.055, z)*(1-smooth(-.034, -.022, z))
+            sides = .0026*np.exp(-((abs(x)-.029)/.011)**2-((z+.022)/.018)**2)
+            above = .0014*np.exp(-(x/.030)**2-((z-.043)/.012)**2)
+            out += bone+tendon-sides-above
+        return out*k*own.get('knees', 1)*(abs(q[:, 2]-it.joints['calf_r'][2]) < .14*k)
+    step = .002
+    slope = np.column_stack([(height(p+e)-height(p-e))/(2*step) for e in np.eye(3)*step])
+    # Only the front of the leg has any of this.
+    slope *= smooth(.15, .65, -n[:, 1])[:, None]
+    return unit(n-(slope-n*(slope*n).sum(1)[:, None]))
+
+
+def covered(it, q, p, out=.012):
+    """How far places `q` lie under what somebody with the body `p` swims in, from 0 outside to 1. It begins `out` before the edge."""
+    hip, k = it.joints['thigh_l'][2], it.k
+    if it.name == 'sara':
+        return smooth(-out, .024-out, it.cutting(q, p, it.joints))
+    return smooth(hip-.24*k, hip-.18*k, q[:, 2])*(1-smooth(hip+.07*k, hip+.13*k, q[:, 2]))*(1-smooth(.20*k, .22*k, abs(q[:, 0])))
+
+
+def plain(it, p):
+    """The body with nothing but a smooth surface where swimwear lies on it, which nobody ever takes off."""
+    if 'without' in BODIES[it.name]:
+        return p
+    group = joined(p)
+    t = group[it.body.tris]
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    one = np.zeros((group.max()+1, 3))
+    # Hollows are filled as cloth would span them.
+    much = covered(it, p, p)
+    one[group] = it.bridged(p, it.body.tris, 60, much)
+    on = np.zeros((len(one), 1))
+    np.maximum.at(on[:, 0], group, much)
+    a = one
+    # A step in and a step out, so that whatever is smaller than a hand goes and the size stays.
+    for _ in range(160):
+        a = one+(it.relax(e, a, 1, .5)-one)*on
+        a = one+(it.relax(e, a, 1, -.513)-one)*on
+    return a[group]
+
+
+def joined_(p):
+    """A number for each place, the same for points of two pieces that came from one."""
+    return (np.round(p*1e6).astype(np.int64)*[1, 4_000_037, 16_000_057_000_003]).sum(1)
+
+
+def regions(it, data, t):
+    """0 head, 1 arms, 2 trunk and 3 legs, for each triangle."""
+    w = data[:, 6:33]
+    arm = w[:, [it.B[b] for b in ARM]].sum(1)[t].mean(1)
+    leg = w[:, [it.B[b+'_'+s] for s in 'rl' for b in ('thigh', 'calf', 'foot', 'toes')]].sum(1)[t].mean(1)
+    q = data[t][:, :, :3].mean(1)
+    head = (q[:, 2]-it.joints['neck'][2] > BODIES[it.name].get('neck', -.012)*it.k) & (abs(q[:, 0]) < .15*it.k) & (arm < .3)
+    return np.select([head, arm > .55, leg > .5], [0, 1, 3], 2)
+
+
+def rest(it):
+    """Teeth, tongue and eyes, and where the wrists are."""
+    out = {}
+    for name in ('Teeth', 'Tongue'):
+        a = it.human[name]
+        q = it.place(a)
+        if it.name in BODIES:
+            # A little farther in, so that lips that are hardly parted show the dark between them and no bright line.
+            q = q+[0, .0014*it.k, .0004*it.k]
+            if name == 'Teeth':
+                # The lower ones stood against the rim of the lip and shone there.
+                q = q+np.outer(q[:, 2] < q[:, 2].mean(), [0, .0010, -.0015])
+        out.update({name+'_p': q, name+'_n': it.surface_normals(q, a.tris), name+'_uv': a.uv, name+'_t': a.tris,
+                    name+'_m': a.material})
+    out.update(eyes(it))
+    out['wrists'] = np.array([it.joints['hand_r'], it.joints['hand_l']])
+    out['Teeth_tint'], out['Tongue_tint'] = gums(it), np.tile([.36, .145, .125], (len(out['Tongue_p']), 1))
+    teeth = out['Teeth_p']
+    out['lower_teeth'] = teeth[:, 2] < teeth[:, 2].mean()
+    return out
+
+
 def figure(it, save=True):
+    if it.name in BODIES:
+        return whole(it, save)
     body, k, joints, B = it.body, it.k, it.joints, it.B
     p = it.place(body)
     w = it.condense(body, p, joints)
@@ -757,17 +1010,7 @@ def figure(it, save=True):
         out.update({region+'_'+m: d[at] for m, d in deltas.items()})
         out[region+'_tint'] = tint
         print(region, len(v), 'points', len(f), 'triangles', flush=True)
-    for name in ('Teeth', 'Tongue'):
-        a = it.human[name]
-        q = it.place(a)
-        out.update({name+'_p': q, name+'_n': it.surface_normals(q, a.tris), name+'_uv': a.uv, name+'_t': a.tris,
-                    name+'_m': a.material})
-    out.update(eyes(it))
-    out['wrists'] = np.array([joints['hand_r'], joints['hand_l']])
-    out['Teeth_tint'], out['Tongue_tint'] = gums(it), np.tile([.36, .145, .125], (len(out['Tongue_p']), 1))
-    teeth = out['Teeth_p']
-    out['lower_teeth'] = teeth[:, 2] < teeth[:, 2].mean()
-    out.update(body_p=p, body_w=w, body_t=t, body_uv=body.uv)
+    out.update(rest(it), body_p=p, body_w=w, body_t=t, body_uv=body.uv)
     if save:
         np.savez(folder(it)/'figure.npz', **out)
     return out
@@ -815,14 +1058,14 @@ def fine(it):
         for i in range(own['brows']):
             s = rng.beta(1.25, 1.45)
             u0, v0 = (np.interp(s*(len(line)-1), range(len(line)), line[:, j]) for j in range(2))
-            half = np.interp(s, [0, .12, .45, .8, 1], [.0026, .0034, .0030, .0019, .0008])
+            half = np.interp(s, [0, .12, .45, .8, 1], [.0026, .0034, .0030, .0019, .0008])*own.get('brow_wide', 1)
             across = np.clip(rng.normal(0, .52), -1.15, 1.15)
             u, v = u0+across*half+(.0003 if side > 0 else -.0002), MIDDLE+side*(v0+rng.normal()*.0006)
             at, n, outwards, down = ways(u, v)
             # Those at the upper rim lean down, those at the lower rim up, so that they meet in the middle.
             angle = np.interp(s, [0, .10, .30, .60, 1], [1.30, .95, .42, .05, -.38])+.42*across*float(smooth(.08, .4, s))+rng.normal()*.16
             way = outwards*math.cos(angle)-down*math.sin(angle)
-            long = rng.uniform(.0048, .0082)*np.interp(s, [0, .12, .7, 1], [.75, 1, .92, .62])*k
+            long = rng.uniform(.0048, .0082)*np.interp(s, [0, .12, .7, 1], [.75, 1, .92, .62])*k*own.get('brow_long', 1)
             q = lie(at, n, unit(way), long, rng.uniform(.20, .50), 1.5, 4)
             # A hair hangs a little.
             q += down*np.linspace(0, 1, 4)[:, None]**2*long*rng.uniform(0, .12)
@@ -844,7 +1087,7 @@ def fine(it):
                 fan = np.array([-side*(s-.42)*.75, 0, 0])
                 up = np.array([0, 0, 1.])
                 if lid == 'upper':
-                    long = rng.uniform(.0048, .0070)*np.interp(s, [0, .25, .75, 1], [.55, .9, 1.1, .8])*k
+                    long = rng.uniform(.0048, .0070)*np.interp(s, [0, .25, .75, 1], [.55, .9, 1.1, .8])*k*own.get('lash_long', 1)
                     a, b = unit(ray+fan-.22*up), unit(ray*.75+fan+.75*up)
                 else:
                     long = rng.uniform(.0024, .0038)*k
@@ -872,7 +1115,7 @@ def fine(it):
         way = down+(outwards*(.55*v/.012) if lip else outwards*.55)+rng.normal(size=3)*.22
         way = unit(way-n*(way@n))
         long = rng.uniform(.0014, .0024)*k if lip else rng.uniform(.0018, .0036)*k
-        keep(lie(at, n, way, long, rng.uniform(.45, .85), .9, 3), u, MIDDLE+side*v, 3, np.array([.00004, .00004, .00002])*rng.uniform(.8, 1.2), rng.uniform(.88, 1), n)
+        keep(lie(at, n, way, long, rng.uniform(.45, .85), .9, 3), u, MIDDLE+side*v, 3, np.array([.00004, .00004, .00002])*own.get('downy', 1)*rng.uniform(.8, 1.2), rng.uniform(.88, 1), n)
         made_ += 1
     order = rng.permutation(len(out))
     out = [out[i] for i in order]
@@ -882,6 +1125,7 @@ def fine(it):
     kinds = each([x[1] for x in out], int)
     np.savez(folder(it)/'fine.npz', points=points, start=np.concatenate([[0], np.cumsum(count)]), kind=kinds,
              width=np.concatenate([np.broadcast_to(x[2], len(x[0])) for x in out]), seed=each(rng.random(len(out))), tone=each([x[3] for x in out]),
+             **({'colours': np.array(own['colours'])} if 'colours' in own else {}),
              root=each([x[4] for x in out], int), out=each([x[5] for x in out]), open=np.ones(len(points)), sway=np.zeros(len(points)))
     print('fine', {n: int((np.array([x[1] for x in out]) == i).sum()) for i, n in ((1, 'brow'), (2, 'lash'), (3, 'down'))}, 'hairs', len(points), 'points')
 

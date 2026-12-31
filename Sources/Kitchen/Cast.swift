@@ -8,6 +8,8 @@ struct ActCue: Sendable, Equatable {
   var time: Double
   /// How much of this covers what came before it.
   var share: Float = 1
+  /// Where the thing is that carries them, for an act recorded in its frame.
+  var frame: simd_float4x4?
 }
 
 /// Somebody in the picture. The same instant always gives the same person, so a scene can be
@@ -189,10 +191,10 @@ struct Acts {
       let b = joint(next, j)
       let r = simd_float3x3(simd_slerp(a.turn, b.turn, part))
       let place = simd_mix(a.place, b.place, SIMD3(repeating: part))
-      pose.append(
-        simd_float4x4(
-          SIMD4(r.columns.0, 0), SIMD4(r.columns.1, 0), SIMD4(r.columns.2, 0),
-          SIMD4(place - r * skeleton.rest[j], 1)))
+      let bone = simd_float4x4(
+        SIMD4(r.columns.0, 0), SIMD4(r.columns.1, 0), SIMD4(r.columns.2, 0),
+        SIMD4(place - r * skeleton.rest[j], 1))
+      pose.append(cue.frame.map { $0 * bone } ?? bone)
     }
     let hair = simd_mix(swing(here), swing(next), SIMD3(repeating: part))
     pose.append(
@@ -225,10 +227,10 @@ struct Cast {
   let members: [String: Member]
   let mesh: PierMesh
 
-  init(_ device: MTLDevice) throws {
-    mesh = try PierMesh(device, name: "Cast", stride: 96)
+  init(_ device: MTLDevice, directory: String = "Pier") throws {
+    mesh = try PierMesh(device, name: "Cast", stride: 96, directory: directory)
     members = try JSONDecoder().decode(
-      Layout.self, from: Data(contentsOf: Resources.url("Pier/Cast.json"))
+      Layout.self, from: Data(contentsOf: Resources.url("\(directory)/Cast.json"))
     ).people
     guard members.values.allSatisfy({ $0.rest.count == Skeleton.joints }) else {
       throw CocoaError(.fileReadCorruptFile)

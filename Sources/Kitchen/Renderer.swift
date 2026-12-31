@@ -15,6 +15,7 @@ public final class KitchenRenderer {
   private let samples: Int
   var sampleCount: Int { samples }
   var traceFrame: (trace: FrameTrace, index: Int, paced: Bool)?
+  private let cadence = Cadence()
   private var depth, color: MTLTexture?
 
   private struct Asset: Decodable {
@@ -140,6 +141,7 @@ public final class KitchenRenderer {
   func frame(into target: MTLTexture, drawable: CAMetalDrawable?,
              before: ((MTLCommandBuffer) throws -> Void)? = nil,
              draw: (MTLRenderCommandEncoder) -> Void) throws {
+    let began = CACurrentMediaTime()
     if depth?.width != target.width || depth?.height != target.height {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: .depth32Float, width: target.width, height: target.height, mipmapped: false)
@@ -184,7 +186,7 @@ public final class KitchenRenderer {
         if traceFrame?.paced == false {
           cb.present(drawable)
         } else {
-          cb.present(drawable, afterMinimumDuration: 1.0 / 30)
+          cadence.present(drawable, on: cb, drawn: began)
         }
       #endif
     }

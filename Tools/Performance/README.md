@@ -7,9 +7,10 @@ bash Tools/Performance/capture.sh "$DEVICE" native
 bash Tools/Performance/capture.sh "$DEVICE" paced pier
 bash Tools/Performance/capture.sh "$DEVICE" paced shallows
 bash Tools/Performance/capture.sh "$DEVICE" paced evening
+bash Tools/Performance/capture.sh "$DEVICE" paced boathouses
 ```
 
-The first line measures the kitchen, the second the pier, the third the man in the shirt and the fourth the evening after it. Those two runs play their whole scene by themselves, in three to four minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
+The first line measures the kitchen, the second the pier, the third the man in the shirt, the fourth the evening after it and the fifth the boathouses. Those three runs play their whole scene by themselves, in three to four minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
 
 Each of them relaunches Nematomorpha on the specified device. The kitchen test plays the normal audio track at zero app volume, inspects the hand from 22.7 to 27 s, waits about a second at the choice, then takes the spoken question. Keep the scene in the foreground. Timing starts with playback and excludes the initial menu and shader compilation. The app writes a JSON report after the last display callbacks arrive. The script copies that report to `work/perf/` and prints a summary. Verify that its run, resolution, status and build match the intended test. A background interruption invalidates the run.
 
@@ -109,26 +110,59 @@ Measured on 31 December 2026 at 2622 × 1206 with 4× MSAA. An uneven frame stay
 | The same | 41 | 51 ms | 3 of 5245 | 1 |
 | The same | 41 | 51 ms | 3 of 5245 | 1 |
 | The same | 41 | 51 ms | 2 of 5244 | 1 |
+| With finer people | 44 | 51 ms | 0 of 5243 | 0 |
+| The same | 44 | 51 ms | 0 of 5243 | 0 |
 
 The phone keeps to the delay that a scene happens to start with. Short hiccups do not change it. A start at 51 or 67 ms is even throughout. A start at 34 ms is not, because the GPU slows down until a frame takes nearly the whole interval, and any frame that takes a little longer misses its refresh.
 
-`Cadence.swift` therefore looks at when each frame really reached the screen. If that was less than 40 ms after it was begun, the next frame waits 1/60 s longer, once, and all that follow come 51 ms after they were drawn. All four runs of build 41 started at 34 ms. The uneven frames in the table are that start and its correction, within the first tenth of a second. There were none after it.
+`Cadence.swift` therefore looks at when each frame really reached the screen. If that was less than 40 ms after it was begun, the next frame waits 1/60 s longer, once, and all that follow come 51 ms after they were drawn. All four runs of build 41 started at 34 ms. The uneven frames in the table are that start and its correction, within the first tenth of a second. There were none after it. Both runs of build 44, with the finer versions of Sara, the officer, Johan and Anders, started at 51 ms.
 
 When the phone cannot keep up, the delay is far longer than 40 ms and nothing is added. Two pier runs with four times the pixels, one with the correction and one without, never came below it.
 
 Do not ask for a fixed time with `present(_:atTime:)` instead. The phone then seems to wait for its next refresh at the rate it has chosen: a frame wanted after 45 ms came after 67. The delay also jumped by 8 ms whenever something else on the screen moved.
 
+## The boathouses on iPhone 16 Pro
+
+Measured on 31 December 2026 with build 44 at 2622 × 1206 with 4× MSAA. `Tools/Boathouses/README.md` describes the stretches. The run looks at everything and takes 194 s.
+
+| Run | Frames a second | GPU median | GPU P95 | Late frames (≥ 50 ms) | Draw to display, median | Hottest state |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Paced | 29.99 | 31.5 ms | 32.4 ms | 1 of 5807 | 51 ms | nominal |
+
+The one late frame is the correction of the start, as described under the evening. Nothing else was uneven. The `60` run came after seven others and began at fair, so it shows what is left on a hot phone:
+
+| Stretch | Frames a second | Thermal state |
+| --- | ---: | --- |
+| `arrive` | 47.3 | fair |
+| `shore` | 59.9 | serious |
+| `gap` | 45.4 | serious |
+| `doors` | 40.5 | serious |
+| `free` | 44.8 | serious |
+| `inside` | 51.8 | serious |
+| `haul` | 46.2 | serious |
+| `verge` | 38.3 | serious |
+| `paper` | 37.1 | serious |
+| `again` | 40.2 | serious |
+
+While the newspaper covered the picture in that run, frames queued up for more than 200 ms, and putting it away left a gap of 404 ms. That comes from asking for more than the phone can draw. The paced run has neither.
+
 ## The kitchen on iPhone 16 Pro
 
-Since build 11 the kitchen holds its frames for 1/30 s as well, but it keeps the delay it starts with. The three runs were made on 24 December 2026 at 2622 × 1206 with 4× MSAA.
+Since build 11 the kitchen holds its frames for 1/30 s as well, and since build 44 `Cadence.swift` corrects its start like that of the beach scenes. The first three runs were made on 24 December 2026, those of build 44 on 31 December, all at 2622 × 1206 with 4× MSAA.
 
 | Run | Build | GPU P95 | Close-up GPU P95 | Late frames (≥ 50 ms) | Draw to display, median | P95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Native | 8 | 30.5 ms | 30.8 ms | 205 of 1484 | 30.0 ms | 34.2 ms |
 | Paced | 11 | 30.5 ms | 30.9 ms | 2 of 1483 | 34.2 ms | 34.2 ms |
 | Paced, sounds on their own queue | 13 | 30.5 ms | 30.8 ms | 0 of 1484 | 34.2 ms | 34.2 ms |
+| Start corrected | 44 | 30.7 ms | 31.1 ms | 2 of 1482 | 67.4 ms | 67.6 ms |
+| The same | 44 | 30.8 ms | 31.1 ms | 1 of 1482 | 50.8 ms | 50.9 ms |
+| The same | 44 | 30.7 ms | 31.1 ms | 1 of 1484 | 50.8 ms | 50.9 ms |
+| The same | 44 | 30.8 ms | 31.1 ms | 1 of 1483 | 50.8 ms | 50.9 ms |
 
-Pacing costs about 4 ms of delay at the median and nothing at P95. The two late frames in build 11 came at the dialogue choice, where the room sound starts. They are gone now that it starts away from the main thread. The scene waits for the speech to be running, and its picture follows 34 ms after the sound.
+In build 11 pacing cost about 4 ms of delay at the median and nothing at P95. The two late frames in build 11 came at the dialogue choice, where the room sound starts. They are gone now that it starts away from the main thread. The scene waits for the speech to be running. Its picture followed 34 ms after the sound up to build 13 and follows 51 ms after it in build 44.
+
+All four runs of build 44 started at 34 ms and were corrected with their second picture, which is their one late frame. In one of them a picture was drawn 17 ms late in the second ten seconds, and the delay stayed at 67 ms from then on. Nothing else was uneven.
 
 ### Earlier runs
 
