@@ -130,9 +130,23 @@ final class ScreenTests: XCTestCase {
         tap("The depth")
         tap("Open article")
         tap("Back to Elin")
-        tap("Scene options")
-        tap("Close")
-        XCTAssertTrue(app.buttons["Send What for?"].waitForExistence(timeout: 8))
+        let options = app.buttons["Scene options"].firstMatch
+        let reply = app.buttons["Send What for?"].firstMatch
+        for _ in 0..<2 {
+            XCTAssertTrue(reply.waitForExistence(timeout: 8))
+            tap("Scene options")
+            XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertFalse(reply.isHittable, "The thread can be reached behind the menu")
+            tap("Close")
+            XCTAssertTrue(app.buttons["Close"].firstMatch.waitForNonExistence(timeout: 8))
+            // The whole screen used to become this button once the menu had been open.
+            XCTAssertLessThan(options.frame.width, 60)
+            XCTAssertLessThan(options.frame.height, 60)
+        }
+        tap("Reopen article")
+        XCTAssertTrue(app.buttons["Back to Elin"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(reply.isHittable, "The thread can be reached behind the article")
+        tap("Back to Elin")
         tap("Scene options")
         tap("Start again")
         XCTAssertTrue(app.buttons["Open article"].waitForExistence(timeout: 6))

@@ -19,7 +19,6 @@ struct DepthOverlay: View {
         if model.step != .end || model.elapsed < 1.25 {
           phone(size, scale: scale)
             .contentShape(Rectangle()).simultaneousGesture(swipe(size))
-            .accessibilityHidden(options)
         } else {
           ending.opacity(DepthSequence.ease((model.elapsed - 1.25)/0.65))
         }

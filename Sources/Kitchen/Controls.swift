@@ -144,6 +144,8 @@ struct SceneMenu<Ways: View>: View {
         ScrollView { rows(6, 12) }.frame(maxWidth: 350)
       }
     }
+    // VoiceOver stays in the menu. Hiding the scene behind it instead left a button there as large as the screen.
+    .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
   }
   private func rows(_ spacing: CGFloat, _ margin: CGFloat) -> some View {
     VStack(spacing: spacing) {
