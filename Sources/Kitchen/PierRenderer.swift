@@ -415,6 +415,7 @@ public final class PierRenderer {
   var skipsUnseen = true
   /// Set for one frame by the opt-in benchmark.
   var traceFrame: (trace: FrameTrace, index: Int, paced: Bool)?
+  private let cadence = Cadence()
   private let hinge: SIMD3<Float>
   private let facing: Float
   private var sensor, multisample, mirror, mirrorDepth, sceneDepth, resolvedDepth: MTLTexture?
@@ -694,6 +695,7 @@ public final class PierRenderer {
 
   func render(into texture: MTLTexture, shot: PierShot, drawable: CAMetalDrawable?,
               display: SplashFilm.Exposure?) throws {
+    let began = CACurrentMediaTime()
     let w = texture.width
     let h = texture.height
     if sensor?.width != w || sensor?.height != h {
@@ -1072,7 +1074,7 @@ public final class PierRenderer {
         if traceFrame?.paced == false {
           command.present(drawable)
         } else {
-          command.present(drawable, afterMinimumDuration: 1.0 / 30)
+          cadence.present(drawable, on: command, drawn: began)
         }
       #endif
     }

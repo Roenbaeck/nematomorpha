@@ -45,7 +45,7 @@ Measured on 24 and 25 December 2026 at 2622 × 1206 with 4× MSAA. The splash is
 | Paced, with the people of the next scene loaded | 28 | 14.2 ms | 32.2 ms | 43.9 ms | 0 of 933 |
 | Paced, with five of them on the beach | 29 | 15.9 ms | 32.2 ms | 36.8 ms | 0 of 933 |
 
-Without pacing the picture alternated between 16.7 and 50 ms while the player walked. The pier therefore always holds a frame for at least 1/30 s, except in the native run.
+Without pacing the picture alternated between 16.7 and 50 ms while the player walked. The pier therefore always holds a frame for at least 1/30 s, except in the native run. `Cadence.swift` also sees to it that there is time to spare, as described under the evening below.
 
 The three late frames in build 9 came from the buttons that start a sound. Starting an `AVAudioPlayer` took 25 to 140 ms on the main thread, which also draws the picture. `Sounds.swift` now owns the players on a queue of its own, and the picture reads a copy of their clock. Five paced runs since then, builds 12 to 14, had no late frame.
 
@@ -63,7 +63,7 @@ The rebuilt beach has more than four times as many triangles. In `60` runs made 
 
 The one late frame in builds 22 and 24 was the third picture after the start. Builds 21 and 23, the same scenes a few corrections earlier, had none.
 
-A sound joins the picture where the picture has got to. The report lists how long each one took to start. It also shows how long after its sound each moment of the take reached the screen: 1 ms at the median in both runs of build 14. That delay follows the phone's display queue, which held a frame for 34 to 68 ms in different runs, so expect up to about 20 ms either way.
+A sound joins the picture where the picture has got to. The report lists how long each one took to start. It also shows how long after its sound each moment of the take reached the screen: 1 ms at the median in both runs of build 14. That delay follows the phone's display queue, which held a frame for 34 to 68 ms in different runs, so expect up to about 20 ms either way. Since build 41 the beach scenes settle at 51 ms or more.
 
 ## The man in the shirt on iPhone 16 Pro
 
@@ -96,9 +96,31 @@ In build 28 everybody clear of the water is drawn without leaving out any pixel,
 
 In Low Power Mode the scene does not keep up. Build 27, whose people were drawn much as in build 28, delivered 23.6 frames a second there. The report states the mode as `lowPowerAtStart` and `lowPowerAtEnd`.
 
+## The evening on iPhone 16 Pro
+
+Measured on 31 December 2026 at 2622 × 1206 with 4× MSAA. An uneven frame stays more than 2 ms longer or shorter than 33.3 ms.
+
+| Paced run | Build | Draw to display, median | Uneven frames | Late frames (≥ 50 ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Held for 1/30 s | 31 | 51 ms | 0 of 5243 | 0 |
+| The same | 32 | 38 ms | 490 of 5243 | 0 |
+| The same | 32 | 67 ms | 0 of 5243 | 0 |
+| With time to spare | 41 | 51 ms | 2 of 5244 | 1 |
+| The same | 41 | 51 ms | 3 of 5245 | 1 |
+| The same | 41 | 51 ms | 3 of 5245 | 1 |
+| The same | 41 | 51 ms | 2 of 5244 | 1 |
+
+The phone keeps to the delay that a scene happens to start with. Short hiccups do not change it. A start at 51 or 67 ms is even throughout. A start at 34 ms is not, because the GPU slows down until a frame takes nearly the whole interval, and any frame that takes a little longer misses its refresh.
+
+`Cadence.swift` therefore looks at when each frame really reached the screen. If that was less than 40 ms after it was begun, the next frame waits 1/60 s longer, once, and all that follow come 51 ms after they were drawn. All four runs of build 41 started at 34 ms. The uneven frames in the table are that start and its correction, within the first tenth of a second. There were none after it.
+
+When the phone cannot keep up, the delay is far longer than 40 ms and nothing is added. Two pier runs with four times the pixels, one with the correction and one without, never came below it.
+
+Do not ask for a fixed time with `present(_:atTime:)` instead. The phone then seems to wait for its next refresh at the rate it has chosen: a frame wanted after 45 ms came after 67. The delay also jumped by 8 ms whenever something else on the screen moved.
+
 ## The kitchen on iPhone 16 Pro
 
-Since build 11 the kitchen holds its frames the same way. The three runs were made on 24 December 2026 at 2622 × 1206 with 4× MSAA.
+Since build 11 the kitchen holds its frames for 1/30 s as well, but it keeps the delay it starts with. The three runs were made on 24 December 2026 at 2622 × 1206 with 4× MSAA.
 
 | Run | Build | GPU P95 | Close-up GPU P95 | Late frames (≥ 50 ms) | Draw to display, median | P95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
