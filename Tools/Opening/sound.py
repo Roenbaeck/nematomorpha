@@ -8,7 +8,7 @@ import subprocess,json,math
 root=Path(__file__).resolve().parents[2]
 work=root/'work/opening'
 stage=root/'Sources/Kitchen/Stage/Pier'
-sources=root.parent/'GitHub/eyetheisles/AudioSources'
+sources=root.parent/'eyetheisles/AudioSources'
 def source(path):
     x,sr=sf.read(path,always_2d=True)
     g=math.gcd(hz,sr)

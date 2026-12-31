@@ -14,7 +14,7 @@ from pathlib import Path
 import hashlib,json,math,os,re,shutil,subprocess,sys
 sys.dont_write_bytecode=True
 root=Path(__file__).resolve().parents[2]
-studio=Path(os.environ.get('UNMAKE',root.parent/'GitHub/unmakemyday')).resolve()
+studio=Path(os.environ.get('UNMAKE',root.parent/'unmakemyday')).resolve()
 sys.path.insert(0,str(studio/'Tools/Audio'))
 os.environ['HF_HUB_OFFLINE']='1';os.environ['TRANSFORMERS_OFFLINE']='1'
 import numpy as np

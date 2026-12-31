@@ -125,7 +125,7 @@ Elin’s three new spoken lines use the existing synthetic English reference and
 
 ## Regenerating the assets
 
-The runtime files are in `Sources/Kitchen/Stage/Pier`. The kitchen character and source files described in ART.md must already be present to rebuild the swimmer. The Blender scripts use Blender’s bundled Python. The audio steps use the same local setup as the kitchen, including SciPy, NumPy, SoundFile, MLX and the retained voice reference. They assume the adjacent games are under `../GitHub/`.
+The runtime files are in `Sources/Kitchen/Stage/Pier`. The kitchen character and source files described in ART.md must already be present to rebuild the swimmer. The Blender scripts use Blender’s bundled Python. The audio steps use the same local setup as the kitchen, including SciPy, NumPy, SoundFile, MLX and the retained voice reference. They assume the other games are in the folders beside this one.
 
 ```sh
 mkdir -p work/opening
@@ -137,7 +137,7 @@ swift Tools/Opening/signs.swift Sources/Kitchen/Stage/Pier/Signs.jpg
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/motion.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/splash.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Opening/ripples.py
-PY=../GitHub/unmakemyday/.build/voice-audition/venv/bin/python
+PY=../unmakemyday/.build/voice-audition/venv/bin/python
 "$PY" Tools/Opening/voices.py prescription runup approval
 "$PY" Tools/Opening/sound.py
 swift build -c release

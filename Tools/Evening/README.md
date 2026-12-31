@@ -227,7 +227,7 @@ Nobody has listened to these recordings yet. They were chosen from transcripts a
 `Lines.json` has the format of `Stage/Shallows/Lines.json`.
 
 ```sh
-PY=../GitHub/unmakemyday/.build/voice-audition/venv/bin/python
+PY=../unmakemyday/.build/voice-audition/venv/bin/python
 "$PY" -B Tools/Evening/voices.py takes
 "$PY" -B Tools/Evening/voices.py check
 "$PY" -B Tools/Evening/voices.py pack
@@ -274,7 +274,7 @@ Run `python Tools/Evening/sound.py Music` from the root to rebuild just this sou
 
 `sound.py check` measures the finished files and looks for a click, a jump in level or in colour where a loop meets itself. `sound.py look` draws them. What a speech recogniser guesses at in `Radio` and `Dusk` changes with the language it is told to expect, and nothing it guessed in `Radio` had been said. The Music check sees a large level change from the quiet end of the song back to its first beat. The samples meet at zero.
 
-The scripts look for the recordings in `../GitHub`, or where `GAMES` says. They are those of scene 2, listed under [Sources](../Shallows/README.md#sources), and the author’s `wind_in_trees.wav`. No others are used.
+The scripts look for the recordings in the folders beside this one, or where `GAMES` says. They are those of scene 2, listed under [Sources](../Shallows/README.md#sources), and the author’s `wind_in_trees.wav`. No others are used.
 
 ## Things
 

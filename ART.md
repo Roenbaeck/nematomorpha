@@ -65,7 +65,7 @@ Elin and the older brother are original synthetic voices. The brother is a casti
 The production tools use the offline MLX environment from *Unmake My Day* at revision `3129bbf`. The models are Qwen3-TTS-12Hz-1.7B VoiceDesign and Base, both 8-bit MLX versions. VoiceDesign produced the reference takes. The Base model reads new dialogue in those voices. The MLX environment and model cache stay on the production Mac. FFmpeg, NumPy, SoundFile and SciPy are used to mix the lines.
 
 ```sh
-export UNMAKE="../GitHub/unmakemyday"
+export UNMAKE="../unmakemyday"
 PYTHON="$UNMAKE/.build/voice-audition/venv/bin/python"
 "$PYTHON" -B Tools/Audio/perform.py
 "$PYTHON" -B Tools/Audio/mix.py

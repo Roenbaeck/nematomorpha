@@ -6,7 +6,7 @@ import sys
 
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parents[2]
-source = Path(os.environ.get("UNMAKE", root.parent / "GitHub/unmakemyday")).resolve()
+source = Path(os.environ.get("UNMAKE", root.parent / "unmakemyday")).resolve()
 here = root / "Tools/Audio"
 
 

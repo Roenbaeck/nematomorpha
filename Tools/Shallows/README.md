@@ -168,7 +168,7 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 python3 Tools/Blender/fetch.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Cast/cast.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P Tools/Shallows/acts.py
-PY=../GitHub/unmakemyday/.build/voice-audition/venv/bin/python
+PY=../unmakemyday/.build/voice-audition/venv/bin/python
 "$PY" -B Tools/Shallows/voices.py takes
 "$PY" -B Tools/Shallows/voices.py pack
 "$PY" -B Tools/Shallows/sound.py
