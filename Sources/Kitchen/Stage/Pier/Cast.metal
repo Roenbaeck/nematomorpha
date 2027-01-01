@@ -174,7 +174,7 @@ float3 someone(Person i,constant Shot& s,constant Guise& g,constant Stir& q,text
         l=bare(i,s,g,v,cast,skin,env);
 #ifdef DUSK
         // In blue light the red of a cheek is much weaker than in the sun.
-#ifdef TARN
+#ifdef WHITE
         l=mix(l,dot(l,float3(.219,.698,.083))*float3(1.12,.98,.90),.12);
 #else
         l=mix(l,dot(l,float3(.219,.698,.083))*float3(1.12,.98,.90),.30);

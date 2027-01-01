@@ -6,7 +6,7 @@ typealias BoathousePlayer = ScenePlayer<BoathouseSequence>
 /// Everything on top of the picture at the boathouses. It shows what the sequence says and passes on what the
 /// player does, so the desktop tool can draw it too.
 struct BoathouseOverlay: View {
-  enum Exit { case again, opening, pool }
+  enum Exit { case again, onward, opening, pool }
   let model: BoathouseSequence
   let captions: Bool
   /// The picture in the paper.
@@ -143,15 +143,14 @@ struct BoathouseOverlay: View {
       }
     }
   }
-  /// The next scene is not built yet.
   private var ending: some View {
     VStack(spacing: 10) {
       Text("STILL WATER  ·  NEXT").tracking(2.6).font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.cream)
       Text("The last thing in the kiosk").font(.system(size: 30, design: .serif))
       Text("Monday, 10:15 · Talluddsbadet").foregroundStyle(Palette.cream.opacity(0.85))
       HStack(spacing: 12) {
+        PillButton("Go on", "chevron.right", primary: true) { leave(.onward) }
         PillButton("Play again", "arrow.counterclockwise") { leave(.again) }
-        PillButton("Back to Mum’s photo", "photo", primary: true) { leave(.opening) }
       }.padding(.top, 18)
     }
   }

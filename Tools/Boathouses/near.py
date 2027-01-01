@@ -173,6 +173,8 @@ def pack():
     script('coarse')
     m = script('pack', FOLDER, ("'Sources/Kitchen/Stage/Pier'", f"'Sources/Kitchen/Stage/{SCENE}'"),
                ('from multiprocessing import Pool', "from multiprocessing import get_context\nPool = get_context('fork').Pool"))
+    # The inner side of his jacket came through the outer one when he was some metres away.
+    m.APART = 8
     m.main(WHO)
 
 

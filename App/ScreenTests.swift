@@ -357,7 +357,8 @@ final class ScreenTests: XCTestCase {
         let earlier = button("Show Maj’s frame")
         capture("The same frame we showed Maj")
         earlier.tap()
-        button("Play it again").tap()
+        // The whole film plays first, and slower on a busy computer.
+        button("Play it again", 60).tap()
         button("Hand Elin the phone", 42).tap()
         button("I don’t know", 44).tap()
         button("Show Mum’s photo").tap()
@@ -684,6 +685,165 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["The last thing in the kiosk"].waitForExistence(timeout: 30))
         play(app, "Again", "Play again")
         XCTAssertTrue(app.buttons["Down to the water"].waitForExistence(timeout: 50))
+        app.terminate()
+    }
+
+    /// Chapter Two, scene 3, up to the door that somebody has to hold.
+    @MainActor
+    func testClosing() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--closing-test"]
+        app.launch()
+        play(app, "Sign", "The sign", timeout: 50)
+        let flowers = app.buttons["The flowers"].firstMatch
+        XCTAssertTrue(flowers.waitForExistence(timeout: 30))
+        play(app, "Flowers", nil)
+        // Drawn aside by a finger they stay there.
+        let knot = flowers.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        knot.press(
+            forDuration: 0.05, thenDragTo: knot.withOffset(CGVector(dx: 150, dy: 0)), withVelocity: 260,
+            thenHoldForDuration: 0.1)
+        play(app, "Notice", "The notice", timeout: 6)
+        XCTAssertTrue(app.staticTexts["Swimming suspended"].waitForExistence(timeout: 5))
+        play(app, "Read", "Step back")
+        play(app, "Kiosk", "The kiosk", timeout: 20)
+        play(app, "Anders", "The notice", timeout: 60)
+        play(app, "Pool", "The pool story", timeout: 30)
+        play(app, "Back door", "The back door", timeout: 30)
+        // Stopping here and coming back finds the player in the kiosk.
+        XCTAssertTrue(app.buttons["The folding shelf"].waitForExistence(timeout: 50))
+        app.terminate()
+        app.launchArguments = ["--closing-test", "--keep"]
+        app.launch()
+        play(app, "Shelf", "The folding shelf", timeout: 50)
+        for k in 1...3 { play(app, "Basket \(k)", "Wire basket", timeout: 20) }
+        XCTAssertTrue(app.buttons["Hold the door"].waitForExistence(timeout: 30))
+        play(app, "Freezer", "Hold the door")
+        app.terminate()
+    }
+
+    /// The same scene from behind the freezer to the card at its end.
+    @MainActor
+    func testClosingHome() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--closing-test", "--closing-from=floor"]
+        app.launch()
+        play(app, "Coins", "Three coins", timeout: 50)
+        play(app, "Tin", "Hand them over", timeout: 12)
+        // The view comes down from the counter to the floor by itself.
+        Thread.sleep(forTimeInterval: 5)
+        play(app, "Drawing", "A drawing", timeout: 20)
+        play(app, "Hers", "Give it to Maj", timeout: 20)
+        play(app, "Down again", "An ice cream cone", timeout: 30)
+        play(app, "His", "Give it to Maj", timeout: 20)
+        play(app, "Tomas", "“Tomas?”", timeout: 40)
+        play(app, "Outside", "Outside", timeout: 40)
+        // The title card leads on. Without a Saturday the next scene asks what that was like.
+        XCTAssertTrue(app.staticTexts["Something to ask them"].waitForExistence(timeout: 60))
+        play(app, "Go on", "Go on")
+        let next = app.buttons.matching(NSPredicate(format: "label IN %@", ["Elin rang them", "Sit with her"]))
+        XCTAssertTrue(next.firstMatch.waitForExistence(timeout: 60))
+        app.terminate()
+    }
+
+    /// Chapter Two, scene 4, for somebody who begins here: what Saturday was like, and Sara's message.
+    @MainActor
+    func testAsking() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--asking-test"]
+        app.launch()
+        XCTAssertTrue(app.buttons["We found the rope together"].waitForExistence(timeout: 50))
+        play(app, "Saturday", "Elin rang them")
+        play(app, "Wall", "Sit with her", timeout: 30)
+        play(app, "Message", "Play Sara’s message", timeout: 60)
+        play(app, "Hand", "Your hand", timeout: 30)
+        play(app, "Rest", "Play the rest", timeout: 30)
+        play(app, "Transcript", "Hear it again", timeout: 40)
+        play(app, "Sentence", "Like she was trying to get something off it.")
+        let hand = app.buttons["Show her"].firstMatch
+        XCTAssertTrue(hand.waitForExistence(timeout: 30))
+        play(app, "Open hand", nil)
+        // Drawn outwards far enough it flicks by itself.
+        let palm = hand.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        palm.press(
+            forDuration: 0.05, thenDragTo: palm.withOffset(CGVector(dx: 230, dy: 0)), withVelocity: 420,
+            thenHoldForDuration: 0.1)
+        play(app, "Flicked", nil)
+        XCTAssertTrue(hand.waitForNonExistence(timeout: 2), "The swipe did not take hold of the hand")
+        play(app, "Ring", "Ring them", timeout: 40)
+        XCTAssertTrue(app.buttons["Johan"].waitForExistence(timeout: 40))
+        // Stopping here and coming back finds them with the phone.
+        app.terminate()
+        app.launchArguments = ["--asking-test", "--keep"]
+        app.launch()
+        play(app, "Sara", "Sara", timeout: 50)
+        play(app, "Question", "Leave the question", timeout: 40)
+        play(app, "Johan", "Try Johan", timeout: 60)
+        XCTAssertTrue(app.staticTexts["Anyone up?"].waitForExistence(timeout: 90))
+        // Played again, it asks once more, so that another way can be tried.
+        play(app, "Again", "Play again")
+        XCTAssertTrue(app.buttons["We went straight to Maj"].waitForExistence(timeout: 50))
+        app.terminate()
+    }
+
+    /// The same scene for those who found the rope: Maj's pictures.
+    @MainActor
+    func testAskingRope() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--asking-test", "--asking-lead=rope", "--asking-from=counter"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Next picture"].waitForExistence(timeout: 70))
+        play(app, "Ladder", nil)
+        play(app, "Board", "Next picture")
+        // A swipe turns the page as well.
+        let middle = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        middle.press(
+            forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: 700,
+            thenHoldForDuration: 0)
+        play(app, "Knot", "The knot")
+        play(app, "Date", "Date")
+        XCTAssertTrue(app.staticTexts["Sunday 14 June, 19:41"].waitForExistence(timeout: 5))
+        play(app, "Whole picture", "Whole picture")
+        play(app, "Back", "Give it back", timeout: 50)
+        play(app, "Johan", "Johan", timeout: 60)
+        play(app, "Plain", "Just ask them to ring", timeout: 40)
+        XCTAssertTrue(app.buttons["Try Sara"].waitForExistence(timeout: 60))
+        app.terminate()
+    }
+
+    /// And for those who went straight to Maj: her old tin.
+    @MainActor
+    func testAskingTin() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--asking-test", "--asking-lead=tin", "--asking-from=wall"]
+        app.launch()
+        play(app, "Friday", "Read it", timeout: 70)
+        play(app, "Read", "Give it back")
+        play(app, "Maj", "Ask Maj", timeout: 30)
+        let piece = app.buttons["Slide it off the lid"].firstMatch, lid = app.buttons["Tilt the lid"].firstMatch
+        XCTAssertTrue(piece.waitForExistence(timeout: 70))
+        // The view comes down over the counter by itself.
+        Thread.sleep(forTimeInterval: 2)
+        play(app, "Tin", nil)
+        // One of them with a finger, the others by a touch.
+        let float = piece.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        float.press(
+            forDuration: 0.05, thenDragTo: float.withOffset(CGVector(dx: -150, dy: 20)), withVelocity: 260,
+            thenHoldForDuration: 0.1)
+        play(app, "Drawn", nil)
+        for _ in 0..<8 where !lid.exists {
+            if piece.waitForExistence(timeout: 6) { piece.tap() }
+        }
+        play(app, "Light", "Tilt the lid", timeout: 10)
+        play(app, "Further", "Tilt the lid", timeout: 20)
+        play(app, "He only asked", "He only asked", timeout: 50)
+        play(app, "Back", "Let’s go back", timeout: 20)
+        XCTAssertTrue(app.buttons["Sara"].waitForExistence(timeout: 60))
         app.terminate()
     }
 

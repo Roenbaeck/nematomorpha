@@ -7,6 +7,8 @@ struct Line: Decodable, Sendable {
   let who, text: String
   let seconds: Double
   let mouth: [Float]
+  /// Where each sentence begins, in a recording that is played again in parts.
+  var sentences: [Double]?
   /// The shape of the lips, for those we see up close. They have a file of their own beside the lines.
   var lips: [Lips]?
   static func load(_ file: String) throws -> [String: Line] {

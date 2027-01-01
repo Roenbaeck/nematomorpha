@@ -32,6 +32,8 @@ BOLT = 2.         # of a place on a piece of cloth
 SHEET = np.array([.700, .285, 1.000, .755])  # the head on the body's texture sheet
 LINED = .035      # metres from a hem to where nobody sees the inner side of a shirt
 LEVELS = (.0003, .0006, .0012, .003)         # metres by which a thinner surface may be off. The last is for shadows.
+APART = None      # with a number, such as 8, the last level has the inner side of cloth only at its very edge and where light comes in, and is so many times more exact there.
+EDGE, DARK = .014, .30        # metres from the edge to where the last level then leaves the inner side out, and the shade it has to have
 FACE, HANDS = 1200/768, 370/768              # height by width on Maj.jpg, one above the other, the relief to the right. `skin` in Near.metal has the same.
 # Maj's own colours: her eyes at the pupil and at the rim, her darkest hair and a white one.
 IRIS, TONES = ((.150, .135, .100), (.130, .178, .205)), ((.048, .042, .038), (.40, .395, .385))
@@ -133,7 +135,7 @@ class Pile:
 
 def thinner(job):
     """One piece at every level. The face has to hold with closed eyes and an open mouth as well."""
-    kind, v, t, m, joined, close = job
+    kind, v, t, m, joined, close, inside, edge = job
     if not len(t):
         return [np.zeros((0, 3), int) for _ in LEVELS]
     used, f = np.unique(t, return_inverse=True)
@@ -152,7 +154,15 @@ def thinner(job):
     # Where the head goes over into the chest both sides must keep the same points, or gaps show between them.
     # Two sides of the same cloth must not come through each other.
     dear = np.where(joined[used], 1e4, np.where(close[used], 2.5, 1))
-    return [used[a] for a in coarser(shapes, f.reshape(-1, 3), np.concatenate(values, 1), LEVELS, dear)]
+    values, f = np.concatenate(values, 1), f.reshape(-1, 3)
+    found = coarser(shapes, f, values, LEVELS, dear)
+    if APART and inside[used].any():
+        # Three millimetres are more than there are between the two sides. From afar the inner one came through in black specks.
+        out = inside[used][f].all(1) & (edge[used][f].mean(1) > EDGE) & (x['e'][:, 0][f].mean(1) < DARK*255)
+        exact = edge[used] < 2*EDGE
+        exact[f[inside[used][f].all(1) & ~out]] = True
+        found[-1] = coarser(shapes, f[~out], values, LEVELS[-1:], np.where(exact, np.maximum(dear, APART), dear))[0]
+    return [used[a] for a in found]
 
 
 def main(name):
@@ -185,7 +195,7 @@ def main(name):
         pile.add('arm', made[r+'_p'], made[r+'_n'], made[r+'_w'], made[r+'_uv'], made[r+'_t'], made[r+'_tint'], [shade[r], bare(r)],
                  seen=shade[r+'_seen'] & ~cloth[r+'_under'], under=off(r))
     skin_, out = (np.concatenate([made[r+x] for r in ['head']+limbs]) for x in ('_p', '_n'))
-    close, before = [], sum(map(len, pile.points))
+    close, inside, edge, before = [], [], [], sum(map(len, pile.points))
     for i, piece in enumerate(cloth['names']):
         both, inner = lining(cloth[f'p{i}'], cloth[f'n{i}'], cloth[f't{i}'], cloth[f'hem{i}'], skin_, out)
         faces = cloth[f't{i}'][~(inner & (cloth[f'hem{i}'] > LINED))[cloth[f't{i}']].all(1)]
@@ -194,6 +204,8 @@ def main(name):
                  part=str(cloth[f'part{i}']) if f'part{i}' in cloth else '')
         shown = np.unique(faces[shade[f'cloth{i}_seen'][faces].any(1)])
         close.append((both & (cloth[f'hem{i}'] < LINED+.005))[shown])
+        inside.append((cloth[f'side{i}'] < .5 if f'side{i}' in cloth else inner)[shown])
+        edge.append(cloth[f'hem{i}'][shown])
     eyes, centres = made['Eyes_p'], made['eye_centres']
     side = (eyes[:, 0] > 0).astype(int)
     front = made['Eyes_t'][made['Eyes_m'] != 2]
@@ -217,9 +229,9 @@ def main(name):
     np.minimum.at(low, place[skin], owner[skin])
     np.maximum.at(high, place[skin], owner[skin])
     joined = skin & (low[place] < high[place])
-    close = np.concatenate([np.zeros(before, bool), *close, np.zeros(len(v)-before-sum(map(len, close)), bool)])
+    close, inside, edge = (np.concatenate([np.zeros(before, x[0].dtype), *x, np.zeros(len(v)-before-sum(map(len, x)), x[0].dtype)]) for x in (close, inside, edge))
     with Pool() as pool:
-        thin = pool.map(thinner, [(kind, v, x, m, joined, close) for (kind, _, _), x in zip(pile.report, pile.triangles)], 1)
+        thin = pool.map(thinner, [(kind, v, x, m, joined, close, inside, edge) for (kind, _, _), x in zip(pile.report, pile.triangles)], 1)
     # Cut into parts only now, so that the skin at the edge of a shirt is the same with it and without it.
     lots, first = {}, 0
     for x, part, hidden, piece in zip(thin, pile.part, pile.hidden, pile.points):

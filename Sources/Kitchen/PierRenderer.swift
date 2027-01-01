@@ -11,12 +11,17 @@ struct PierView: Sendable, Equatable {
   var breadth: Float = 0
 }
 
-/// The light: low sun on the beach, the dusk after it has gone down, or an even white morning at the
-/// little lake in the forest.
-enum Hour: String, Sendable { case evening, dusk, still }
+/// The light: low sun on the beach, the dusk after it has gone down, or an even white morning, first at the
+/// little lake in the forest and then on the beach.
+enum Hour: String, Sendable {
+  case evening, dusk, still, grey
+  /// The whole sky is white.
+  var white: Bool { self == .still || self == .grey }
+}
 
-/// What is loaded: the beach on Friday, the beach with what lies there on Saturday morning, or the boathouses.
-enum Setting: Sendable { case beach, morning, boathouses }
+/// What is loaded: the beach on Friday, the beach with what lies there on Saturday morning, the boathouses, or
+/// the beach on Monday, when it is closed: while the freezer is moved, or half an hour later.
+enum Setting: Sendable { case beach, morning, boathouses, closing, asking }
 
 /// A lamp in somebody's hand, and the place it is pointed at.
 struct Torch: Sendable, Equatable {
@@ -57,6 +62,8 @@ public struct PierShot: Sendable, Equatable {
   var moves: [String: simd_float4x4] = [:]
   /// The sweatshirt that the player holds up, while the player does.
   var sleeves: Sleeves?
+  /// What is on the phone in somebody's hand, or on the one that lies there.
+  var page: PhonePage?
   public init(
     take: Double = -1, walk: Double = 2, look: SIMD2<Float> = .zero,
     clock: Double = 0, childhood: Bool = false, zoom: Float = 1, speaking: Double = -1
@@ -193,7 +200,7 @@ extension PierShot {
   }
 }
 
-struct PierMesh {
+final class PierMesh {
   struct Layout: Decodable {
     struct Part: Decodable {
       let name: String
@@ -228,6 +235,8 @@ struct PierMesh {
   let layout: Layout
   let buffer: MTLBuffer
   let offset: Int
+  /// The blocks of the first part that have a name.
+  private(set) lazy var named = Dictionary(grouping: (layout.parts?.first?.blocks ?? []).filter { $0.prop != nil }) { $0.prop! }
   init(_ device: MTLDevice, name: String, stride: Int, directory: String = "Pier") throws {
     let data = try Data(contentsOf: Resources.url("\(directory)/\(name).bin"))
     layout = try JSONDecoder().decode(
@@ -239,6 +248,25 @@ struct PierMesh {
       })
     else { throw CocoaError(.fileReadCorruptFile) }
     buffer = resource
+  }
+  /// The same beach, cut into other blocks: the points of one mesh with the triangles of a second one.
+  init(_ device: MTLDevice, points: String, triangles: String, stride: Int) throws {
+    func read(_ name: String) throws -> (Data, Layout) {
+      try (
+        Data(contentsOf: Resources.url(name + ".bin"), options: .alwaysMapped),
+        JSONDecoder().decode(Layout.self, from: Data(contentsOf: Resources.url(name + ".json"))))
+    }
+    let (base, first) = try read(points), (cut, second) = try read(triangles)
+    let offset = stride * first.vertices
+    guard base.count >= offset, second.vertices == first.vertices, cut.count == second.indices * 4,
+      let resource = device.makeBuffer(length: offset + cut.count, options: .storageModeShared)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    base.withUnsafeBytes { resource.contents().copyMemory(from: $0.baseAddress!, byteCount: offset) }
+    cut.withUnsafeBytes { (resource.contents() + offset).copyMemory(from: $0.baseAddress!, byteCount: cut.count) }
+    var layout = second
+    layout.hinge = first.hinge
+    layout.facing = first.facing
+    (self.layout, self.offset, buffer) = (layout, offset, resource)
   }
   func draw(_ command: MTLRenderCommandEncoder, first: Int = 0, count: Int? = nil) {
     command.setVertexBuffer(buffer, offset: 0, index: 0)
@@ -361,8 +389,8 @@ public final class PierRenderer {
   private let queue: MTLCommandQueue
   private let pier, actor: PierMesh
   private let performance: PierPerformance
-  /// Everybody else, and what everybody does after the jump.
-  let cast: Cast
+  /// Everybody else, and what everybody does after the jump. Who is not in the first of these is in the next.
+  private let casts: [Cast]
   let acts: Acts
   private let morningActs: Acts?
   private var wallActs: Acts?
@@ -381,6 +409,10 @@ public final class PierRenderer {
     return acts
   }
   private let morningObjects: PierMesh?
+  /// Everything on the beach, and in the kiosk, that is there on Monday and was not before.
+  private let things: [PierMesh]
+  /// The pages of the phone, once somebody has looked at them.
+  private let pages: PhonePages?
   /// Those the player meets face to face, by their name in Cast.json.
   private let near: [String: Near]
   private let speech: Speech
@@ -446,8 +478,14 @@ public final class PierRenderer {
   /// The boathouses, for the preview.
   public static func forest() throws -> PierRenderer { try PierRenderer(.boathouses) }
 
+  /// The closed beach, for the preview.
+  public static func closed() throws -> PierRenderer { try PierRenderer(.closing) }
+
+  /// The same beach half an hour later, for the preview.
+  public static func later() throws -> PierRenderer { try PierRenderer(.asking) }
+
   init(_ setting: Setting) throws {
-    let morning = setting == .morning, forest = setting == .boathouses
+    let morning = setting == .morning, forest = setting == .boathouses, later = setting == .asking, closed = later || setting == .closing
     typealias Failure = KitchenRenderer.Failure
     guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else {
       throw Failure("Metal is unavailable on this device.")
@@ -455,7 +493,9 @@ public final class PierRenderer {
     device = dev
     queue = q
     pier = try forest
-      ? PierMesh(dev, name: "World", stride: 48, directory: "Boathouses") : PierMesh(dev, name: "Pier", stride: 48)
+      ? PierMesh(dev, name: "World", stride: 48, directory: "Boathouses")
+      : closed
+      ? PierMesh(dev, points: "Pier/Pier", triangles: "Closing/Beach", stride: 48) : PierMesh(dev, name: "Pier", stride: 48)
     actor = try PierMesh(dev, name: "Swimmer", stride: 96)
     performance = try PierPerformance(
       Data(contentsOf: Resources.url("Pier/Motion.bin")),
@@ -469,15 +509,22 @@ public final class PierRenderer {
     else { throw CocoaError(.fileReadCorruptFile) }
     hinge = SIMD3(h[0], h[1], h[2])
     facing = turn
-    let people = forest ? "Boathouses" : "Pier"
-    cast = try Cast(dev, directory: people)
+    // On Monday Elin and Nils come from the boathouses, and Anders has other clothes on.
+    casts = try (later ? ["Asking", "Closing", "Boathouses", "Pier"] : closed ? ["Closing", "Boathouses", "Pier"] : [forest ? "Boathouses" : "Pier"])
+      .map { try Cast(dev, directory: $0) }
     // Those the player meets face to face. On Saturday morning that is only Maj.
-    near = try Dictionary(uniqueKeysWithValues: (forest ? Near.inTheForest : morning ? ["maj"] : Near.met).map {
-      ($0, try Near(dev, name: $0.capitalized, directory: people))
+    let met = later ? Near.onTheWall : closed ? Near.atTheKiosk
+      : forest ? Near.inTheForest.map { ($0, "Boathouses") } : (morning ? ["maj"] : Near.met).map { ($0, "Pier") }
+    near = try Dictionary(uniqueKeysWithValues: met.map { name, directory in
+      (name, try Near(dev, name: name.capitalized, directory: directory, sheet: closed ? "Closing" : nil))
     })
+    let played = later ? "Asking" : closed ? "Closing" : forest ? "Boathouses" : "Pier"
     acts = try Acts(
-      Data(contentsOf: Resources.url("\(people)/Acts.bin")),
-      index: Data(contentsOf: Resources.url("\(people)/Acts.json")))
+      Data(contentsOf: Resources.url("\(played)/Acts.bin")),
+      index: Data(contentsOf: Resources.url("\(played)/Acts.json")))
+    things = try (later ? ["Closing", "Asking"] : closed ? ["Closing"] : []).map { try PierMesh(dev, name: "Objects", stride: 48, directory: $0) }
+    pages = later ? try PhonePages(dev) : nil
+    if later { handset = try PierMesh(dev, name: "Handset", stride: 96, directory: "Splash") }
     if morning {
       morningActs = try Acts(
         Data(contentsOf: Resources.url("Morning/Acts.bin")),
@@ -503,7 +550,7 @@ public final class PierRenderer {
       resolvesDepth = dev.supportsFamily(.apple3) || dev.supportsFamily(.mac2)
     #endif
     lamplighter = Lamplighter { try Self.lighting($0, on: dev, source: source, samples: count) }
-    _ = try lamplighter.light(forest ? .still : .evening)
+    _ = try lamplighter.light(forest ? .still : closed ? .grey : .evening)
     let dd = MTLDepthStencilDescriptor()
     dd.depthCompareFunction = .lessEqual
     dd.isDepthWriteEnabled = true
@@ -512,9 +559,9 @@ public final class PierRenderer {
     readOnly = dev.makeDepthStencilState(descriptor: dd)!
     let loader = MTKTextureLoader(device: dev)
     images = try [
-      forest ? "Boathouses/Shore.png" : "Pier/Panorama.png", "skin_albedo.jpg", "hair_ponytail01.png", "Complexion.png",
+      forest ? "Boathouses/Shore.png" : closed ? "Closing/Shore.png" : "Pier/Panorama.png", "skin_albedo.jpg", "hair_ponytail01.png", "Complexion.png",
       "Pier/Surfaces.png", "Features.png", "SkinDetails.png", "eye.jpg", "eyelash.png",
-      "Pier/Leaves.png", "Pier/Signs.jpg", "Pier/Hair.png",
+      "Pier/Leaves.png", closed ? "Closing/Signs.jpg" : "Pier/Signs.jpg", "Pier/Hair.png",
     ].map {
       try loader.newTexture(
         URL: Resources.url($0), options: [.SRGB: false, .generateMipmaps: true])
@@ -534,8 +581,11 @@ public final class PierRenderer {
     if hour != .evening {
       options = MTLCompileOptions()
       options?.preprocessorMacros = ["DUSK": 1 as NSNumber]
-      // The forest lake is lit from the sky as well, only by another one.
-      if hour == .still { options?.preprocessorMacros?["TARN"] = 1 as NSNumber }
+      // A white morning is lit from the sky as well, only from another one. The ground differs.
+      if hour.white {
+        options?.preprocessorMacros?["WHITE"] = 1 as NSNumber
+        options?.preprocessorMacros?[hour == .still ? "TARN" : "HUT"] = 1 as NSNumber
+      }
       // The sums over four neighbours need an A14 or later.
       if dev.supportsFamily(.apple7) { options?.preprocessorMacros?["QUADS"] = 1 as NSNumber }
     }
@@ -613,6 +663,7 @@ public final class PierRenderer {
   /// Somebody in the picture, posed.
   private struct Company {
     let person: Person
+    let mesh: PierMesh
     let parts: [PierMesh.Layout.Part]
     let pose: Skeleton.Pose
     var guise: SIMD4<Float>
@@ -644,7 +695,8 @@ public final class PierRenderer {
   var showsNear = true
   private func company(_ shot: PierShot, acts: Acts, eye: SIMD3<Float>, reach: Float, height: Int) -> [Company] {
     shot.people.compactMap { person in
-      guard let member = cast.members[person.id] else { return nil }
+      guard let cast = casts.first(where: { $0.members[person.id] != nil }), let member = cast.members[person.id]
+      else { return nil }
       // Elin's own body is drawn by itself. Here she only gets what she has put on since.
       let elin = person.id == "elin"
       let skeleton = elin ? Skeleton(rest: performance.rest) : member.skeleton
@@ -665,7 +717,7 @@ public final class PierRenderer {
       let fine = close ? near[person.id].flatMap { $0.index.has(person.wears) ? $0 : nil } : nil
       let size = fine?.size(pose, eye: eye, reach: reach, height: height) ?? 0
       return Company(
-        person: person, parts: parts, pose: pose,
+        person: person, mesh: cast.mesh, parts: parts, pose: pose,
         guise: .init(
           person.mouth, blink, max(person.soaked, depth + 0.05), person.soaked > 1.5 ? 1 : 0),
         low: low, high: high, dry: Self.dry(places), near: Near.shows(size, of: height) ? fine : nil, size: size)
@@ -751,6 +803,7 @@ public final class PierRenderer {
       throw CocoaError(.fileReadUnknown)
     }
     if let display { command.addCompletedHandler { [display] _ in withExtendedLifetime(display) {} } }
+    let page = try shot.page.flatMap { try pages?.texture($0) }
     let light = try lamplighter.light(shot.hour)
     // Dusk and the forest lake have no sun, and share all that follows from it.
     let dusk = shot.hour != .evening
@@ -868,7 +921,7 @@ public final class PierRenderer {
         var at = at
         enc.setVertexBytes(&at, length: MemoryLayout<simd_float4x4>.stride, index: 8)
       }
-      if shot.hour == .still { place(matrix_identity_float4x4) }
+      if shot.hour.white { place(matrix_identity_float4x4) }
       if !shadow {
         for (image, slot) in zip(images, [0, 1, 2, 3, 6, 7, 8, 9, 10, 12, 16, 17]) {
           enc.setFragmentTexture(image, index: slot)
@@ -878,7 +931,7 @@ public final class PierRenderer {
         enc.setFragmentTexture(splash.height, index: 13)
         enc.setFragmentTexture(splash.froth, index: 14)
         enc.setFragmentTexture(splash.rings, index: 15)
-        enc.setFragmentTexture(display?.texture ?? images[0], index: 18)
+        enc.setFragmentTexture(display?.texture ?? page ?? images[0], index: 18)
         enc.setFragmentBytes(&wave, length: MemoryLayout<PierSplash.Uniforms>.stride, index: 3)
       } else {
         enc.setFragmentTexture(images[9], index: 12)
@@ -908,20 +961,25 @@ public final class PierRenderer {
       if pass != .portrait || dusk {
         enc.setRenderPipelineState(shadow ? light.pierShadow : look.pier)
         pier.draw(enc, part: land[0], where: seen)
-        if shot.hour == .still, pass != .portrait {
-          for (prop, at) in shot.moves {
-            place(at)
-            pier.draw(enc, part: land[0]) { block in
-              guard block.prop == prop else { return false }
-              return switch pass {
-              case .sun: block.role == 0 && above.sees(block.low, block.high, moved: at)
-              case .mirror: block.role < 2 && sight.sees(block.low, block.high, moved: at, mirrored: true)
-              default: sight.sees(block.low, block.high, moved: at)
+        if shot.hour.white, pass != .portrait {
+          for mesh in [pier] + things {
+            for (prop, at) in shot.moves {
+              let blocks = (mesh.named[prop] ?? []).filter { block in
+                guard block.extra == true ? shot.props.contains(prop) : !shot.gone.contains(prop) else { return false }
+                return switch pass {
+                case .sun: block.role == 0 && above.sees(block.low, block.high, moved: at)
+                case .mirror: block.role < 2 && sight.sees(block.low, block.high, moved: at, mirrored: true)
+                default: sight.sees(block.low, block.high, moved: at)
+                }
               }
+              guard !blocks.isEmpty else { continue }
+              place(at)
+              for block in blocks { mesh.draw(enc, first: block.first, count: block.count) }
             }
           }
           place(matrix_identity_float4x4)
         }
+        for mesh in things { if let part = mesh.layout.parts?.first { mesh.draw(enc, part: part, where: seen) } }
         if let objects, let props = objects.layout.parts {
           objects.draw(enc, part: props[0], where: seen)
           if !world { objects.draw(enc, part: props[1], where: seen) }
@@ -963,15 +1021,15 @@ public final class PierRenderer {
             enc.setRenderPipelineState(shadow ? light.castShadow : hair ? look.crown : look.resident)
             let solid = !shadow && !hair
             cut(!solid ? .whole : pass == .mirror ? .mirrored : one.dry ? .whole : .clear)
-            if display != nil, part.name == "phone", let handset {
+            if display != nil || page != nil, part.name == "phone", let handset {
               handset.draw(enc)
               continue
             }
-            cast.mesh.draw(enc, part: part)
+            one.mesh.draw(enc, part: part)
             guard solid, world, !one.dry else { continue }
             enc.setRenderPipelineState(look.wader)
             cut(.wet)
-            cast.mesh.draw(enc, part: part)
+            one.mesh.draw(enc, part: part)
           }
         }
         cut(.whole)

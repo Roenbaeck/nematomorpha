@@ -64,12 +64,19 @@
       /// The sweatshirt in the player's hands: left and right sleeve, how far it is held up, and the
       /// seconds since the sleeves were let go.
       var sleeves: [Float]?
+      /// "closing" is the closed beach on Monday, and "asking" the same half an hour later. Without it the hour
+      /// says which world is meant.
+      var setting: String?
+      /// What the phone shows: recents, message, thread, names, sara, johan or ended.
+      var page: String?
       /// Where the doors, the trailer and the boat are: x, y, z, then turn, pitch and roll in degrees.
       var moves: [String: [Float]]?
     }
     private let sheet: Sheet
     /// Whether the sheet describes the boathouses, which are another world than the beach.
     public var inTheForest: Bool { sheet.hour == Hour.still.rawValue }
+    public var closed: Bool { sheet.setting == "closing" || later }
+    public var later: Bool { sheet.setting == "asking" }
     public init(_ file: String) throws {
       sheet = try JSONDecoder().decode(Sheet.self, from: Data(contentsOf: URL(fileURLWithPath: file)))
       guard sheet.eye.count == 3, sheet.aim.count == 3 else { throw CocoaError(.fileReadCorruptFile) }
@@ -81,7 +88,7 @@
       shot.view = PierView(
         eye: eye, yaw: atan2(d.x, d.y), pitch: atan2(d.z, (d.x * d.x + d.y * d.y).squareRoot()),
         reach: sheet.reach ?? 0.332)
-      shot.hour = sheet.hour.flatMap(Hour.init(rawValue:)) ?? .evening
+      shot.hour = sheet.hour.flatMap(Hour.init(rawValue:)) ?? (closed ? .grey : .evening)
       shot.gloom = sheet.gloom ?? 0
       if let t = sheet.torch, t.count == 6 {
         shot.torch = Torch(from: .init(t[0], t[1], t[2]), to: .init(t[3], t[4], t[5]))
@@ -89,8 +96,14 @@
       shot.later = sheet.later ?? false
       shot.props = Set(sheet.props ?? [])
       shot.gone = Set(sheet.gone ?? [])
-      if shot.hour == .still {
-        shot.moves = Boathouse.still
+      if shot.hour.white {
+        shot.moves = later ? Kiosk.later : closed ? Kiosk.first : Boathouse.still
+        if closed { shot.gone.formUnion(ClosingSequence.gone) }
+        if later {
+          shot.gone.formUnion(AskingSequence.gone)
+          shot.props.insert("tracks")
+          shot.page = sheet.page.flatMap { PhoneSheet.pages[$0] } ?? .recents
+        }
         for (prop, at) in sheet.moves ?? [:] where at.count >= 3 {
           let q = at.dropFirst(3).map { $0 * .pi / 180 } + [0, 0, 0]
           shot.moves[prop] = Boathouse.place(.init(at[0], at[1], at[2]), turn: q[0], pitch: q[1], roll: q[2])
@@ -111,6 +124,17 @@
           soaked: $0.soaked ?? 0, wears: Set($0.wears ?? []), sheds: Set($0.sheds ?? []))
       }
       return shot
+    }
+  }
+
+  /// The pages of Elin's phone by themselves.
+  public enum PhoneSheet {
+    static let pages: [String: PhonePage] = [
+      "recents": .recents, "message": .message(step: 17, playing: true), "thread": .thread, "names": .names,
+      "sara": .call("Sara", seconds: nil), "johan": .call("Johan", seconds: 7), "ended": .ended("Sara"), "album": .album,
+    ]
+    public static func images() throws -> [(name: String, image: CGImage)] {
+      try pages.sorted { $0.key < $1.key }.map { ($0.key, try PhonePicture.image($0.value)) }
     }
   }
 
@@ -225,6 +249,75 @@
     public var soundtrack: [String] {
       model.heard.map { voice in
         "\(model.now) Boathouses/\(voice.name) \(voice.since) \(model.level(voice.name)) \(BoathouseSequence.loops.contains(voice.name) ? 1 : 0)"
+      }
+    }
+  }
+
+  @MainActor public struct ClosingPreview: ScenePreview {
+    private var model: ClosingSequence
+    private let explores: Bool, straight: Bool
+    public var shot: PierShot { model.shot }
+    public var place: (String, Double) { (model.stretch.rawValue, model.elapsed) }
+    /// With `patient` the player does nothing. With `straight` they go past the sign, show nobody anything and
+    /// pick up the cone only.
+    public init(from start: String?, patient: Bool = false, straight: Bool = false, dog: Bool = false) throws {
+      let stretch = start.flatMap(ClosingStretch.init(rawValue:)) ?? .arrive
+      model = ClosingSequence(
+        script: try Line.load("Closing/Lines.json"),
+        from: .init(stretch: stretch, read: stretch != .arrive && stretch != .sign), knowsDog: dog)
+      explores = !patient
+      self.straight = straight
+    }
+    public mutating func advance(to time: Double) {
+      while model.now < time - 1e-6 {
+        if explores, let choice = straight ? model.shortcut : model.suggestion { model.act(choice) }
+        model.advance(by: min(1 / 30.0, time - model.now))
+      }
+    }
+    public func overlay(_ bytes: inout Data, width: Int, height: Int) {
+      let hud = ClosingOverlay(model: model, captions: true, photo: ClosingFiles.paper, send: { _ in })
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+    /// One row per audible source, for the offline mix.
+    public var soundtrack: [String] {
+      model.heard.map { voice in
+        "\(model.now) \(voice.name == "Path" ? "Evening" : "Closing")/\(voice.name) \(voice.since) \(model.level(voice.name)) \(ClosingSequence.loops.contains(voice.name) ? 1 : 0)"
+      }
+    }
+  }
+
+  @MainActor public struct AskingPreview: ScenePreview {
+    private var model: AskingSequence
+    private let explores: Bool, straight: Bool
+    private let pictures = AskingSequence.pictures.compactMap { AskingFiles.picture($0.0) }
+    public var shot: PierShot { model.shot }
+    public var place: (String, Double) { (model.stretch.rawValue, model.elapsed) }
+    /// `lead` is what the siblings did on Saturday: message, rope or tin. With `patient` the player does nothing,
+    /// and with `straight` they say and look at as little as they can.
+    public init(from start: String?, lead: String?, patient: Bool = false, straight: Bool = false, alone: Bool = false) throws {
+      let stretch = start.flatMap(AskingStretch.init(rawValue:)) ?? .arrive
+      let known = lead.flatMap(AskingSequence.Lead.init(rawValue:)) ?? (stretch == .tin ? .tin : stretch == .photos || stretch == .counter ? .rope : .message)
+      model = AskingSequence(
+        script: try Line.load("Asking/Lines.json"), from: .init(stretch: stretch, lead: lead == "none" ? nil : known), alone: alone, given: [.cone, .drawing])
+      explores = !patient
+      self.straight = straight
+    }
+    public mutating func advance(to time: Double) {
+      while model.now < time - 1e-6 {
+        if explores, let choice = straight ? model.shortcut : model.suggestion { model.act(choice) }
+        if model.undecided { return }
+        model.advance(by: min(1 / 30.0, time - model.now))
+      }
+    }
+    public func overlay(_ bytes: inout Data, width: Int, height: Int) {
+      let hud = AskingOverlay(model: model, captions: true, pictures: pictures, send: { _ in })
+      lay(hud, over: &bytes, width: width, height: height)
+    }
+    /// One row per audible source, for the offline mix.
+    public var soundtrack: [String] {
+      model.heard.map { voice in
+        let folder = voice.name == "Path" ? "Evening" : voice.name == "Shut" ? "Closing" : "Asking"
+        return "\(model.now) \(folder)/\(voice.name) \(voice.since) \(model.level(voice.name)) \(AskingSequence.loops.contains(voice.name) ? 1 : 0)"
       }
     }
   }

@@ -19,14 +19,27 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   guard CGImageDestinationFinalize(dst) else { throw CocoaError(.fileWriteUnknown) }
 }
 @MainActor func capture(_ args: [String]) async throws {
+  // The pages of Elin's phone: --pages a%@.png
+  if let at = args.firstIndex(of: "--pages") {
+    for (name, image) in try PhoneSheet.images() {
+      let to = URL(fileURLWithPath: args[at + 1].replacingOccurrences(of: "%@", with: name)) as CFURL
+      let file = CGImageDestinationCreateWithURL(to, "public.png" as CFString, 1, nil)!
+      CGImageDestinationAddImage(file, image, nil)
+      guard CGImageDestinationFinalize(file) else { throw CocoaError(.fileWriteUnknown) }
+    }
+    return
+  }
   let tour = args.contains("--tour")
   let shallows = args.contains("--shallows")
   let evening = args.contains("--evening")
   let morning = args.contains("--morning")
   let boathouses = args.contains("--boathouses")
-  let opening = boathouses || morning || args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
+  let closing = args.contains("--closing")
+  let asking = args.contains("--asking")
+  let opening = asking || closing || boathouses || morning || args.contains("--pier") || tour || shallows || evening || args.contains("--stage")
   let stage = try option("--stage").map { try StagePreview($0) }
-  let pier = !opening ? nil : try boathouses || stage?.inTheForest == true ? PierRenderer.forest() : PierRenderer(morning: morning)
+  let pier = !opening ? nil : try boathouses || stage?.inTheForest == true ? PierRenderer.forest()
+    : asking || stage?.later == true ? PierRenderer.later() : closing || stage?.closed == true ? PierRenderer.closed() : PierRenderer(morning: morning)
   let width = Int(ProcessInfo.processInfo.environment["WIDTH"] ?? "1440")!
   let height = Int(ProcessInfo.processInfo.environment["HEIGHT"] ?? "810")!
   let comparison = args.contains("--splash")
@@ -64,11 +77,19 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // Scene 6: --splash [--home] [--known] [--uncertain] [--mum-frame N] [--score]
   // Scene 7: --depth [--score]
   // Chapter 2, scene 2: --boathouses [--from stretch] [--patient] [--straight] [--score]
+  // Chapter 2, scene 3: --closing [--from stretch] [--patient] [--straight] [--dog] [--score]
+  // Chapter 2, scene 4: --asking [--lead message|rope|tin|none] [--from stretch] [--patient] [--straight] [--alone] [--score]
   // Chapter 2: --pool [--alternate] [--score] [--look right,up], in radians
-  if pool != nil || depth != nil || comparison || morning || shallows || evening || boathouses || option("--stage") != nil {
+  if pool != nil || depth != nil || comparison || morning || shallows || evening || boathouses || closing || asking || option("--stage") != nil {
     let patient = args.contains("--patient")
     var scene: (any ScenePreview)? =
-      boathouses
+      asking
+      ? try AskingPreview(
+        from: option("--from"), lead: option("--lead"), patient: patient, straight: args.contains("--straight"), alone: args.contains("--alone"))
+      : closing
+      ? try ClosingPreview(
+        from: option("--from"), patient: patient, straight: args.contains("--straight"), dog: args.contains("--dog"))
+      : boathouses
       ? try BoathousePreview(pier!, from: option("--from"), patient: patient, straight: args.contains("--straight"))
       : morning
       ? try MorningPreview(calls: args.contains("--calls"), kioskFirst: args.contains("--kiosk-first"),
@@ -98,6 +119,22 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
         splash.advance(to: Double(frame) / fps)
         for sound in splash.soundtrack { print(sound) }
         if splash.place.0 == "end" { print("end", frame); return }
+      }
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    if args.contains("--score"), var visit = scene as? AskingPreview {
+      for frame in 0..<18000 {
+        visit.advance(to: Double(frame) / fps)
+        for sound in visit.soundtrack { print(sound) }
+        if visit.place.0 == "end" { print("end", frame); return }
+      }
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    if args.contains("--score"), var visit = scene as? ClosingPreview {
+      for frame in 0..<18000 {
+        visit.advance(to: Double(frame) / fps)
+        for sound in visit.soundtrack { print(sound) }
+        if visit.place.0 == "end" { print("end", frame); return }
       }
       throw CocoaError(.fileReadCorruptFile)
     }
@@ -213,7 +250,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   }
 }
 let arguments = CommandLine.arguments
-if arguments.contains("--still") || arguments.contains("--frames") || arguments.contains("--score") {
+if arguments.contains("--still") || arguments.contains("--frames") || arguments.contains("--score") || arguments.contains("--pages") {
   do { try await capture(arguments) } catch {
     FileHandle.standardError.write(Data(error.localizedDescription.utf8))
     exit(1)

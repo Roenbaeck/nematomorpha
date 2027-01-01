@@ -15,7 +15,9 @@ case "$place" in
   shallows) seconds=212 ;;
   evening) seconds=250 ;;
   boathouses) seconds=215 ;;
-  *) echo "Use kitchen, pier, shallows, evening or boathouses" >&2; exit 2 ;;
+  closing) seconds=215 ;;
+  asking) seconds=235 ;;
+  *) echo "Use kitchen, pier, shallows, evening, boathouses, closing or asking" >&2; exit 2 ;;
 esac
 bundle=com.subside.nematomorpha
 mkdir -p work/perf

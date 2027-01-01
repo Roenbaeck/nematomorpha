@@ -118,7 +118,32 @@ The same morning at 09:20, Elin and you stop at a small forest lake to help Maj�
 * Look at the inside of the doors and walk through to the open end. Then take hold of the trailer. Drag left or right to steer while you walk backwards. If a wheel meets the post, lift out the oar.
 * Ask what happened or let Elin tell you. Read the item in the paper and put the phone away. Find your way back to the others.
 
-The scene keeps your place. The next one is not built yet. See the [shooting script and production notes](Tools/Boathouses/README.md).
+The scene keeps your place. **Go on** on the title card leads to the next scene. See the [shooting script and production notes](Tools/Boathouses/README.md).
+
+### The last thing in the kiosk
+
+At 10:15 you are back at Talluddsbadet, which is closed. Maj is emptying the kiosk, and her freezer has to go. Choose **… → The last thing in the kiosk** on the opening screen or launch with `--closing`. Allow three to four minutes.
+
+* Go to the sign or straight up to the kiosk. At the sign, draw the flowers aside with a finger, or tap them, and read the notice under them.
+* Anders wants to know what you have heard. Show him the notice, the story about the pool or the news from Lomtjärn, in any order. Then go in through the back door.
+* Stack the three wire baskets and unhook the folding shelf, in either order. Draw the door right back and hold it. If you try the door first, it meets the shelf.
+* Pick up what lay behind the freezer. Give it to Maj or put it back. If you asked her about Tomas on Saturday, you know what the cone was for.
+* Go out to Elin.
+
+The scene keeps your place, and its title card leads on to the next one. See the [shooting script and production notes](Tools/Closing/README.md).
+
+### Something to ask them
+
+At 10:45 Elin sits on the low wall by the kiosk. Neither Sara nor Johan answers. Choose **… → Something to ask them** on the opening screen or launch with `--asking`. Allow three to four minutes.
+
+What Elin has to go on depends on your Saturday, so there are three ways through the middle. If you come here without a Saturday behind you, the scene asks what you did.
+
+* **Elin rang them.** Play the message Sara left her. Answer Elin, open the transcript and hear a sentence again. When she asks what it looked like, put a finger on your own hand and swipe outwards, or tap it.
+* **We found the rope together.** Ask Maj when the rope went on. She lends you her phone. Swipe to the third picture, tap the knot and ask for the date.
+* **We went straight to Maj.** Read what Johan wrote on Friday and ask Maj about fishing line. Slide the things off the lid of her tin, one by one. Then draw the lid up until the line in it catches the light, and a little further.
+* Back on the wall, choose whom to ring first. After the tone, let Elin leave her question or only ask them to ring. If you say nothing, she decides.
+
+The scene keeps your place. The next one is not built yet. See the [shooting script and production notes](Tools/Asking/README.md).
 
 ### Check the scenes
 

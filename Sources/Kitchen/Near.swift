@@ -140,6 +140,10 @@ final class Near {
   static let met = ["maj", "sara", "police", "johan", "anders"].filter { (try? Resources.url("Pier/\($0.capitalized).bin")) != nil }
   /// The same at the boathouses.
   static let inTheForest = ["nils"].filter { (try? Resources.url("Boathouses/\($0.capitalized).bin")) != nil }
+  /// Those who are at the kiosk on Monday, and where they are from.
+  static let atTheKiosk = [("maj", "Closing"), ("anders", "Closing"), ("nils", "Boathouses")]
+  /// And half an hour later: Maj, and what the player sees of themselves.
+  static let onTheWall = [("maj", "Closing"), ("you", "Asking")].filter { (try? Resources.url("\($1)/\($0.capitalized).bin")) != nil }
   let index: NearIndex
   private let points, morphs, triangles, strands, weave: MTLBuffer
   /// The hair in one picture, as `comb` in Near.metal leaves it.
@@ -148,7 +152,8 @@ final class Near {
   /// How many corners of the weave belong to the fine hairs, and to each twentieth part of the rest.
   private let shares: [Int]
 
-  init(_ device: MTLDevice, name: String, directory: String = "Pier") throws {
+  /// `sheet` is a folder with other colours for what they wear, if there are any.
+  init(_ device: MTLDevice, name: String, directory: String = "Pier", sheet: String? = nil) throws {
     let data = try Data(contentsOf: Resources.url("\(directory)/\(name).bin"))
     let index = try JSONDecoder().decode(
       NearIndex.self, from: Data(contentsOf: Resources.url("\(directory)/\(name).json")))
@@ -189,7 +194,8 @@ final class Near {
       throw CocoaError(.fileReadCorruptFile)
     }
     self.spun = spun
-    skin = try Self.sheet(device, Resources.url("\(directory)/\(name).jpg"))
+    let changed = sheet.flatMap { try? Resources.url("\($0)/\(name).jpg") }
+    skin = try Self.sheet(device, changed ?? Resources.url("\(directory)/\(name).jpg"))
   }
 
   /// The skin from its picture, where the colour lies to the left and the relief to the right. Here the relief becomes

@@ -45,7 +45,7 @@ float3 unfolded(float2 q) {
 }
 // The kiosk's own axes: x to the south, y out through the hatch, z up from its yard. Lake.metal has the same.
 float3 stall(float3 p) {
-#ifdef TARN
+#ifdef WHITE
     return float3(0.,-1000.,0.);
 #endif
     float2 d=p.xy-float2(-9.2,-4.5);
@@ -94,7 +94,10 @@ float lamp(int k,float3 q,thread float3& d) {
 // All that falls on a surface from around it, without the sun and the lamps.
 float3 around(float3 n,float3 p,float ao) {
     float3 q=stall(p);float in=indoors(q);
-#ifdef DUSK
+#ifdef HUT
+    // skylight() knows this room.
+    float3 l=skylight(n,p)*1.18;
+#elif defined(DUSK)
     float3 l=skylight(n,p)*1.18*mix(1.,.35,in);
 #else
     float3 l=surround(n,p);
@@ -113,7 +116,10 @@ float3 seen(texture2d<float> env,float3 p,float3 d,float blur) {
     float3 q=stall(p),m=stalled(d);float in=indoors(q);
     float3 sky=mirrorSky(env,d,mix(1.2,5.8,blur));
     float hole=through(q,m,.02+.45*blur);
-#ifdef DUSK
+#ifdef HUT
+    // From inside only the hatch is bright.
+    if(in>0.)sky=mix(sky,mix(float3(.105,.104,.098),sky,hole),in);
+#elif defined(DUSK)
     if(q.y>0.&&q.y<9.&&m.y<0.) {
         // The kiosk itself, a lit room behind dark red boards.
         float t=-q.y/m.y;float2 at=q.xz+m.xz*t;
@@ -159,7 +165,10 @@ struct Air {float cast,lamps;float3 v;};
 float3 fallen(float3 n,float3 m,float3 round,float3 p,float ao,Air air,thread float3& warm) {
     float3 key=saturate((float3(dot(n,sun()),mix(dot(n,sun()),dot(m,sun()),.65),dot(m,sun()))+round)/(1.+round));
     float3 l=SUNLIGHT*key*pow(float3(air.cast),float3(.70,.92,1.));
-#ifdef DUSK
+#ifdef HUT
+    // Pale walls and a white sky fill them, without a colour of their own.
+    float3 shade=pow(float3(ao),float3(.66,.70,.72));
+#elif defined(DUSK)
     // Under an open evening sky there is no warm wall whose light could fill the hollows.
     float3 shade=pow(float3(ao),float3(.86,1.,1.05));
 #else
@@ -169,7 +178,7 @@ float3 fallen(float3 n,float3 m,float3 round,float3 p,float ao,Air air,thread fl
     warm=0.;
     l+=float3(a.r,mix(a.g,b.g,.65),b.b)*shade;
 #ifdef DUSK
-#ifdef TARN
+#ifdef WHITE
     return l*mix(.55,1.,max(air.cast,roofed(p,n)));
 #endif
     l*=mix(.55,1.,air.cast);
@@ -195,7 +204,7 @@ float3 glint(float3 m,float3 p,float rough,float f0,Air air) {
     float3 l=SUNLIGHT*3.1*lobe(m,sun(),air.v,rough,f0)*air.cast;
 #ifdef DUSK
     l*=.25;
-#ifdef TARN
+#ifdef WHITE
     return l;
 #endif
     float3 q=stall(p);
@@ -422,7 +431,7 @@ float3 skin(Lit i,constant Shot& s,constant Moment& now,float3 n,float ao,Air ai
     l+=base*float3(.62,.20,.09)*pow(1.-nv,3.)*saturate(.35+dot(-air.v,sun()))*air.cast*SUNLIGHT*.5;
 #ifdef DUSK
     // A face keeps some of its warmth, or it would look like chalk under so blue a sky.
-#ifdef TARN
+#ifdef WHITE
     l=l*float3(1.,.965,.93)+base*float3(.016,.005,.0)*ao;
 #else
     l=l*float3(.98,.88,.78)+base*float3(.022,.008,.0)*ao;
@@ -656,7 +665,7 @@ kernel void comb(uint k [[thread_position_in_grid]],device const near::Hair* dat
     // Brows and lashes lie in the hollow of the eye. At dusk the light comes from above, and finds even less of them.
 #ifdef DUSK
     // Under so blue a sky brows would turn blue, too, where they lie flat.
-#ifdef TARN
+#ifdef WHITE
     if(kind>0)c*=kind==1?float3(.34,.32,.30):float3(.18);
 #else
     if(kind>0)c*=kind==1?float3(.30,.26,.215):float3(.16);

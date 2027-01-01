@@ -83,6 +83,11 @@ struct Soundtrack: Equatable {
   mutating func play(_ name: String, after delay: Double = 0) {
     coming.append(Voice(name: name, since: now + delay))
   }
+  /// A recording once more, from somewhere inside it.
+  mutating func replay(_ name: String, from offset: Double) {
+    voices.removeAll { $0.name == name }
+    voices.append(Voice(name: name, since: now - offset))
+  }
   /// Ends a sound that has begun.
   mutating func end(_ name: String) { voices.removeAll { $0.name == name } }
   /// Ends a sound, or keeps it from beginning.
