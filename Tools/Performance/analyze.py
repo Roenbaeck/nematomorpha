@@ -22,6 +22,11 @@ def read(path):
 
 
 EVENING = ('music', 'camp', 'beach', 'sara', 'hatch', 'wall', 'told', 'numbers', 'leave', 'road', 'end')
+LATER = {
+    'boathouses': ('arrive', 'shore', 'gap', 'doors', 'free', 'inside', 'haul', 'verge', 'paper', 'again', 'end'),
+    'closing': ('arrive', 'sign', 'yard', 'inside', 'hold', 'floor', 'out', 'end'),
+    'asking': ('arrive', 'wall', 'message', 'counter', 'photos', 'tin', 'calls', 'end'),
+}
 SHALLOWS = ('wade', 'listen', 'under', 'wait', 'alarm', 'point', 'cross', 'search', 'found', 'sand', 'crews', 'end')
 
 
@@ -29,6 +34,8 @@ def stretches(report):
     """Reports of the scene before it had `wait`, builds 26 to 28, end with a lower number."""
     if report.get('place') == 'evening':
         return EVENING
+    if report.get('place') in LATER:
+        return LATER[report['place']]
     last = max((int(f['scene']//100) for f in report['frames']), default=0)
     return SHALLOWS if last >= SHALLOWS.index('end') else tuple(s for s in SHALLOWS if s != 'wait')
 
@@ -38,7 +45,7 @@ def group(frame, place='kitchen', names=SHALLOWS):
     if place == 'pier':
         return ('pier' if t < 0 else 'hatch' if t < 6 else 'jump' if t < 10.9
                 else 'splash' if t < 12 else 'surfacing')
-    if place in ('shallows', 'evening'):
+    if place in ('shallows', 'evening') or place in LATER:
         # The benchmark writes the stretch's number in whole hundreds and the time within it after that.
         return names[min(int(t//100), len(names)-1)]
     if frame['choice']:
@@ -88,6 +95,7 @@ def stats(rows, fps):
             result['fps'] = round(1000*len(vals)/sum(vals),3)
             result['long'] = sum(v >= 1.5*budget-.1 for v in vals)
             result['short'] = sum(v <= .75*budget+.1 for v in vals)
+            result['uneven'] = sum(abs(v-budget) > 2 for v in vals)
         if k in ('gpu','ready'):
             result[k+'Over'] = sum(v > budget for v in vals)
     return result
@@ -124,7 +132,7 @@ def describe(report):
     print('p50/p95/p99/max',stats(rows,report['targetFPS']))
     for part in dict.fromkeys(r['part'] for r in rows):
         s = stats([r for r in rows if r['part']==part],report['targetFPS'])
-        print(part,s['frames'],s.get('fps'),s.get('gpu'),s.get('ready'),s.get('long'))
+        print(part,s['frames'],s.get('fps'),s.get('gpu'),s.get('ready'),s.get('long'),s.get('uneven'))
     print('display intervals (ms)',Counter(round(r['interval'],1) for r in rows if r['interval']).most_common(10))
 
 

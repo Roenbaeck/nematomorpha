@@ -462,6 +462,8 @@ public final class PierRenderer {
   var skipsUnseen = true
   /// Set for one frame by the opt-in benchmark.
   var traceFrame: (trace: FrameTrace, index: Int, paced: Bool)?
+  /// How long the graphics chip worked on the last saved picture, in seconds.
+  public private(set) var cost = 0.0
   private let cadence = Cadence()
   private let hinge: SIMD3<Float>
   private let facing: Float
@@ -803,7 +805,7 @@ public final class PierRenderer {
       throw CocoaError(.fileReadUnknown)
     }
     if let display { command.addCompletedHandler { [display] _ in withExtendedLifetime(display) {} } }
-    let page = try shot.page.flatMap { try pages?.texture($0) }
+    let page = try shot.page.flatMap { try pages?.texture($0, waits: drawable == nil) }
     let light = try lamplighter.light(shot.hour)
     // Dusk and the forest lake have no sun, and share all that follows from it.
     let dusk = shot.hour != .evening
@@ -1213,6 +1215,7 @@ public final class PierRenderer {
     if drawable == nil {
       command.waitUntilCompleted()
       if let error = command.error { throw error }
+      cost = command.gpuEndTime - command.gpuStartTime
     }
   }
 }

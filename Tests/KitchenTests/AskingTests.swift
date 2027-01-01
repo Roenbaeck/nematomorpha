@@ -1,4 +1,5 @@
 import Foundation
+import Metal
 import Testing
 import simd
 
@@ -387,4 +388,29 @@ private struct Clothes: Decodable { let people: [String: Rest] }
   #expect(pages == [
     "names", "rings Sara", "talks Sara", "ended Sara", "names", "rings Johan", "talks Johan", "ended Johan", "names", "thread",
   ])
+}
+
+/// Her phone may not hold up the picture. A page that ticks on is ready before it is wanted, a page that
+/// comes as a surprise follows soon after, and until then the phone shows what it showed.
+@Test func askingPagesComeWithoutWaiting() async throws {
+  let pages = try PhonePages(try #require(MTLCreateSystemDefaultDevice()))
+  let first = try pages.texture(.call("Sara", seconds: 4), waits: false)
+  var shown = first
+  // The next second comes a second later. Here it gets a tenth of that.
+  try await Task.sleep(for: .milliseconds(100))
+  for second in 5...7 {
+    let next = try pages.texture(.call("Sara", seconds: second), waits: false)
+    #expect(next !== shown, "second \(second)")
+    shown = next
+    try await Task.sleep(for: .milliseconds(100))
+  }
+  #expect(try pages.texture(.ended("Sara"), waits: false) === shown)
+  try await Task.sleep(for: .milliseconds(100))
+  #expect(try pages.texture(.ended("Sara"), waits: false) !== shown)
+  // A saved picture always shows the right page.
+  #expect(try pages.texture(.names, waits: true) !== shown)
+  #expect(PhonePage.message(step: 3, playing: true).next == .message(step: 4, playing: true))
+  #expect(PhonePage.message(step: 3, playing: false).next == nil)
+  #expect(PhonePage.message(step: PhonePage.steps, playing: true).next == nil)
+  #expect(PhonePage.call("Johan", seconds: nil).next == .call("Johan", seconds: 0))
 }

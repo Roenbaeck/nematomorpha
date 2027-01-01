@@ -858,8 +858,10 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
         float stone=smoothstep(.25,.75,share.g+(grit-.5)*.35+(mid-.5)*.4);
         float wood=smoothstep(.2,.8,share.b+(tuft-.5)*.5);
         float3 beach=float3(.793,.681,.484)*(.43+.965*sand)*(.70+.20*broad+.13*mid+.20*grit);
-        float3 lawn=turf*mix(float3(.92,1.02,.52),float3(1.18,1.10,.60),smoothstep(.45,.8,noise(p.xy*.33+2.)))*(.66+.42*tuft+.22*broad);
-        float3 gravel=float3(.60,.555,.475)*(.60+.36*grit+.24*noise(p.xy*47.)+.16*broad);
+        // Most of the beach is one of the three. What does not show is not worked out.
+        float3 lawn=turf,gravel=float3(.60,.555,.475);
+        if(green>0.)lawn*=mix(float3(.92,1.02,.52),float3(1.18,1.10,.60),smoothstep(.45,.8,noise(p.xy*.33+2.)))*(.66+.42*tuft+.22*broad);
+        if(stone>0.)gravel*=.60+.36*grit+.24*noise(p.xy*47.)+.16*broad;
 #ifdef DUSK
         // Close enough to tell one stone from the next, with dust and grit between them.
         float near=stone*smoothstep(6.5,2.,dist*mix(1.7,1.,saturate(view.z*1.6)));
@@ -889,8 +891,10 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
         occ*=variation;cast*=mix(1.,variation,.35);
         // What the last waves left behind, then the wet edge that still mirrors the sky.
         float reachUp=p.z+.030*(broad-.5)+.012*(mid-.5);
-        float drift=exp(-pow((reachUp-.105)/.013,2.))*smoothstep(.48,.72,noise(p.xy*44.)*.7+noise(p.xy*9.)*.3)*loose;
-        c=mix(c,float3(.27,.21,.14),.60*drift);
+        if(abs(reachUp-.105)<.065) {
+            float drift=exp(-pow((reachUp-.105)/.013,2.))*smoothstep(.48,.72,noise(p.xy*44.)*.7+noise(p.xy*9.)*.3)*loose;
+            c=mix(c,float3(.27,.21,.14),.60*drift);
+        }
         float wet=(1.-smoothstep(.030,.072,reachUp))*(1.-green*.6);
         c*=mix(float3(1.),float3(.57,.56,.56),wet);
         gloss=mix(.006,.10,wet);
@@ -930,7 +934,12 @@ fragment float4 timber(Scene i [[stage_in]],constant Shot& s [[buffer(1)]],
     if(m!=5)occ*=.56+.44*smoothstep(.004,.113,p.z);
     // Broken shade from the crowns further away than the sun map reaches.
     float inland=smoothstep(-.4,1.4,shore(p.x)-p.y);
+#ifdef DUSK
+    // Out on the open beach there are no crowns.
+    if(inland>0.&&p.y<-5.) {
+#else
     if(inland>0.) {
+#endif
         float canopy=noise(p.xy*.53+p.z*.13)+.34*noise(p.xy*3.1+p.z*.77);
 #ifdef DUSK
 #ifdef TARN

@@ -8,9 +8,11 @@ bash Tools/Performance/capture.sh "$DEVICE" paced pier
 bash Tools/Performance/capture.sh "$DEVICE" paced shallows
 bash Tools/Performance/capture.sh "$DEVICE" paced evening
 bash Tools/Performance/capture.sh "$DEVICE" paced boathouses
+bash Tools/Performance/capture.sh "$DEVICE" paced closing
+bash Tools/Performance/capture.sh "$DEVICE" paced asking
 ```
 
-The first line measures the kitchen, the second the pier, the third the man in the shirt, the fourth the evening after it and the fifth the boathouses. Those three runs play their whole scene by themselves, in three to four minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
+The first line measures the kitchen, the second the pier, the third the man in the shirt, the fourth the evening after it, the fifth the boathouses, the sixth the last thing in the kiosk and the seventh the calls from the wall. Those five runs play their whole scene by themselves, in three to four minutes. The pier run needs no hands: it walks to the end, lines up the picture, films the 14 seconds and stops at the review. It makes no sound and leaves the saved film alone.
 
 Each of them relaunches Nematomorpha on the specified device. The kitchen test plays the normal audio track at zero app volume, inspects the hand from 22.7 to 27 s, waits about a second at the choice, then takes the spoken question. Keep the scene in the foreground. Timing starts with playback and excludes the initial menu and shader compilation. The app writes a JSON report after the last display callbacks arrive. The script copies that report to `work/perf/` and prints a summary. Verify that its run, resolution, status and build match the intended test. A background interruption invalidates the run.
 
@@ -145,6 +147,26 @@ The one late frame is the correction of the start, as described under the evenin
 | `again` | 40.2 | serious |
 
 While the newspaper covered the picture in that run, frames queued up for more than 200 ms, and putting it away left a gap of 404 ms. That comes from asking for more than the phone can draw. The paced run has neither.
+
+## The kiosk on Monday on iPhone 16 Pro
+
+Measured on 1 January 2027 at 2622 × 1206 with 4× MSAA. `closing` is "The last thing in the kiosk" and `asking` is "Something to ask them", played the way that begins with Sara's message. Both look at everything. An uneven frame stays more than 2 ms longer or shorter than 33.3 ms.
+
+| Paced run | Build | GPU median | GPU P95 | Uneven frames | Late frames (≥ 50 ms) | Draw to display, median | Hottest state |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `closing` | 46 | 31.6 ms | 32.7 ms | 0 of 5569 | 0 | 51 ms | nominal |
+| `asking` | 46 | 31.6 ms | 36.3 ms | 25 of 5186 | 0 | 68 ms | nominal |
+| `asking`, pages drawn ahead | 47 | 31.7 ms | 32.4 ms | 16 of 5188 | 0 | 51 ms | fair |
+
+In build 46 the picture waited each time the screen of Elin's phone changed. Drawing its page took 10 to 14 ms on the main thread, once a second during a call and five or six times a second while Sara's message played. `PhonePages.swift` now draws them on a queue of its own, one step ahead. Preparing a frame took more than 5 ms 117 times before and once after.
+
+The uneven frames that are left come 67.4 s into `calls`, in both runs. There the view turns from the open lake, which is cheap, down to the stone and the player's own sleeve, which cost three times as much. The GPU has slowed down for the lake and needs a second and a half to catch up. Until then a frame stays about 4 ms too long.
+
+With build 46 the `60` run reached 60 frames a second on the way to the wall and 35 to 46 beside Elin, with the phone at serious for most of it. The ways that begin with Maj's pictures or her tin have not been measured on the phone. On the computer their heaviest pictures cost less than those on the wall:
+
+```sh
+WIDTH=2622 HEIGHT=1206 .build/release/KitchenPreview --asking --lead tin --bare --cost --still tin%d.png 50,60,75,90
+```
 
 ## The kitchen on iPhone 16 Pro
 

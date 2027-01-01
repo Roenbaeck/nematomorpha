@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreText
+import Foundation
 import Metal
 import SwiftUI
 
@@ -20,6 +21,15 @@ enum PhonePage: Hashable, Sendable {
   /// Maj's pictures of the pier, small, while she hands her phone over.
   case album
   static let steps = 40
+
+  /// The page that follows by itself, if nobody does anything.
+  var next: PhonePage? {
+    switch self {
+    case .message(let step, true) where step < Self.steps: .message(step: step + 1, playing: true)
+    case .call(let name, let seconds): .call(name, seconds: seconds.map { $0 + 1 } ?? 0)
+    default: nil
+    }
+  }
 }
 
 /// The end of what the three of them have written, as it is on Monday morning.
@@ -41,39 +51,84 @@ struct GroupThread {
 /// Draws the pages. They are kept on their side, as the film on the same phone is.
 final class PhonePages {
   static let wide = 576, tall = 1024
-  private let device: MTLDevice
-  private let queue: MTLCommandQueue
-  private var ready: [(page: PhonePage, texture: MTLTexture)] = []
+  private let desk: Desk
+  private let queue = DispatchQueue(label: "nematomorpha.pages", qos: .userInitiated)
+  /// What the phone showed in the last picture.
+  private var shown: MTLTexture?
 
-  init(_ device: MTLDevice) throws {
-    guard let queue = device.makeCommandQueue() else { throw CocoaError(.fileReadUnknown) }
-    self.device = device
-    self.queue = queue
-  }
+  init(_ device: MTLDevice) throws { desk = try Desk(device) }
 
-  func texture(_ page: PhonePage) throws -> MTLTexture {
-    if let found = ready.first(where: { $0.page == page }) { return found.texture }
-    let made = try draw(page)
-    // A call changes its page every second. What was shown long ago is drawn again if need be.
-    if ready.count >= 8 { ready.removeFirst() }
-    ready.append((page, made))
-    return made
-  }
-
-  private func draw(_ page: PhonePage) throws -> MTLTexture {
-    let w = Self.tall, h = Self.wide
-    let about = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: true)
-    guard let texture = device.makeTexture(descriptor: about), let command = queue.makeCommandBuffer(),
-      let blit = command.makeBlitCommandEncoder()
-    else { throw CocoaError(.fileReadUnknown) }
-    let pixels = try Self.pixels(page)
-    pixels.withUnsafeBytes {
-      texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 4)
+  /// Drawing a page takes a third of the time there is for a picture. While the scene plays, the picture
+  /// therefore never waits for one: the page before it stays for another picture or two, and the next one is
+  /// begun ahead of time. A picture that is saved waits, so that it always looks the same.
+  func texture(_ page: PhonePage, waits: Bool) throws -> MTLTexture {
+    let texture: MTLTexture
+    if let found = desk.find(page) {
+      texture = found
+    } else if let shown, !waits {
+      order(page)
+      texture = shown
+    } else {
+      texture = try desk.draw(page)
     }
-    blit.generateMipmaps(for: texture)
-    blit.endEncoding()
-    command.commit()
+    if !waits, let next = page.next { order(next) }
+    shown = texture
     return texture
+  }
+
+  private func order(_ page: PhonePage) {
+    guard desk.takes(page) else { return }
+    queue.async { [desk] in
+      // A page that cannot be drawn now is asked for again with the next picture.
+      _ = try? desk.draw(page)
+    }
+  }
+
+  /// Where the pages are drawn and lie ready. Pictures and pages come from different threads.
+  private final class Desk: @unchecked Sendable {
+    private let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let lock = NSLock()
+    private var ready: [(page: PhonePage, texture: MTLTexture)] = []
+    private var begun: Set<PhonePage> = []
+
+    init(_ device: MTLDevice) throws {
+      guard let queue = device.makeCommandQueue() else { throw CocoaError(.fileReadUnknown) }
+      self.device = device
+      self.queue = queue
+    }
+
+    func find(_ page: PhonePage) -> MTLTexture? {
+      lock.withLock { ready.first { $0.page == page }?.texture }
+    }
+    /// Whether the page has to be drawn, and nobody has begun it.
+    func takes(_ page: PhonePage) -> Bool {
+      lock.withLock { !ready.contains { $0.page == page } && begun.insert(page).inserted }
+    }
+
+    func draw(_ page: PhonePage) throws -> MTLTexture {
+      defer { _ = lock.withLock { begun.remove(page) } }
+      let w = PhonePages.tall, h = PhonePages.wide
+      let about = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: true)
+      guard let texture = device.makeTexture(descriptor: about), let command = queue.makeCommandBuffer(),
+        let blit = command.makeBlitCommandEncoder()
+      else { throw CocoaError(.fileReadUnknown) }
+      let pixels = try PhonePages.pixels(page)
+      pixels.withUnsafeBytes {
+        texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 4)
+      }
+      blit.generateMipmaps(for: texture)
+      blit.endEncoding()
+      command.commit()
+      // The scene is drawn from another queue, which knows nothing of this one.
+      command.waitUntilCompleted()
+      lock.withLock {
+        // A call changes its page every second. What was shown long ago is drawn again if need be.
+        if ready.count >= 8 { ready.removeFirst() }
+        ready.append((page, texture))
+      }
+      return texture
+    }
   }
 
   /// The top of the page is at the left edge.

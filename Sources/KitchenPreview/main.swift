@@ -72,7 +72,7 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
   // Scene 3 also: [--straight], for the player who talks to nobody on the way to Elin.
   // --still a.png seconds
   // Any place, with a sheet that says who is there: --stage sheet.json --still a.png seconds
-  // Several stills at once: --still a%d.png 1,2.5,7. A film: --frames [--start s] [--length s].
+  // Several stills at once: --still a%d.png 1,2.5,7. What each costs to draw: --cost. A film: --frames [--start s] [--length s].
   // Scene 5: --morning [--calls] [--kiosk-first] [--skip-pier] [--score]
   // Scene 6: --splash [--home] [--known] [--uncertain] [--mum-frame N] [--score]
   // Scene 7: --depth [--score]
@@ -180,6 +180,12 @@ func save(_ pixels: Data, width: Int, height: Int, to path: String) throws {
                 at: aim, reach: Float(option("--reach") ?? "0.33")!, from: triple("--eye"))
             }
             try pier.render(into: texture, shot: shot)
+            if args.contains("--cost") {
+              // The chip wakes up slowly. The quickest of many is what the picture costs.
+              var costs: [Double] = []
+              for _ in 0..<24 { try pier.render(into: texture, shot: shot); costs.append(pier.cost * 1000) }
+              print(String(format: "%.2f ms", costs.min()!), terminator: " ")
+            }
           }
           picture.withUnsafeMutableBytes {
             texture.getBytes(
